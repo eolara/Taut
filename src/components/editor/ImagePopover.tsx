@@ -109,12 +109,10 @@ export function ImagePopover({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, target]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (editing) {
-      requestAnimationFrame(() => {
-        altInputRef.current?.focus();
-        altInputRef.current?.select();
-      });
+      altInputRef.current?.focus();
+      altInputRef.current?.select();
     }
   }, [editing]);
 

@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import type { EditorCommandPayload } from "./editor-commands";
 
@@ -34,11 +34,13 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
       setImageSrc("");
       setImageAlt(initialText);
     }
-    requestAnimationFrame(() => {
-      firstInputRef.current?.focus();
-      firstInputRef.current?.select();
-    });
   }, [initialText, kind]);
+
+  useLayoutEffect(() => {
+    if (!kind) return;
+    firstInputRef.current?.focus();
+    firstInputRef.current?.select();
+  }, [kind]);
 
   useEffect(() => {
     if (!kind) return;

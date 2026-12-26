@@ -8,7 +8,7 @@ import {
   WholeWord,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import { findTextMatches, type FindOptions, type TextMatch } from "@/utils/text-search";
 import type { SearchMatchSummary } from "./milkdown/searchHighlightPlugin";
@@ -88,12 +88,10 @@ export function FindReplaceBar({
   const searchError = mode === "wysiwyg" ? (wysiwygSummary?.error ?? null) : sourceResult.error;
   const safeIndex = totalCount > 0 ? Math.min(activeIdx, totalCount - 1) : 0;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) {
-      requestAnimationFrame(() => {
-        findInputRef.current?.focus();
-        findInputRef.current?.select();
-      });
+      findInputRef.current?.focus();
+      findInputRef.current?.select();
     }
   }, [open, showReplace]);
 

@@ -177,6 +177,13 @@ describe("Popover SVG icon click handling", () => {
     expect(inputs[0].value).toBe("Taut Docs");
     expect(inputs[1].value).toBe("https://example.com/docs");
 
+    // Focus must settle synchronously on mount so switching immediately to the text field
+    // is never hijacked back to the URL input by a delayed requestAnimationFrame callback.
+    expect(document.activeElement).toBe(inputs[1]);
+    inputs[0].focus();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(document.activeElement).toBe(inputs[0]);
+
     // Cancel back to action toolbar, then click Unlink icon's SVG to verify unlinking works too.
     const cancelBtn = document.querySelector<HTMLButtonElement>(
       '[data-taut-link-popover="true"] button[type="button"]',

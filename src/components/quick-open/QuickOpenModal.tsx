@@ -1,5 +1,5 @@
 import { Clock, FileText, FolderOpen, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import {
   confirmDiscardIfDirty,
@@ -92,10 +92,12 @@ export function QuickOpenModal() {
     setQuery("");
     setSelectedIndex(0);
     void refreshRecent();
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-    });
   }, [quickOpenOpen, refreshRecent]);
+
+  useLayoutEffect(() => {
+    if (!quickOpenOpen) return;
+    inputRef.current?.focus();
+  }, [quickOpenOpen]);
 
   const candidates = useMemo<QuickOpenCandidate[]>(() => {
     const items: QuickOpenCandidate[] = [];

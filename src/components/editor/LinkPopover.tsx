@@ -58,12 +58,10 @@ export function LinkPopover({ state, onOpenHref, onSave, onUnlink, onClose }: Li
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, state]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (editing) {
-      requestAnimationFrame(() => {
-        urlInputRef.current?.focus();
-        urlInputRef.current?.select();
-      });
+      urlInputRef.current?.focus();
+      urlInputRef.current?.select();
     }
   }, [editing]);
 

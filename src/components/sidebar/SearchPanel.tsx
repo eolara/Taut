@@ -1,5 +1,5 @@
 import { CaseSensitive, FileText, FolderOpen, Regex, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import { openWorkspaceWithDialog } from "@/services/document-actions";
 import { searchWorkspace, type SearchMatch } from "@/services/tauri-api";
@@ -26,10 +26,8 @@ export function SearchPanel({ onSelectMatch }: SearchPanelProps) {
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-    });
+  useLayoutEffect(() => {
+    inputRef.current?.focus();
   }, []);
 
   useEffect(() => {
