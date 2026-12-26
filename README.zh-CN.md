@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LittleSunX/Taut/actions/workflows/ci.yml"><img src="https://github.com/LittleSunX/Taut/actions/workflows/ci.yml/badge.svg" alt="CI 状态" /></a>
-  <a href="https://github.com/LittleSunX/Taut/releases"><img src="https://img.shields.io/github/v/release/LittleSunX/Taut?label=release&color=24C8DB" alt="最新版本" /></a>
+  <a href="https://github.com/eolara/Taut/actions/workflows/ci.yml"><img src="https://github.com/eolara/Taut/actions/workflows/ci.yml/badge.svg" alt="CI 状态" /></a>
+  <a href="https://github.com/eolara/Taut/releases"><img src="https://img.shields.io/github/v/release/eolara/Taut?label=release&color=24C8DB" alt="最新版本" /></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg" alt="MIT / Apache-2.0 双协议" /></a>
   <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-2.0-24C8DB.svg" alt="Tauri 2.0" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg" alt="支持平台" />
@@ -55,7 +55,7 @@
 <table>
   <tr>
     <td align="center" width="180">
-      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+      <a href="https://github.com/eolara/Taut/releases/latest">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="assets/icons/macos-dark.svg" />
           <source media="(prefers-color-scheme: light)" srcset="assets/icons/macos-light.svg" />
@@ -64,31 +64,31 @@
       </a>
     </td>
     <td align="center" width="180">
-      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+      <a href="https://github.com/eolara/Taut/releases/latest">
         <img src="assets/icons/windows.svg" alt="Windows" width="48" height="48" />
       </a>
     </td>
     <td align="center" width="180">
-      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+      <a href="https://github.com/eolara/Taut/releases/latest">
         <img src="assets/icons/linux.svg" alt="Linux" width="48" height="48" />
       </a>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+      <a href="https://github.com/eolara/Taut/releases/latest">
         <img src="https://img.shields.io/badge/macOS-%E4%B8%8B%E8%BD%BD-007ec6?style=flat&labelColor=555555" alt="下载 macOS 版" />
       </a><br />
       <sub><code>.dmg</code> · Apple Silicon &amp; Intel 通用</sub>
     </td>
     <td align="center">
-      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+      <a href="https://github.com/eolara/Taut/releases/latest">
         <img src="https://img.shields.io/badge/Windows-%E4%B8%8B%E8%BD%BD-007ec6?style=flat&labelColor=555555" alt="下载 Windows 版" />
       </a><br />
       <sub><code>-setup.exe</code> · <code>.msi</code></sub>
     </td>
     <td align="center">
-      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+      <a href="https://github.com/eolara/Taut/releases/latest">
         <img src="https://img.shields.io/badge/Linux-%E4%B8%8B%E8%BD%BD-007ec6?style=flat&labelColor=555555" alt="下载 Linux 版" />
       </a><br />
       <sub><code>.AppImage</code> · <code>.deb</code></sub>
@@ -96,7 +96,7 @@
   </tr>
 </table>
 
-查看全部历史版本与更新日志请前往 [GitHub Releases](https://github.com/LittleSunX/Taut/releases)。
+查看全部历史版本与更新日志请前往 [GitHub Releases](https://github.com/eolara/Taut/releases)。
 
 > **说明**：开源版本的安装包暂未附加商业代码签名证书，首次安装时 Windows SmartScreen 或 macOS Gatekeeper 可能会弹出常规安全确认提示。从 `v0.1.0` 起已支持应用内安全签名自动更新（**帮助 → 检查更新…**）。
 
@@ -142,7 +142,7 @@ pnpm tauri dev      # 启动本地开发模式
 pnpm tauri build    # 打包桌面安装包
 ```
 
-完整的检查与测试命令请参阅 [贡献指南](CONTRIBUTING.zh-CN.md)。欢迎通过 [GitHub Issues](https://github.com/LittleSunX/Taut/issues) 提交反馈、主题、翻译或 Pull Request。
+完整的检查与测试命令请参阅 [贡献指南](CONTRIBUTING.zh-CN.md)。欢迎通过 [GitHub Issues](https://github.com/eolara/Taut/issues) 提交反馈、主题、翻译或 Pull Request。
 
 ## 致谢与商标声明
 

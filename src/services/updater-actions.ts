@@ -11,15 +11,15 @@ import { useUpdaterStore } from "@/stores/updaterStore";
 
 type TranslateFn = (key: TranslationKey, params?: Record<string, string | number>) => string;
 
-export const REPO_URL = "https://github.com/LittleSunX/Taut";
-export const RELEASES_URL = "https://github.com/LittleSunX/Taut/releases";
-export const ISSUES_URL = "https://github.com/LittleSunX/Taut/issues";
+export const REPO_URL = "https://github.com/eolara/Taut";
+export const RELEASES_URL = "https://github.com/eolara/Taut/releases";
+export const ISSUES_URL = "https://github.com/eolara/Taut/issues";
 const UPDATE_CHECK_TIMEOUT_MS = 15_000;
 
 export function getDocumentationUrl(locale: "zh-CN" | "en"): string {
   return locale === "zh-CN"
-    ? "https://github.com/LittleSunX/Taut/blob/main/README.zh-CN.md"
-    : "https://github.com/LittleSunX/Taut#readme";
+    ? "https://github.com/eolara/Taut/blob/main/README.zh-CN.md"
+    : "https://github.com/eolara/Taut#readme";
 }
 
 export function shouldNotifyUpdate(

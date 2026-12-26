@@ -4,7 +4,7 @@ version = "0.1.3"
 description = "A lightweight, local-first, seamless WYSIWYG Markdown editor"
 authors = ["Taut Contributors"]
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/LittleSunX/Taut"
+repository = "https://github.com/eolara/Taut"
 edition = "2021"
 rust-version = "1.77"
 

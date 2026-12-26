@@ -100,12 +100,10 @@ describe("WYSIWYG editor commands", () => {
       expect(editor.action(getMarkdown()).trim()).toBe("Taut");
 
       await executeWysiwygCommand(editor, "format.link", {
-        href: "https://github.com/LittleSunX/Taut",
+        href: "https://github.com/eolara/Taut",
         text: "Taut",
       });
-      expect(editor.action(getMarkdown()).trim()).toBe(
-        "[Taut](https://github.com/LittleSunX/Taut)",
-      );
+      expect(editor.action(getMarkdown()).trim()).toBe("[Taut](https://github.com/eolara/Taut)");
     } finally {
       await editor.destroy();
       root.remove();

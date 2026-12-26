@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LittleSunX/Taut/actions/workflows/ci.yml"><img src="https://github.com/LittleSunX/Taut/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/LittleSunX/Taut/releases"><img src="https://img.shields.io/github/v/release/LittleSunX/Taut?label=release&color=24C8DB" alt="Release" /></a>
+  <a href="https://github.com/eolara/Taut/actions/workflows/ci.yml"><img src="https://github.com/eolara/Taut/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/eolara/Taut/releases"><img src="https://img.shields.io/github/v/release/eolara/Taut?label=release&color=24C8DB" alt="Release" /></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg" alt="License: MIT OR Apache-2.0" /></a>
   <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-2.0-24C8DB.svg" alt="Tauri 2.0" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg" alt="Platforms" />
@@ -55,7 +55,7 @@
 <table>
   <tr>
     <td align="center" width="180">
-      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+      <a href="https://github.com/eolara/Taut/releases/latest">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="assets/icons/macos-dark.svg" />
           <source media="(prefers-color-scheme: light)" srcset="assets/icons/macos-light.svg" />
@@ -64,31 +64,31 @@
       </a>
     </td>
     <td align="center" width="180">
-      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+      <a href="https://github.com/eolara/Taut/releases/latest">
         <img src="assets/icons/windows.svg" alt="Windows" width="48" height="48" />
       </a>
     </td>
     <td align="center" width="180">
-      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+      <a href="https://github.com/eolara/Taut/releases/latest">
         <img src="assets/icons/linux.svg" alt="Linux" width="48" height="48" />
       </a>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+      <a href="https://github.com/eolara/Taut/releases/latest">
         <img src="https://img.shields.io/badge/macOS-Download-007ec6?style=flat&labelColor=555555" alt="Download for macOS" />
       </a><br />
       <sub><code>.dmg</code> · Universal</sub>
     </td>
     <td align="center">
-      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+      <a href="https://github.com/eolara/Taut/releases/latest">
         <img src="https://img.shields.io/badge/Windows-Download-007ec6?style=flat&labelColor=555555" alt="Download for Windows" />
       </a><br />
       <sub><code>-setup.exe</code> · <code>.msi</code></sub>
     </td>
     <td align="center">
-      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+      <a href="https://github.com/eolara/Taut/releases/latest">
         <img src="https://img.shields.io/badge/Linux-Download-007ec6?style=flat&labelColor=555555" alt="Download for Linux" />
       </a><br />
       <sub><code>.AppImage</code> · <code>.deb</code></sub>
@@ -96,7 +96,7 @@
   </tr>
 </table>
 
-Browse all versions and release notes on [GitHub Releases](https://github.com/LittleSunX/Taut/releases).
+Browse all versions and release notes on [GitHub Releases](https://github.com/eolara/Taut/releases).
 
 > **Note**: Open-source installers do not yet carry commercial OS code-signing certificates, so Windows SmartScreen or macOS Gatekeeper may show a first-launch prompt. In-app auto-updates (`Help → Check for Updates…`) are built in starting from `v0.1.0`.
 
@@ -142,7 +142,7 @@ pnpm tauri dev      # Run locally in development mode
 pnpm tauri build    # Build desktop installer
 ```
 
-For full lint, test, coverage, and E2E verification commands, see [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports, themes, translations, and pull requests are always welcome on [GitHub Issues](https://github.com/LittleSunX/Taut/issues).
+For full lint, test, coverage, and E2E verification commands, see [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports, themes, translations, and pull requests are always welcome on [GitHub Issues](https://github.com/eolara/Taut/issues).
 
 ## Acknowledgements & Trademarks
 

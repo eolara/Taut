@@ -12,7 +12,7 @@ use url::Url;
 
 use crate::state::AppState;
 
-const KEYRING_SERVICE: &str = "io.github.littlesunx.taut";
+const KEYRING_SERVICE: &str = "io.github.eolara.taut";
 const MAX_UPLOAD_IMAGE_BYTES: usize = 20 * 1024 * 1024;
 const ALLOWED_SECRET_KEYS: &[&str] = &["s3_secret_key", "github_token"];
 

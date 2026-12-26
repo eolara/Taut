@@ -22,7 +22,7 @@ describe("Markdown Round-trip Golden Tests (@milkdown/kit)", () => {
     const input = [
       "---",
       "title: Taut Architecture",
-      "author: LittleSunX",
+      "author: eolara",
       "tags:",
       "  - markdown",
       "  - tauri",
@@ -36,7 +36,7 @@ describe("Markdown Round-trip Golden Tests (@milkdown/kit)", () => {
 
     const { pass1, pass2 } = await doubleRoundtrip(input);
     expect(pass1).toContain("---\ntitle: Taut Architecture");
-    expect(pass1).toContain("author: LittleSunX");
+    expect(pass1).toContain("author: eolara");
     expect(pass1).toContain("  - markdown");
     expect(pass1).toContain("# Heading One");
     expect(pass2).toBe(pass1);
