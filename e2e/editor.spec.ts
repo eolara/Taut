@@ -154,8 +154,13 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(popover).toBeVisible();
 
     await popover.getByRole("button", { name: "50%" }).click();
-    await expect(mdImg).toHaveCSS("width", /.+/);
-    expect(await mdImg.evaluate((el) => (el as HTMLImageElement).style.width)).toBe("50%");
+    await expect(mdImg).toHaveAttribute("data-width-percent", "50");
+    expect(
+      await page
+        .locator(".taut-image-frame")
+        .first()
+        .evaluate((el) => (el as HTMLElement).style.width),
+    ).toBe("50%");
 
     // Click directly on the Pencil SVG inside Edit button
     await popover.locator('button[aria-label*="Edit"], button[aria-label*="编辑"] svg').click();
@@ -595,6 +600,60 @@ test.describe("Taut core editor E2E regressions", () => {
 
     await page.keyboard.press("Escape");
     await expect(pdfDialog).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test("12. Image drag-to-resize updates width with single-step Ctrl+Z undo, and double-click opens Lightbox", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    await loadMarkdownViaSourceMode(page, `![Demo Badge](${BADGE_SVG_DATA_URI})\n`);
+
+    const mdImg = page.locator("img.taut-image").first();
+    await expect(mdImg).toBeVisible();
+
+    // Drag the right-edge resize handle horizontally to resize the image, then verify single Ctrl+Z undo
+    const handle = page.locator('[data-taut-image-resize="true"]').first();
+    await mdImg.hover();
+    const box = await handle.boundingBox();
+    expect(box).not.toBeNull();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box!.x + 180, box!.y + box!.height / 2, { steps: 5 });
+    await page.mouse.up();
+
+    const resizedRawSrc = await mdImg.getAttribute("data-raw-src");
+    expect(resizedRawSrc).toMatch(/#w=\d{2}%$/);
+
+    // Single Ctrl+Z reverts the width fragment cleanly
+    await page.keyboard.press("Control+z");
+    await expect(mdImg).toHaveAttribute("data-raw-src", BADGE_SVG_DATA_URI);
+
+    // Double-click image -> opens fullscreen Lightbox, zoom in, then Escape closes cleanly
+    await mdImg.dblclick();
+    const lightbox = page.locator('[data-taut-image-lightbox="true"]');
+    await expect(lightbox).toBeVisible();
+    await lightbox.getByRole("button", { name: /Zoom in|放大/i }).click();
+    await expect(lightbox).toContainText("125%");
+    await page.keyboard.press("Escape");
+    await expect(lightbox).toBeHidden();
+
+    // Open Preferences -> Images tab and verify Image Hosting provider selector works cleanly
+    await page.keyboard.press("Control+,");
+    const settingsDialog = page.getByRole("dialog", { name: /Preferences|偏好设置/i });
+    await expect(settingsDialog).toBeVisible();
+    await settingsDialog.getByRole("button", { name: /Images|图片/i }).click();
+    const hostSelect = settingsDialog.locator("#taut-image-host-provider");
+    await expect(hostSelect).toBeVisible();
+    await hostSelect.selectOption("picgo");
+    await expect(settingsDialog.locator('input[placeholder*="36677"]')).toBeVisible();
+    await hostSelect.selectOption("none");
+
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toBeHidden();
     expect(errors).toEqual([]);
   });
 });

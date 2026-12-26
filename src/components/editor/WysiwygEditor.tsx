@@ -7,7 +7,8 @@ import { registerActiveWysiwygFlusher } from "@/stores/wysiwyg-sync";
 import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
 import { useFloatingToolbars } from "./hooks/useFloatingToolbars";
 import { useTypewriterScroll } from "./hooks/useTypewriterScroll";
-import { ImagePopover } from "./ImagePopover";
+import { ImageLightboxModal } from "./ImageLightboxModal";
+import { ImagePopover, type ImagePopoverTarget } from "./ImagePopover";
 import { LinkPopover } from "./LinkPopover";
 import { createMilkdownEditor } from "./milkdown/createMilkdownEditor";
 import { executeWysiwygCommand, getWysiwygSelectedText } from "./milkdown/executeWysiwygCommand";
@@ -46,6 +47,9 @@ export interface WysiwygEditorProps {
   focusMode?: boolean;
   typewriterMode?: boolean;
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
+  canUploadImageToHost?: boolean;
+  uploadingImageToHost?: boolean;
+  onUploadImageToHost?: (rawSrc: string) => Promise<string | null>;
   onSaveImage?: (bytes: number[], ext: string, alt: string) => Promise<string | null>;
   onChange?: (markdown: string, tabId: string) => void;
   onReady?: () => void;
@@ -61,6 +65,9 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       focusMode = false,
       typewriterMode = false,
       scrollContainerRef,
+      canUploadImageToHost = false,
+      uploadingImageToHost = false,
+      onUploadImageToHost,
       onSaveImage,
       onChange,
       onReady,
@@ -260,6 +267,13 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       };
     }, []);
 
+    const handleUploadTargetToHost = async (target: ImagePopoverTarget) => {
+      if (!onUploadImageToHost) return;
+      const uploadedUrl = await onUploadImageToHost(target.src);
+      if (!uploadedUrl) return;
+      floating.handleUpdateImage(target, { src: uploadedUrl, alt: target.alt });
+    };
+
     return (
       <>
         <div
@@ -281,12 +295,17 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           target={floating.imagePopoverTarget}
           canRevealLocal={Boolean(assetToken)}
           canTrashLocal={Boolean(docFilePath)}
+          canUploadToHost={canUploadImageToHost}
+          uploadingToHost={uploadingImageToHost}
           onUpdate={floating.handleUpdateImage}
+          onOpenLightbox={floating.openImageLightboxFromTarget}
+          onUploadToHost={onUploadImageToHost ? (t) => void handleUploadTargetToHost(t) : undefined}
           onRevealLocal={floating.handleRevealImage}
           onDeleteNode={floating.handleDeleteImageNode}
           onDeleteAndTrash={floating.handleDeleteAndTrashImage}
           onClose={floating.closeImagePopover}
         />
+        <ImageLightboxModal image={floating.lightboxImage} onClose={floating.closeImageLightbox} />
       </>
     );
   },

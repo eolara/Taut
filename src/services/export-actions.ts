@@ -157,9 +157,20 @@ function cleanClonedEditorDom(clone: HTMLElement): void {
   // math cleanly without double-printing formulas.
   clone
     .querySelectorAll(
-      ".taut-code-block-header, .taut-math-block-header, .taut-math-block-editor, .taut-math-inline-input, .taut-toc-delete, .taut-callout-marker-hidden, .taut-callout-marker-paragraph-hidden, .katex-mathml, img.ProseMirror-separator, script",
+      ".taut-code-block-header, .taut-math-block-header, .taut-math-block-editor, .taut-math-inline-input, .taut-toc-delete, .taut-callout-marker-hidden, .taut-callout-marker-paragraph-hidden, .taut-image-resize-handle, .taut-image-resize-badge, .katex-mathml, img.ProseMirror-separator, script",
     )
     .forEach((el) => el.remove());
+
+  // Unwrap interactive `.taut-image-frame` wrappers back into clean standalone <img> elements
+  clone.querySelectorAll<HTMLElement>(".taut-image-frame").forEach((frame) => {
+    const img = frame.querySelector("img");
+    if (img) {
+      if (frame.style.width && (!img.style.width || img.style.width === "100%")) {
+        img.style.width = frame.style.width;
+      }
+      frame.replaceWith(img);
+    }
+  });
 
   // Unwrap transient in-document search highlight decorations
   clone.querySelectorAll<HTMLElement>(".taut-search-match").forEach((el) => {

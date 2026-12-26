@@ -101,6 +101,27 @@ interface SettingsStoreState extends SyncedSettingsPayload {
   setRestoreLastSession: (enabled: boolean) => Promise<void>;
   setOpenFilesInNewTab: (enabled: boolean) => Promise<void>;
   updatePdfPreset: (patch: Partial<PdfExportPreset>) => Promise<void>;
+  updateImageHostSettings: (
+    patch: Partial<
+      Pick<
+        SyncedSettingsPayload,
+        | "imageHostProvider"
+        | "imageAutoUpload"
+        | "picgoEndpoint"
+        | "s3Endpoint"
+        | "s3Region"
+        | "s3Bucket"
+        | "s3AccessKeyId"
+        | "s3PublicBaseUrl"
+        | "s3PathTemplate"
+        | "githubOwner"
+        | "githubRepo"
+        | "githubBranch"
+        | "githubPathTemplate"
+        | "githubCustomDomain"
+      >
+    >,
+  ) => Promise<void>;
   applyExternalSettings: (payload: Partial<SyncedSettingsPayload>) => void;
   openSettings: (tab?: SettingsTab) => void;
   setSettingsTab: (tab: SettingsTab) => void;
@@ -214,6 +235,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         syncedPatch.pdfForceLightPaper = patch.forceLightPaper;
       return updateSynced(syncedPatch);
     },
+    updateImageHostSettings: (patch) => updateSynced(patch),
 
     applyExternalSettings: (payload) => {
       const merged = mergeSettingsPatch(snapshotSynced(get()), payload);

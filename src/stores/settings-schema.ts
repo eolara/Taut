@@ -1,6 +1,7 @@
 import type { LazyStore } from "@tauri-apps/plugin-store";
 import { isValidLocaleSetting, type LocaleSetting } from "@/i18n";
 import type {
+  ImageHostProvider,
   ImageSaveStrategy,
   PdfMarginPreset,
   PdfOrientation,
@@ -30,6 +31,20 @@ export interface SyncedSettingsPayload {
   pdfPrintBackground: boolean;
   pdfShowHeaderFooter: boolean;
   pdfForceLightPaper: boolean;
+  imageHostProvider: ImageHostProvider;
+  imageAutoUpload: boolean;
+  picgoEndpoint: string;
+  s3Endpoint: string;
+  s3Region: string;
+  s3Bucket: string;
+  s3AccessKeyId: string;
+  s3PublicBaseUrl: string;
+  s3PathTemplate: string;
+  githubOwner: string;
+  githubRepo: string;
+  githubBranch: string;
+  githubPathTemplate: string;
+  githubCustomDomain: string;
 }
 
 export type SettingKey = keyof SyncedSettingsPayload;
@@ -49,6 +64,10 @@ export function clampSettingNumber(value: number, min: number, max: number): num
 
 export function isValidImageStrategy(value: unknown): value is ImageSaveStrategy {
   return value === "assets" || value === "same-name-assets";
+}
+
+export function isValidImageHostProvider(value: unknown): value is ImageHostProvider {
+  return value === "none" || value === "picgo" || value === "s3" || value === "github";
 }
 
 export function isValidPdfPaperSize(value: unknown): value is PdfPaperSize {
@@ -86,6 +105,32 @@ function parseNonEmptyString(raw: unknown): string | undefined {
     return raw;
   }
   return undefined;
+}
+
+function identity<T>(value: T): T {
+  return value;
+}
+
+function parseRawString(raw: unknown): string | undefined {
+  return typeof raw === "string" ? raw : undefined;
+}
+
+type StringSettingKey = {
+  [K in SettingKey]: SyncedSettingsPayload[K] extends string ? K : never;
+}[SettingKey];
+
+function stringFieldSpec<K extends StringSettingKey>(
+  key: K,
+  defaultValue: SyncedSettingsPayload[K],
+): SettingFieldSpec<K> {
+  return {
+    localKey: `taut.${key}`,
+    storeKey: key,
+    defaultValue,
+    parse: parseRawString as (raw: unknown) => SyncedSettingsPayload[K] | undefined,
+    toLocalString: identity,
+    toStoreValue: identity,
+  };
 }
 
 function parseOptionalTrimmedString(raw: unknown): string | null | undefined {
@@ -240,7 +285,7 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
     defaultValue: true,
     parse: parseBoolean,
     toLocalString: String,
-    toStoreValue: (v) => v,
+    toStoreValue: identity,
   },
   pdfShowHeaderFooter: {
     localKey: "taut.pdfShowHeaderFooter",
@@ -248,7 +293,7 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
     defaultValue: false,
     parse: parseBoolean,
     toLocalString: String,
-    toStoreValue: (v) => v,
+    toStoreValue: identity,
   },
   pdfForceLightPaper: {
     localKey: "taut.pdfForceLightPaper",
@@ -256,8 +301,36 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
     defaultValue: true,
     parse: parseBoolean,
     toLocalString: String,
-    toStoreValue: (v) => v,
+    toStoreValue: identity,
   },
+  imageHostProvider: {
+    localKey: "taut.imageHostProvider",
+    storeKey: "imageHostProvider",
+    defaultValue: "none",
+    parse: (raw) => (isValidImageHostProvider(raw) ? raw : undefined),
+    toLocalString: identity,
+    toStoreValue: identity,
+  },
+  imageAutoUpload: {
+    localKey: "taut.imageAutoUpload",
+    storeKey: "imageAutoUpload",
+    defaultValue: false,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: identity,
+  },
+  picgoEndpoint: stringFieldSpec("picgoEndpoint", "http://127.0.0.1:36677/upload"),
+  s3Endpoint: stringFieldSpec("s3Endpoint", ""),
+  s3Region: stringFieldSpec("s3Region", "auto"),
+  s3Bucket: stringFieldSpec("s3Bucket", ""),
+  s3AccessKeyId: stringFieldSpec("s3AccessKeyId", ""),
+  s3PublicBaseUrl: stringFieldSpec("s3PublicBaseUrl", ""),
+  s3PathTemplate: stringFieldSpec("s3PathTemplate", "taut/{year}/{month}/{hash}.{ext}"),
+  githubOwner: stringFieldSpec("githubOwner", ""),
+  githubRepo: stringFieldSpec("githubRepo", ""),
+  githubBranch: stringFieldSpec("githubBranch", "main"),
+  githubPathTemplate: stringFieldSpec("githubPathTemplate", "images/{year}/{month}/{hash}.{ext}"),
+  githubCustomDomain: stringFieldSpec("githubCustomDomain", ""),
 };
 
 export const SETTING_KEYS = Object.keys(SETTING_SPECS) as SettingKey[];

@@ -6,6 +6,24 @@ import type { Platform } from "./asset-url";
 export type LineEnding = "lf" | "crlf";
 export type UnsavedChoice = "save" | "discard" | "cancel";
 export type ImageSaveStrategy = "assets" | "same-name-assets";
+export type ImageHostProvider = "none" | "picgo" | "s3" | "github";
+export type ImageHostSecretKey = "s3_secret_key" | "github_token";
+
+export interface ImageUploadConfig {
+  provider: ImageHostProvider;
+  picgoEndpoint?: string;
+  s3Endpoint?: string;
+  s3Region?: string;
+  s3Bucket?: string;
+  s3AccessKeyId?: string;
+  s3PublicBaseUrl?: string;
+  s3PathTemplate?: string;
+  githubOwner?: string;
+  githubRepo?: string;
+  githubBranch?: string;
+  githubPathTemplate?: string;
+  githubCustomDomain?: string;
+}
 export type PdfPaperSize = "a4" | "letter" | "legal";
 export type PdfOrientation = "portrait" | "landscape";
 export type PdfMarginPreset = "default" | "compact" | "wide" | "none";
@@ -421,6 +439,37 @@ export async function exportWithPandoc(options: {
 
 export async function exportNativePdf(options: NativePdfExportRequest): Promise<string> {
   return invoke<string>("export_native_pdf", { options });
+}
+
+export async function setImageHostSecret(key: ImageHostSecretKey, value: string): Promise<void> {
+  return invoke<void>("set_image_host_secret", { key, value });
+}
+
+export async function hasImageHostSecret(key: ImageHostSecretKey): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return false;
+  }
+  return invoke<boolean>("has_image_host_secret", { key });
+}
+
+export async function uploadImageBytes(
+  bytes: number[],
+  ext: string,
+  config: ImageUploadConfig,
+): Promise<string> {
+  return invoke<string>("upload_image_bytes", { bytes, ext, config });
+}
+
+export async function uploadLocalImageToHost(
+  docPath: string,
+  relativeSrc: string,
+  config: ImageUploadConfig,
+): Promise<string> {
+  return invoke<string>("upload_local_image_to_host", { docPath, relativeSrc, config });
+}
+
+export async function testImageHostConnection(config: ImageUploadConfig): Promise<string> {
+  return invoke<string>("test_image_host_connection", { config });
 }
 
 export async function pickImportFileDialog(

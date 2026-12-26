@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::{State, WebviewWindow};
@@ -11,6 +11,8 @@ use crate::commands::fs_ops::atomic_write_bytes;
 
 #[cfg(any(target_os = "windows", target_os = "linux", test))]
 use std::fs;
+#[cfg(any(target_os = "windows", target_os = "linux", test))]
+use std::path::Path;
 #[cfg(any(target_os = "windows", target_os = "linux", test))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -532,8 +534,7 @@ async fn render_native_pdf_platform(
     let tmp_path = build_temp_pdf_path(&target_path)?;
     let tmp_uri = path_to_file_uri(&tmp_path);
     let (tx, rx) = oneshot::channel::<Result<(), String>>();
-    let tx_slot: Arc<Mutex<Option<oneshot::Sender<Result<(), String>>>>> =
-        Arc::new(Mutex::new(Some(tx)));
+    let tx_slot = Arc::new(Mutex::new(Some(tx)));
 
     let tx_dispatch = tx_slot.clone();
     let schedule_res = window.with_webview(move |wv| {

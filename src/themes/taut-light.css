@@ -815,3 +815,78 @@
 .taut-search-block-match-active {
   box-shadow: 0 0 0 2px var(--taut-search-match-active-ring);
 }
+
+/* Interactive Image Frame (Drag-to-Resize + Lightbox Affordance) */
+.taut-editor .ProseMirror .taut-image-frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  line-height: 0;
+}
+
+.taut-editor .ProseMirror .taut-image-frame > img.taut-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+
+.taut-editor .ProseMirror .taut-image-frame.taut-image-resizing > img.taut-image {
+  outline: 2px solid var(--taut-accent);
+  outline-offset: 1px;
+  user-select: none;
+}
+
+.taut-editor .ProseMirror .taut-image-resize-handle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 7px;
+  height: 36px;
+  max-height: 55%;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background-color: rgba(15, 23, 42, 0.58);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: ew-resize;
+  opacity: 0;
+  transition:
+    opacity 140ms ease,
+    background-color 140ms ease,
+    transform 140ms ease;
+}
+
+.taut-editor .ProseMirror .taut-image-frame:hover .taut-image-resize-handle,
+.taut-editor .ProseMirror .taut-image-frame.taut-image-resizing .taut-image-resize-handle,
+.taut-editor .ProseMirror .taut-image-resize-handle:focus-visible {
+  opacity: 1;
+}
+
+.taut-editor .ProseMirror .taut-image-resize-handle:hover,
+.taut-editor .ProseMirror .taut-image-frame.taut-image-resizing .taut-image-resize-handle {
+  background-color: var(--taut-accent);
+  transform: translateY(-50%) scaleX(1.15);
+}
+
+.taut-editor .ProseMirror .taut-image-resize-badge {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background-color: rgba(15, 23, 42, 0.82);
+  color: #ffffff;
+  font-family: var(--taut-font-mono);
+  font-size: 11px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.taut-editor .ProseMirror .taut-image-frame.taut-image-resizing .taut-image-resize-badge {
+  display: inline-block;
+}

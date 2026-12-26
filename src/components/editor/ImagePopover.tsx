@@ -1,4 +1,13 @@
-import { Check, FolderOpen, Pencil, Trash2, X } from "lucide-react";
+import {
+  Check,
+  CloudUpload,
+  FolderOpen,
+  Loader2,
+  Maximize2,
+  Pencil,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import {
@@ -28,7 +37,11 @@ export interface ImagePopoverProps {
   target: ImagePopoverTarget | null;
   canRevealLocal: boolean;
   canTrashLocal: boolean;
+  canUploadToHost?: boolean;
+  uploadingToHost?: boolean;
   onUpdate: (target: ImagePopoverTarget, next: { src: string; alt: string }) => void;
+  onOpenLightbox?: (target: ImagePopoverTarget) => void;
+  onUploadToHost?: (target: ImagePopoverTarget) => void;
   onRevealLocal: (rawSrc: string) => void;
   onDeleteNode: (target: ImagePopoverTarget) => void;
   onDeleteAndTrash: (target: ImagePopoverTarget) => void;
@@ -46,7 +59,11 @@ export function ImagePopover({
   target,
   canRevealLocal,
   canTrashLocal,
+  canUploadToHost = false,
+  uploadingToHost = false,
   onUpdate,
+  onOpenLightbox,
+  onUploadToHost,
   onRevealLocal,
   onDeleteNode,
   onDeleteAndTrash,
@@ -127,7 +144,14 @@ export function ImagePopover({
   }
 
   const activeWidth = parseImageWidthPercent(target.src);
+  const isCustomWidth =
+    activeWidth !== null && activeWidth !== 25 && activeWidth !== 50 && activeWidth !== 75;
   const showReveal = isTauriRuntime() && canRevealLocal && isRelativeAssetSrc(target.src);
+  const showUpload =
+    isTauriRuntime() &&
+    canUploadToHost &&
+    Boolean(onUploadToHost) &&
+    isRelativeAssetSrc(target.src);
   const showTrashOption = isTauriRuntime() && canTrashLocal && isLocalAssetsImageSrc(target.src);
 
   const preventFocusSteal = (e: React.MouseEvent) => e.preventDefault();
@@ -273,7 +297,52 @@ export function ImagePopover({
             );
           })}
 
+          {isCustomWidth && (
+            <span
+              className="rounded px-1.5 font-mono text-[11px] font-medium"
+              style={{
+                backgroundColor: "var(--taut-bg-hover)",
+                color: "var(--taut-accent)",
+              }}
+            >
+              {activeWidth}%
+            </span>
+          )}
+
           <div className="mx-1 h-4 w-px" style={{ backgroundColor: "var(--taut-border)" }} />
+
+          {onOpenLightbox && (
+            <button
+              type="button"
+              title={t("image.previewLightbox")}
+              aria-label={t("image.previewLightbox")}
+              onMouseDown={preventFocusSteal}
+              onClick={() => onOpenLightbox(target)}
+              style={{ color: "var(--taut-text-muted)" }}
+              className="taut-hover flex h-6 w-6 items-center justify-center rounded"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {showUpload && (
+            <button
+              type="button"
+              disabled={uploadingToHost}
+              title={t("image.uploadToHost")}
+              aria-label={t("image.uploadToHost")}
+              onMouseDown={preventFocusSteal}
+              onClick={() => onUploadToHost?.(target)}
+              style={{ color: "var(--taut-text-muted)" }}
+              className="taut-hover flex h-6 w-6 items-center justify-center rounded disabled:opacity-45"
+            >
+              {uploadingToHost ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CloudUpload className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
 
           <button
             type="button"

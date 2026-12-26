@@ -11,7 +11,10 @@ import {
 import { TabBar } from "@/components/tabs/TabBar";
 import { useI18n } from "@/i18n/useI18n";
 import { copyCurrentDocumentAsRichText } from "@/services/export-actions";
-import { savePastedImage } from "@/services/tauri-api";
+import {
+  handlePastedImagePersistence,
+  uploadSingleLocalImagePreservingWidth,
+} from "@/services/image-upload-actions";
 import { isLargeDocument, useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -62,11 +65,10 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const notice = useEditorStore((s) => s.notice);
     const updateTabContent = useEditorStore((s) => s.updateTabContent);
     const clearExternalConflict = useEditorStore((s) => s.clearExternalConflict);
-    const setAssetToken = useEditorStore((s) => s.setAssetToken);
     const setMode = useEditorStore((s) => s.setMode);
     const showNotice = useEditorStore((s) => s.showNotice);
 
-    const imageSaveStrategy = useSettingsStore((s) => s.imageSaveStrategy);
+    const imageHostProvider = useSettingsStore((s) => s.imageHostProvider);
 
     const headings = useWorkspaceStore((s) => s.headings);
     const setHeadings = useWorkspaceStore((s) => s.setHeadings);
@@ -82,6 +84,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
     const [dismissedLargeDocVersion, setDismissedLargeDocVersion] = useState<number | null>(null);
     const [imageNotice, setImageNotice] = useState<string | null>(null);
+    const [uploadingImageToHost, setUploadingImageToHost] = useState(false);
     const [findOpen, setFindOpen] = useState(false);
     const [showReplace, setShowReplace] = useState(false);
     const [wysiwygSearchSummary, setWysiwygSearchSummary] = useState<SearchMatchSummary | null>(
@@ -199,22 +202,48 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const handleSavePastedImage = useCallback(
       async (bytes: number[], ext: string): Promise<string | null> => {
         const { activeTabId: sourceTabId, filePath: activePath } = useEditorStore.getState();
-        if (!activePath) {
-          setImageNotice(t("editor.imageNeedsSave"));
-          window.setTimeout(() => setImageNotice(null), 4000);
-          return null;
+        const result = await handlePastedImagePersistence({
+          bytes,
+          ext,
+          sourceTabId,
+          docPath: activePath,
+          t,
+          onStatus: (msg) => setImageNotice(msg),
+        });
+        if (result.notice) {
+          if (result.notice.kind === "info" && !result.src) {
+            setImageNotice(result.notice.text);
+            window.setTimeout(() => setImageNotice(null), 4000);
+          } else {
+            setImageNotice(null);
+            showNotice(result.notice);
+          }
+        } else {
+          setImageNotice(null);
         }
+        return result.src;
+      },
+      [showNotice, t],
+    );
+
+    const handleUploadImageToHost = useCallback(
+      async (rawSrc: string): Promise<string | null> => {
+        const activePath = useEditorStore.getState().filePath;
+        if (!activePath || imageHostProvider === "none") return null;
+        setUploadingImageToHost(true);
         try {
-          const res = await savePastedImage(activePath, bytes, ext, imageSaveStrategy);
-          setAssetToken(res.assetToken, sourceTabId);
-          return res.relativePath;
+          const uploadedUrl = await uploadSingleLocalImagePreservingWidth(activePath, rawSrc);
+          showNotice({ kind: "success", text: t("image.uploadSuccess") });
+          return uploadedUrl;
         } catch (err) {
-          setImageNotice(err instanceof Error ? err.message : String(err));
-          window.setTimeout(() => setImageNotice(null), 4000);
+          const reason = err instanceof Error ? err.message : String(err);
+          showNotice({ kind: "error", text: t("image.uploadFailed", { reason }) });
           return null;
+        } finally {
+          setUploadingImageToHost(false);
         }
       },
-      [imageSaveStrategy, setAssetToken, t],
+      [imageHostProvider, showNotice, t],
     );
 
     const handleEditorContentChange = useCallback(
@@ -541,6 +570,9 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
               focusMode={focusMode}
               typewriterMode={typewriterMode}
               scrollContainerRef={wysiwygScrollRef}
+              canUploadImageToHost={imageHostProvider !== "none" && Boolean(filePath)}
+              uploadingImageToHost={uploadingImageToHost}
+              onUploadImageToHost={handleUploadImageToHost}
               onSaveImage={handleSavePastedImage}
               onChange={handleEditorContentChange}
               onReady={handleEditorReady}

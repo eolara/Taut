@@ -1,25 +1,76 @@
 export type Platform = "windows" | "macos" | "linux" | "web";
 export type ImageWidthPreset = 25 | 50 | 75 | null;
 
-const EXTERNAL_PROTOCOL_RE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
-const IMAGE_WIDTH_FRAGMENT_RE = /#w=(25|50|75)%?$/i;
+export const MIN_IMAGE_WIDTH_PERCENT = 15;
+export const MAX_IMAGE_WIDTH_PERCENT = 100;
+const SNAP_WIDTH_TARGETS = [25, 50, 75, 100] as const;
 
-export function parseImageWidthPercent(rawSrc: string): ImageWidthPreset {
+const EXTERNAL_PROTOCOL_RE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+const IMAGE_WIDTH_FRAGMENT_RE = /#w=(\d{1,3})%?$/i;
+
+/**
+ * Parses an optional `#w=XX%` display width fragment from a Markdown image src.
+ * Returns an integer in `15..=99`, or `null` when full width (`100%`) / absent / out of range.
+ */
+export function parseImageWidthPercent(rawSrc: string): number | null {
   const match = IMAGE_WIDTH_FRAGMENT_RE.exec(rawSrc.trim());
   if (!match) return null;
   const parsed = Number(match[1]);
-  if (parsed === 25 || parsed === 50 || parsed === 75) {
-    return parsed;
+  if (!Number.isInteger(parsed)) return null;
+  if (parsed < MIN_IMAGE_WIDTH_PERCENT || parsed >= MAX_IMAGE_WIDTH_PERCENT) {
+    return null;
   }
-  return null;
+  return parsed;
 }
 
-export function setImageWidthPercent(rawSrc: string, width: ImageWidthPreset): string {
+/**
+ * Sets or clears the `#w=XX%` display width fragment without mutating the underlying path.
+ * Passing `null` or `>= 100` removes the fragment cleanly so 100% stays standard Markdown.
+ */
+export function setImageWidthPercent(rawSrc: string, width: number | null): string {
   const stripped = rawSrc.trim().replace(IMAGE_WIDTH_FRAGMENT_RE, "");
-  if (!stripped || width === null) {
+  if (!stripped || width === null || !Number.isFinite(width)) {
     return stripped;
   }
-  return `${stripped}#w=${width}%`;
+  const rounded = Math.round(width);
+  if (rounded >= MAX_IMAGE_WIDTH_PERCENT) {
+    return stripped;
+  }
+  const clamped = Math.max(MIN_IMAGE_WIDTH_PERCENT, Math.min(MAX_IMAGE_WIDTH_PERCENT - 1, rounded));
+  return `${stripped}#w=${clamped}%`;
+}
+
+/**
+ * Computes a clamped image width percentage (`15..=100`) from drag pixels relative to container width.
+ * When `snap` (`Shift` held) is true, snaps cleanly to the nearest `25 / 50 / 75 / 100%` stop.
+ */
+export function computeDragWidthPercent(
+  renderedWidthPx: number,
+  containerWidthPx: number,
+  snap: boolean,
+): number {
+  if (
+    !Number.isFinite(renderedWidthPx) ||
+    !Number.isFinite(containerWidthPx) ||
+    containerWidthPx <= 0
+  ) {
+    return MAX_IMAGE_WIDTH_PERCENT;
+  }
+  const rawPct = Math.round((renderedWidthPx * 100) / containerWidthPx);
+  const clamped = Math.max(MIN_IMAGE_WIDTH_PERCENT, Math.min(MAX_IMAGE_WIDTH_PERCENT, rawPct));
+  if (!snap) {
+    return clamped;
+  }
+  let nearest: number = SNAP_WIDTH_TARGETS[0];
+  let bestDist = Math.abs(clamped - nearest);
+  for (const stop of SNAP_WIDTH_TARGETS) {
+    const dist = Math.abs(clamped - stop);
+    if (dist < bestDist) {
+      bestDist = dist;
+      nearest = stop;
+    }
+  }
+  return nearest;
 }
 
 export function isLocalAssetsImageSrc(rawSrc: string): boolean {

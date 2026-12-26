@@ -190,6 +190,11 @@ pub fn run() {
             commands::export_ops::pick_import_file_dialog,
             commands::export_ops::import_with_pandoc,
             commands::pdf_ops::export_native_pdf,
+            commands::upload_ops::set_image_host_secret,
+            commands::upload_ops::has_image_host_secret,
+            commands::upload_ops::upload_image_bytes,
+            commands::upload_ops::upload_local_image_to_host,
+            commands::upload_ops::test_image_host_connection,
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]

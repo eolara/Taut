@@ -12,6 +12,7 @@ import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { formatBytes } from "@/stores/updaterStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { ImageHostSection } from "./ImageHostSection";
 
 export function ImagesTab() {
   const imageSaveStrategy = useSettingsStore((s) => s.imageSaveStrategy);
@@ -96,6 +97,10 @@ export function ImagesTab() {
         <option value="assets">{t("settings.imageStrategyAssets")}</option>
         <option value="same-name-assets">{t("settings.imageStrategySameName")}</option>
       </select>
+
+      <div className="border-t" style={{ borderColor: "var(--taut-border)" }} />
+
+      <ImageHostSection />
 
       <div className="border-t" style={{ borderColor: "var(--taut-border)" }} />
 

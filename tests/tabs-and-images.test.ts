@@ -148,9 +148,13 @@ describe("Multi-tab document lifecycle & image width utilities", () => {
     });
 
     try {
+      const frame = root.querySelector<HTMLElement>(".taut-image-frame");
       const img = root.querySelector<HTMLImageElement>("img.taut-image");
+      expect(frame).not.toBeNull();
       expect(img).not.toBeNull();
-      expect(img?.style.width).toBe("50%");
+      expect(frame?.style.width).toBe("50%");
+      expect(img?.dataset.widthPercent).toBe("50");
+      expect(img?.style.width).toBe("100%");
       expect(img?.getAttribute("src")).toBe("http://taut-img.localhost/tok-42/assets/chart.png");
     } finally {
       await editor.destroy();

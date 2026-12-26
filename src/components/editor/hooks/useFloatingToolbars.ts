@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { isTauriRuntime, revealLocalImage, trashLocalImage } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import type { EditorCommandId } from "../editor-commands";
+import type { LightboxImageTarget } from "../ImageLightboxModal";
 import type { ImagePopoverTarget } from "../ImagePopover";
 import type { LinkPopoverState } from "../LinkPopover";
 import { deleteBlockNode } from "../milkdown/blockNodeUtils";
@@ -47,6 +48,7 @@ export function useFloatingToolbars({
   const [tableToolbarPos, setTableToolbarPos] = useState<TableToolbarPosition | null>(null);
   const [linkPopoverState, setLinkPopoverState] = useState<LinkPopoverState | null>(null);
   const [imagePopoverTarget, setImagePopoverTarget] = useState<ImagePopoverTarget | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<LightboxImageTarget | null>(null);
   const activeImageElRef = useRef<HTMLImageElement | null>(null);
   const toolbarRafRef = useRef<number | null>(null);
   const latestLinkKeyRef = useRef<string | null>(null);
@@ -274,7 +276,8 @@ export function useFloatingToolbars({
       }
       let pos: number;
       try {
-        pos = view.posAtDOM(imgEl, 0);
+        const frameEl = imgEl.closest(".taut-image-frame") ?? imgEl;
+        pos = view.posAtDOM(frameEl, 0);
       } catch {
         setImagePopoverTarget(null);
         return;
@@ -431,6 +434,17 @@ export function useFloatingToolbars({
     setImagePopoverTarget(null);
   }, []);
 
+  const openImageLightboxFromTarget = useCallback((target: ImagePopoverTarget) => {
+    const resolvedSrc =
+      activeImageElRef.current?.currentSrc || activeImageElRef.current?.src || target.src;
+    setImagePopoverTarget(null);
+    setLightboxImage({ src: resolvedSrc, alt: target.alt });
+  }, []);
+
+  const closeImageLightbox = useCallback(() => {
+    setLightboxImage(null);
+  }, []);
+
   useEffect(() => {
     const container = containerRef.current;
     const scroller = scrollContainerRef?.current;
@@ -452,6 +466,10 @@ export function useFloatingToolbars({
 
     const handleClick = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
+
+      if (target?.closest('[data-taut-image-resize="true"]')) {
+        return;
+      }
 
       if (tryHandleFootnoteClick(container, target, event)) {
         return;
@@ -478,6 +496,23 @@ export function useFloatingToolbars({
         return;
       }
       scheduleToolbarRefresh();
+    };
+
+    const handleDblClick = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('[data-taut-image-resize="true"]')) {
+        return;
+      }
+      const imgEl = target?.closest<HTMLImageElement>("img.taut-image");
+      if (!imgEl || !container.contains(imgEl)) {
+        return;
+      }
+      event.preventDefault();
+      setImagePopoverTarget(null);
+      setLightboxImage({
+        src: imgEl.currentSrc || imgEl.src,
+        alt: imgEl.alt || "",
+      });
     };
 
     const handleOutsideMouseDown = (event: MouseEvent) => {
@@ -530,6 +565,7 @@ export function useFloatingToolbars({
     document.addEventListener("mousedown", handleOutsideMouseDown);
     window.addEventListener("keydown", handleKeyDown);
     container.addEventListener("click", handleClick);
+    container.addEventListener("dblclick", handleDblClick);
     container.addEventListener("keyup", handleKeyUp);
     scroller?.addEventListener("scroll", handleScrollOrResize, { passive: true });
     window.addEventListener("scroll", handleScrollOrResize, { capture: true, passive: true });
@@ -544,6 +580,7 @@ export function useFloatingToolbars({
       document.removeEventListener("mousedown", handleOutsideMouseDown);
       window.removeEventListener("keydown", handleKeyDown);
       container.removeEventListener("click", handleClick);
+      container.removeEventListener("dblclick", handleDblClick);
       container.removeEventListener("keyup", handleKeyUp);
       scroller?.removeEventListener("scroll", handleScrollOrResize);
       window.removeEventListener("scroll", handleScrollOrResize, { capture: true });
@@ -564,6 +601,7 @@ export function useFloatingToolbars({
     tableToolbarPos,
     linkPopoverState,
     imagePopoverTarget,
+    lightboxImage,
     handleTableAction,
     handleOpenLinkHref,
     handleSaveLink,
@@ -574,5 +612,7 @@ export function useFloatingToolbars({
     handleDeleteAndTrashImage,
     closeLinkPopover,
     closeImagePopover,
+    openImageLightboxFromTarget,
+    closeImageLightbox,
   };
 }
