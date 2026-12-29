@@ -234,6 +234,7 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       toggleMermaidBtn.style.display = isMermaid ? "inline-flex" : "none";
       mermaidPreview.style.display = isMermaid ? "flex" : "none";
       editorHost.style.display = !isMermaid || mermaidEditing ? "block" : "none";
+      bottomOverlay.style.display = isMermaid && !mermaidEditing ? "none" : "block";
       syncLabels();
 
       if (!isMermaid || mermaidEditing) {

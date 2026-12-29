@@ -43,10 +43,10 @@
 - **Lightweight & Native**: Built with Tauri 2.0 and Rust with no bundled Chromium — small installer, fast startup, and smooth editing even on 10,000+ line documents.
 - **Distraction-Free Writing**: Live WYSIWYG editing with instant Source Mode toggle (`Ctrl+/`), Focus Mode, Typewriter Mode, collapsible sidebar (Files, Outline, Search), and minimalist multi-tabs that stay hidden when only one file is open.
 - **Local-First & Reliable**: Edits standard `.md` files directly on disk with zero vendor lock-in, preserving your formatting and line endings with Auto-Save and external-edit conflict protection.
-- **Built for Technical Writing**: Out-of-the-box support for LaTeX math (KaTeX), Mermaid diagrams, syntax-highlighted code blocks, GitHub Callouts, inline `==highlight==`, interactive footnotes, YAML Frontmatter, and `[TOC]`.
-- **Effortless Tables & Images**: Visual floating table toolbar with `Tab` cell navigation; paste or drag images straight into local folders with quick width presets and unused-image cleanup.
-- **Search, Rich Copy & Export**: High-contrast Find & Replace (including inside code blocks), workspace full-text search, one-click **Copy as Rich Text** (for WeChat, Feishu, Word, and email), HTML & PDF export, plus Pandoc `.docx` / `.epub` export and import.
-- **Themes, Bilingual UI & Auto-Updates**: Ships with **Taut Light**, **Taut Dark**, and **Newsprint** themes (plus custom CSS themes), English and Simplified Chinese interfaces, and one-click in-app updates.
+- **Built for Technical Writing**: Minimalist Typora-inspired code blocks (hover-reveal copy & editable autocomplete picker across 28+ languages), LaTeX math (KaTeX), Mermaid diagrams, GitHub Callouts, inline `==highlight==`, interactive footnotes, YAML Frontmatter, and `[TOC]`.
+- **Effortless Tables & Images**: Visual floating table toolbar with `Tab` cell navigation; paste or drag images locally with drag-to-resize (`15%–100%`), fullscreen Lightbox zoom, unused-image cleanup, and optional image hosting (PicGo / S3 / R2 / GitHub with OS keyring).
+- **Search, Rich Copy & Native Export**: High-contrast Find & Replace (including inside code blocks), workspace full-text search, one-click **Copy as Rich Text** (for WeChat, Feishu, Word, and email), one-click native **PDF export** with layout presets (paper size, margins, dark-to-light paper), standalone HTML, plus Pandoc `.docx` / `.epub` export and import.
+- **Curated Themes, Custom Shortcuts & Auto-Updates**: 5 built-in themes (**GitHub** default, **Academic**, **Newsprint**, **Taut Dark**, and **Nord**) with preview cards plus custom CSS themes; customizable keyboard shortcuts with live recording and conflict resolution; English & Simplified Chinese UI; and one-click in-app updates.
 
 ## Download
 
@@ -105,18 +105,18 @@ Browse all versions and release notes on [GitHub Releases](https://github.com/eo
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/screenshots/taut-light-en.png" alt="Taut Light Theme" /><br />
-      <sub><strong>Taut Light</strong> — Multi-Tabs, Callouts, Mermaid, KaTeX &amp; Live Outline</sub>
+      <img src="assets/screenshots/taut-light-en.png" alt="GitHub Default Theme" /><br />
+      <sub><strong>GitHub (Default)</strong> — Multi-Tabs, Callouts, Mermaid &amp; Minimalist Code Blocks</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/taut-dark-en.png" alt="Taut Dark Theme" /><br />
-      <sub><strong>Taut Dark</strong> — Auto-Themed Dark Mermaid, Callouts &amp; Low-Glare Canvas</sub>
+      <img src="assets/screenshots/taut-dark-en.png" alt="Nord Dark Theme" /><br />
+      <sub><strong>Nord Dark</strong> — Arctic Low-Glare Canvas, Auto-Dark Mermaid &amp; Syntax Highlighting</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/screenshots/taut-newsprint.png" alt="Newsprint Theme and Floating Table Toolbar" /><br />
-      <sub><strong>Newsprint Theme</strong> — Floating Table Toolbar, Task Lists &amp; Rust Highlighting</sub>
+      <img src="assets/screenshots/taut-academic.png" alt="Academic Theme with Booktabs Table and LaTeX Math" /><br />
+      <sub><strong>Academic Theme</strong> — Serif Typography, Booktabs Tables &amp; KaTeX Equations</sub>
     </td>
     <td align="center" width="50%">
       <img src="assets/screenshots/taut-source-en.png" alt="CodeMirror 6 Source Mode" /><br />

@@ -52,7 +52,7 @@ export function GeneralTab() {
           id="taut-language-select"
           value={localeSetting}
           onChange={(e) => void setLocaleSetting(e.target.value as LocaleSetting)}
-          className="h-8 shrink-0 rounded-md border px-2.5 text-xs outline-none"
+          className="h-8 shrink-0 rounded-md border px-2.5 text-xs leading-normal outline-none"
           style={{
             backgroundColor: "var(--taut-bg)",
             borderColor: "var(--taut-border)",
@@ -115,7 +115,7 @@ export function GeneralTab() {
               id="taut-autosave-delay"
               value={autoSaveDelayMs}
               onChange={(e) => void setAutoSaveDelayMs(Number(e.target.value))}
-              className="h-7 rounded-md border px-2 text-xs outline-none"
+              className="h-7 rounded-md border px-2 text-xs leading-normal outline-none"
               style={{
                 backgroundColor: "var(--taut-bg)",
                 borderColor: "var(--taut-border)",

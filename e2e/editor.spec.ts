@@ -642,14 +642,20 @@ test.describe("Taut core editor E2E regressions", () => {
     await page.keyboard.press("Control+z");
     await expect(mdImg).toHaveAttribute("data-raw-src", BADGE_SVG_DATA_URI);
 
-    // Double-click image -> opens fullscreen Lightbox, zoom in, then Escape closes cleanly
+    // Double-click image -> opens fullscreen Lightbox, keyboard +/-/0 & letters never leak into ProseMirror
     await mdImg.dblclick();
     const lightbox = page.locator('[data-taut-image-lightbox="true"]');
     await expect(lightbox).toBeVisible();
-    await lightbox.getByRole("button", { name: /Zoom in|放大/i }).click();
+    await page.keyboard.press("+");
     await expect(lightbox).toContainText("125%");
+    await page.keyboard.press("0");
+    await expect(lightbox).toContainText("100%");
+    await page.keyboard.press("x");
     await page.keyboard.press("Escape");
     await expect(lightbox).toBeHidden();
+    await expect(page.locator(".ProseMirror")).not.toContainText("+");
+    await expect(page.locator(".ProseMirror")).not.toContainText("0");
+    await expect(page.locator(".ProseMirror")).not.toContainText("x");
 
     // Open Preferences -> Images tab and verify Image Hosting provider selector works cleanly
     await page.keyboard.press("Control+,");
@@ -702,9 +708,17 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(bottomOverlay).toHaveCSS("opacity", "0");
 
     // Hover code block -> top-right copy icon and bottom-right language selector fade in
+    // and stay strictly contained inside the code block (never overlapping the next block)
     await codeBlock.hover();
     await expect(topOverlay).toHaveCSS("opacity", "1");
     await expect(bottomOverlay).toHaveCSS("opacity", "1");
+    const blockBox = await codeBlock.boundingBox();
+    const langOverlayBox = await bottomOverlay.boundingBox();
+    expect(blockBox).not.toBeNull();
+    expect(langOverlayBox).not.toBeNull();
+    expect(langOverlayBox!.y + langOverlayBox!.height).toBeLessThanOrEqual(
+      blockBox!.y + blockBox!.height + 1,
+    );
 
     // Autocomplete a built-in language via bottom-right editable combobox
     const langInput = bottomOverlay.locator(".taut-code-block-lang");

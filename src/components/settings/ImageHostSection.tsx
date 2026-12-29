@@ -169,7 +169,7 @@ export function ImageHostSection() {
         onChange={(e) =>
           void updateImageHostSettings({ imageHostProvider: e.target.value as ImageHostProvider })
         }
-        className="h-9 w-full rounded-md border px-3 text-xs outline-none"
+        className="h-8 w-full rounded-md border px-2.5 text-xs leading-normal outline-none"
         style={inputStyle}
       >
         <option value="none">{t("settings.imageHostNone")}</option>

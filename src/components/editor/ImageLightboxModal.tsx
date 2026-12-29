@@ -1,5 +1,5 @@
 import { RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 
 export interface LightboxImageTarget {
@@ -22,10 +22,25 @@ const ZOOM_STEP = 0.25;
 export function ImageLightboxModal({ image, onClose }: ImageLightboxModalProps) {
   const { t } = useI18n();
   const [zoom, setZoom] = useState(1);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setZoom(1);
   }, [image?.src]);
+
+  // Synchronously move focus out of ProseMirror into the modal dialog on open and restore on close,
+  // preventing zoom/navigation keys from leaking into the underlying editor document.
+  useLayoutEffect(() => {
+    if (!image) return;
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [image]);
 
   useEffect(() => {
     if (!image) return;
@@ -34,15 +49,39 @@ export function ImageLightboxModal({ image, onClose }: ImageLightboxModalProps) 
         event.preventDefault();
         event.stopImmediatePropagation();
         onClose();
-      } else if (event.key === "+" || event.key === "=") {
+        return;
+      }
+      if (event.key === "+" || event.key === "=") {
         event.preventDefault();
+        event.stopImmediatePropagation();
         setZoom((z) => Math.min(MAX_ZOOM, Math.round((z + ZOOM_STEP) * 100) / 100));
-      } else if (event.key === "-") {
+        return;
+      }
+      if (event.key === "-") {
         event.preventDefault();
+        event.stopImmediatePropagation();
         setZoom((z) => Math.max(MIN_ZOOM, Math.round((z - ZOOM_STEP) * 100) / 100));
-      } else if (event.key === "0") {
+        return;
+      }
+      if (event.key === "0") {
         event.preventDefault();
+        event.stopImmediatePropagation();
         setZoom(1);
+        return;
+      }
+      // Allow keyboard activation of focused toolbar buttons inside the lightbox.
+      if (
+        (event.key === "Enter" || event.key === " ") &&
+        event.target instanceof HTMLElement &&
+        dialogRef.current?.contains(event.target) &&
+        Boolean(event.target.closest("button"))
+      ) {
+        return;
+      }
+      // Keep keyboard focus trapped away from the background editor while Lightbox is open.
+      if (event.key !== "Tab") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
       }
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });
@@ -61,13 +100,15 @@ export function ImageLightboxModal({ image, onClose }: ImageLightboxModalProps) 
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={t("image.lightboxAria")}
       data-taut-image-lightbox="true"
       onClick={onClose}
       onWheel={handleWheel}
-      className="taut-no-print fixed inset-0 z-[70] flex flex-col items-center justify-center bg-black/82 backdrop-blur-xs"
+      className="taut-no-print fixed inset-0 z-[70] flex flex-col items-center justify-center bg-black/82 outline-none backdrop-blur-xs"
     >
       {/* Top control bar */}
       <div
@@ -126,7 +167,7 @@ export function ImageLightboxModal({ image, onClose }: ImageLightboxModalProps) 
       </div>
 
       {/* Image viewport */}
-      <div className="flex max-h-[85vh] max-w-[92vw] items-center justify-center overflow-auto p-4">
+      <div className="flex h-[85vh] w-[92vw] items-center justify-center overflow-auto p-4">
         <img
           src={image.src}
           alt={image.alt}

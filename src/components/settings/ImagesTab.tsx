@@ -87,7 +87,7 @@ export function ImagesTab() {
         id="taut-image-strategy"
         value={imageSaveStrategy}
         onChange={(e) => void setImageSaveStrategy(e.target.value as ImageSaveStrategy)}
-        className="h-9 w-full rounded-md border px-3 text-xs outline-none"
+        className="h-8 w-full rounded-md border px-2.5 text-xs leading-normal outline-none"
         style={{
           backgroundColor: "var(--taut-bg)",
           borderColor: "var(--taut-border)",

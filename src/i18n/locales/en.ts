@@ -196,7 +196,7 @@ export const en = {
   "settings.unusedImagesTrashed": "Moved {count} unused images to Trash ({size} freed).",
   "settings.pandocPathLabel": "Pandoc Executable Path",
   "settings.pandocPathDesc":
-    "Leave blank to use system PATH `pandoc`, or enter a custom binary path for .docx / .epub export and document import.",
+    "Leave blank to use system PATH pandoc, or enter a custom binary path for .docx / .epub export and document import.",
   "settings.pandocDetect": "Detect",
   "settings.pandocChecking": "Checking…",
   "settings.pandocAvailable": "Pandoc ready: {version}",

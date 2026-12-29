@@ -194,7 +194,7 @@ export const zhCN: TranslationMessages = {
   "settings.unusedImagesTrashed": "已将 {count} 张未引用图片安全移入系统回收站（释放 {size}）。",
   "settings.pandocPathLabel": "Pandoc 可执行文件路径",
   "settings.pandocPathDesc":
-    "留空默认调用系统 PATH 中的 `pandoc`，或指定自定义路径用于导出 .docx / .epub 及导入外部文档。",
+    "留空默认调用系统 PATH 中的 pandoc，或指定自定义路径用于导出 .docx / .epub 及导入外部文档。",
   "settings.pandocDetect": "检测",
   "settings.pandocChecking": "检测中…",
   "settings.pandocAvailable": "Pandoc 已就绪：{version}",

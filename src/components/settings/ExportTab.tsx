@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
-import { detectPandoc, type PandocInfo } from "@/services/tauri-api";
+import { detectPandoc, isTauriRuntime, type PandocInfo } from "@/services/tauri-api";
 import { useSettingsStore } from "@/stores/settingsStore";
 
 export function ExportTab() {
@@ -86,7 +86,11 @@ export function ExportTab() {
               })}
             </div>
           ) : (
-            <div>{pandocInfo.error ?? t("export.pandocMissing")}</div>
+            <div>
+              {!isTauriRuntime()
+                ? t("export.desktopOnly")
+                : (pandocInfo.error ?? t("export.pandocMissing"))}
+            </div>
           )}
         </div>
       )}

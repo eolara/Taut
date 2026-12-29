@@ -433,6 +433,7 @@
 /* Enhanced Code Block + Lazy CodeMirror 6 + Mermaid (Typora-inspired minimalist surface) */
 .taut-editor .ProseMirror .taut-code-block {
   position: relative;
+  min-height: 60px;
   border: 1px solid var(--taut-border);
   border-radius: 6px;
   background-color: var(--taut-code-bg);
@@ -453,7 +454,7 @@
 
 .taut-editor .ProseMirror .taut-code-block-overlay-top {
   position: absolute;
-  top: 6px;
+  top: 5px;
   right: 6px;
   z-index: 6;
   display: flex;
@@ -466,10 +467,9 @@
 
 .taut-editor .ProseMirror .taut-code-block-overlay-bottom {
   position: absolute;
-  top: 100%;
-  right: 0;
+  bottom: 5px;
+  right: 6px;
   z-index: 10;
-  padding-top: 4px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 140ms ease;
@@ -493,17 +493,17 @@
 }
 
 .taut-editor .ProseMirror .taut-code-block-lang {
-  width: 112px;
+  width: 104px;
   background-color: var(--taut-bg);
   color: var(--taut-text-muted);
   border: 1px solid var(--taut-border);
   border-radius: 5px;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
   outline: none;
-  padding: 2px 8px;
-  min-height: 24px;
+  padding: 1px 8px;
+  min-height: 22px;
   text-align: center;
-  font-size: 11.5px;
+  font-size: 11px;
   font-family: var(--taut-font-sans);
   cursor: text;
   transition:
@@ -581,8 +581,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border: none;
   background: transparent;
   color: var(--taut-text-muted);

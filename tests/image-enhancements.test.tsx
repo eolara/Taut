@@ -90,27 +90,45 @@ describe("Image drag-to-resize, lightbox & hosting enhancements", () => {
     expect(next).toContain("![Remote](https://cdn.example.com/r.png)");
   });
 
-  it("renders ImageLightboxModal with keyboard zoom controls and Escape dismissal", () => {
+  it("renders ImageLightboxModal with keyboard zoom controls, focus trap, and Escape dismissal", () => {
     const onClose = vi.fn();
-    render(
-      <ImageLightboxModal
-        image={{ src: "data:image/png;base64,AA==", alt: "Architecture" }}
-        onClose={onClose}
-      />,
-    );
+    const bgListener = vi.fn();
+    const editorStub = document.createElement("div");
+    editorStub.tabIndex = 0;
+    document.body.appendChild(editorStub);
+    editorStub.focus();
+    editorStub.addEventListener("keydown", bgListener);
 
-    expect(screen.getByRole("dialog", { name: "Image preview lightbox" })).toBeTruthy();
-    expect(screen.getByText("100%")).toBeTruthy();
-    expect(screen.getByText("Architecture")).toBeTruthy();
+    try {
+      render(
+        <ImageLightboxModal
+          image={{ src: "data:image/png;base64,AA==", alt: "Architecture" }}
+          onClose={onClose}
+        />,
+      );
 
-    fireEvent.click(screen.getByRole("button", { name: "Zoom in (+)" }));
-    expect(screen.getByText("125%")).toBeTruthy();
+      const dialog = screen.getByRole("dialog", { name: "Image preview lightbox" });
+      expect(dialog).toBeTruthy();
+      expect(document.activeElement).toBe(dialog);
+      expect(screen.getByText("100%")).toBeTruthy();
+      expect(screen.getByText("Architecture")).toBeTruthy();
 
-    fireEvent.keyDown(window, { key: "0" });
-    expect(screen.getByText("100%")).toBeTruthy();
+      fireEvent.keyDown(editorStub, { key: "+" });
+      expect(screen.getByText("125%")).toBeTruthy();
 
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(onClose).toHaveBeenCalledTimes(1);
+      fireEvent.keyDown(editorStub, { key: "0" });
+      expect(screen.getByText("100%")).toBeTruthy();
+
+      fireEvent.keyDown(editorStub, { key: "a" });
+      // Lightbox capture listener must stop zoom and printable keys from reaching the editor behind it
+      expect(bgListener).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      editorStub.removeEventListener("keydown", bgListener);
+      editorStub.remove();
+    }
   });
 
   it("validates image host settings schema and renders provider-specific fields in ImageHostSection", async () => {
