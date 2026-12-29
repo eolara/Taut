@@ -297,9 +297,16 @@ export const en = {
   "export.pdfPrintBackground": "Print backgrounds & highlights",
   "export.pdfPrintBackgroundDesc":
     "Preserve Callout shading, inline highlights, table headers, and code block backgrounds.",
-  "export.pdfShowHeaderFooter": "Include header & page numbers",
-  "export.pdfShowHeaderFooterDesc":
-    "Display document title and page numbers in margins (supported on Windows WebView2).",
+  "export.pdfShowHeaderFooter": "Custom header & footer",
+  "export.pdfShowHeaderFooterDesc": "Render document title, page numbers, or date in page margins.",
+  "export.pdfHeaderTemplate": "Header Template",
+  "export.pdfFooterTemplate": "Footer Template",
+  "export.pdfTemplateVarsHint": "Variables: {title}, {page}, {pages}, {date}",
+  "export.pdfIncludeBookmarks": "Include PDF bookmarks (Outline)",
+  "export.pdfIncludeBookmarksDesc":
+    "Embed a nested sidebar table of contents from document headings.",
+  "export.pdfPageBreakH1": "Start each H1 on a new page",
+  "export.pdfPageBreakH1Desc": "Insert an automatic page break before every top-level heading.",
   "export.pdfSystemPrint": "System Print",
   "export.pdfMacNotice":
     "Direct PDF export on macOS produces a continuous page via WKWebView. For custom paper size, margins, or pagination, use System Print → Save as PDF.",

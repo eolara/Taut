@@ -111,6 +111,16 @@ impl PdfMarginPreset {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PdfOutlineItem {
+    pub title: String,
+    pub level: u8,
+    pub page_index: u32,
+    #[serde(default)]
+    pub y_ratio: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PdfExportOptions {
     pub output_path: String,
     pub paper_size: PdfPaperSize,
@@ -119,6 +129,12 @@ pub struct PdfExportOptions {
     pub print_background: bool,
     pub show_header_footer: bool,
     pub header_title: Option<String>,
+    #[serde(default)]
+    pub use_css_header_footer: bool,
+    #[serde(default)]
+    pub include_bookmarks: bool,
+    #[serde(default)]
+    pub outline_items: Vec<PdfOutlineItem>,
 }
 
 #[derive(Debug, Clone)]
@@ -131,16 +147,42 @@ pub struct ResolvedPdfGeometry {
     pub is_landscape: bool,
     pub print_background: bool,
     pub show_header_footer: bool,
+    pub use_css_header_footer: bool,
     pub header_title: String,
+    pub include_bookmarks: bool,
+    pub outline_items: Vec<PdfOutlineItem>,
 }
+
+const MAX_OUTLINE_ITEMS: usize = 500;
+const MAX_OUTLINE_TITLE_CHARS: usize = 200;
 
 impl PdfExportOptions {
     pub fn resolve_geometry(&self) -> ResolvedPdfGeometry {
         let (width_inches, height_inches) = self.paper_size.dimensions_inches();
-        let header_title = if self.show_header_footer {
-            sanitize_header_title(self.header_title.as_deref())
+        let header_title = sanitize_header_title(self.header_title.as_deref());
+        let outline_items = if self.include_bookmarks {
+            self.outline_items
+                .iter()
+                .filter_map(|item| {
+                    let title = sanitize_outline_title(&item.title);
+                    if title.is_empty() {
+                        return None;
+                    }
+                    Some(PdfOutlineItem {
+                        title,
+                        level: item.level.clamp(1, 6),
+                        page_index: item.page_index,
+                        y_ratio: if item.y_ratio.is_finite() {
+                            item.y_ratio.clamp(0.0, 0.98)
+                        } else {
+                            0.0
+                        },
+                    })
+                })
+                .take(MAX_OUTLINE_ITEMS)
+                .collect()
         } else {
-            String::new()
+            Vec::new()
         };
         ResolvedPdfGeometry {
             width_inches,
@@ -151,7 +193,10 @@ impl PdfExportOptions {
             is_landscape: matches!(self.orientation, PdfOrientation::Landscape),
             print_background: self.print_background,
             show_header_footer: self.show_header_footer,
+            use_css_header_footer: self.use_css_header_footer,
             header_title,
+            include_bookmarks: self.include_bookmarks,
+            outline_items,
         }
     }
 }
@@ -184,6 +229,9 @@ impl ResolvedPdfGeometry {
             self.is_landscape,
             self.print_background,
             self.show_header_footer,
+            self.use_css_header_footer,
+            self.include_bookmarks,
+            self.outline_items.len(),
         );
         Ok(())
     }
@@ -197,6 +245,288 @@ pub fn sanitize_header_title(raw: Option<&str>) -> String {
         .collect();
     let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
     collapsed.chars().take(MAX_HEADER_TITLE_CHARS).collect()
+}
+
+fn sanitize_outline_title(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    collapsed.chars().take(MAX_OUTLINE_TITLE_CHARS).collect()
+}
+
+/// Encodes text as a PDF 1.7 text string (raw ASCII if pure ASCII, otherwise UTF-16BE with BOM)
+/// so CJK / Unicode bookmarks and document titles render accurately in all PDF viewers.
+pub fn encode_pdf_text_string(text: &str) -> Vec<u8> {
+    if text.is_ascii() {
+        return text.as_bytes().to_vec();
+    }
+    let mut bytes = Vec::with_capacity(2 + text.len() * 2);
+    bytes.push(0xFE);
+    bytes.push(0xFF);
+    for unit in text.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_be_bytes());
+    }
+    bytes
+}
+
+struct OutlineTreeNode {
+    item: PdfOutlineItem,
+    children: Vec<usize>,
+}
+
+fn build_outline_hierarchy(items: &[PdfOutlineItem]) -> (Vec<usize>, Vec<OutlineTreeNode>) {
+    let mut nodes: Vec<OutlineTreeNode> = Vec::with_capacity(items.len());
+    let mut roots: Vec<usize> = Vec::new();
+    let mut stack: Vec<(usize, u8)> = Vec::new();
+
+    for item in items {
+        let idx = nodes.len();
+        let level = item.level.clamp(1, 6);
+        nodes.push(OutlineTreeNode {
+            item: item.clone(),
+            children: Vec::new(),
+        });
+
+        while let Some(&(_, top_level)) = stack.last() {
+            if top_level >= level {
+                stack.pop();
+            } else {
+                break;
+            }
+        }
+
+        if let Some(&(parent_idx, _)) = stack.last() {
+            nodes[parent_idx].children.push(idx);
+        } else {
+            roots.push(idx);
+        }
+        stack.push((idx, level));
+    }
+
+    (roots, nodes)
+}
+
+fn count_visible_descendants(node_idx: usize, nodes: &[OutlineTreeNode]) -> i64 {
+    let mut total = 0i64;
+    for &child in &nodes[node_idx].children {
+        total += 1 + count_visible_descendants(child, nodes);
+    }
+    total
+}
+
+fn resolve_page_height_pt(doc: &lopdf::Document, page_id: lopdf::ObjectId) -> f64 {
+    let extract_height = |dict: &lopdf::Dictionary| -> Option<f64> {
+        let media_box = dict.get(b"MediaBox").ok()?;
+        let arr = match media_box {
+            lopdf::Object::Array(a) => a,
+            lopdf::Object::Reference(r) => doc.get_object(*r).ok()?.as_array().ok()?,
+            _ => return None,
+        };
+        if arr.len() < 4 {
+            return None;
+        }
+        let to_f64 = |obj: &lopdf::Object| -> Option<f64> {
+            match obj {
+                lopdf::Object::Integer(n) => Some(*n as f64),
+                lopdf::Object::Real(n) => Some(f64::from(*n)),
+                _ => None,
+            }
+        };
+        let y0 = to_f64(&arr[1])?;
+        let y1 = to_f64(&arr[3])?;
+        let h = (y1 - y0).abs();
+        if h.is_finite() && h > 10.0 {
+            Some(h)
+        } else {
+            None
+        }
+    };
+
+    if let Ok(page_dict) = doc.get_dictionary(page_id) {
+        if let Some(h) = extract_height(page_dict) {
+            return h;
+        }
+        if let Ok(lopdf::Object::Reference(parent_id)) = page_dict.get(b"Parent") {
+            if let Ok(parent_dict) = doc.get_dictionary(*parent_id) {
+                if let Some(h) = extract_height(parent_dict) {
+                    return h;
+                }
+            }
+        }
+    }
+    841.89
+}
+
+/// Injects standard PDF `/Outlines` bookmarks (nested hierarchy with UTF-16BE Unicode titles)
+/// and `/Info` metadata (`/Title`, `/Creator`) into an existing PDF byte buffer.
+pub fn inject_pdf_outline_and_metadata_bytes(
+    pdf_bytes: &[u8],
+    doc_title: &str,
+    items: &[PdfOutlineItem],
+) -> Result<Vec<u8>, String> {
+    use lopdf::{Dictionary, Document, Object, ObjectId, StringFormat};
+
+    if doc_title.is_empty() && items.is_empty() {
+        return Ok(pdf_bytes.to_vec());
+    }
+
+    let mut doc =
+        Document::load_mem(pdf_bytes).map_err(|e| format!("Failed to parse generated PDF: {e}"))?;
+
+    let info_id: ObjectId = match doc.trailer.get(b"Info") {
+        Ok(Object::Reference(existing_id)) => *existing_id,
+        _ => {
+            let id = doc.add_object(Dictionary::new());
+            doc.trailer.set("Info", Object::Reference(id));
+            id
+        }
+    };
+    if let Ok(info_dict) = doc.get_dictionary_mut(info_id) {
+        if !doc_title.is_empty() {
+            info_dict.set(
+                "Title",
+                Object::String(encode_pdf_text_string(doc_title), StringFormat::Literal),
+            );
+        }
+        info_dict.set(
+            "Creator",
+            Object::String(b"Taut".to_vec(), StringFormat::Literal),
+        );
+    }
+
+    if !items.is_empty() {
+        let pages_map = doc.get_pages();
+        let page_ids: Vec<ObjectId> = pages_map.values().copied().collect();
+        if !page_ids.is_empty() {
+            let (roots, nodes) = build_outline_hierarchy(items);
+            if let (Some(&first_root), Some(&last_root)) = (roots.first(), roots.last()) {
+                let outlines_root_id = doc.new_object_id();
+                let node_obj_ids: Vec<ObjectId> =
+                    (0..nodes.len()).map(|_| doc.new_object_id()).collect();
+
+                let mut parent_ids: Vec<ObjectId> = vec![outlines_root_id; nodes.len()];
+                let mut prev_ids: Vec<Option<ObjectId>> = vec![None; nodes.len()];
+                let mut next_ids: Vec<Option<ObjectId>> = vec![None; nodes.len()];
+
+                for (pos, &node_idx) in roots.iter().enumerate() {
+                    parent_ids[node_idx] = outlines_root_id;
+                    if pos > 0 {
+                        prev_ids[node_idx] = Some(node_obj_ids[roots[pos - 1]]);
+                    }
+                    if pos + 1 < roots.len() {
+                        next_ids[node_idx] = Some(node_obj_ids[roots[pos + 1]]);
+                    }
+                }
+                for (parent_idx, node) in nodes.iter().enumerate() {
+                    let parent_oid = node_obj_ids[parent_idx];
+                    for (pos, &child_idx) in node.children.iter().enumerate() {
+                        parent_ids[child_idx] = parent_oid;
+                        if pos > 0 {
+                            prev_ids[child_idx] = Some(node_obj_ids[node.children[pos - 1]]);
+                        }
+                        if pos + 1 < node.children.len() {
+                            next_ids[child_idx] = Some(node_obj_ids[node.children[pos + 1]]);
+                        }
+                    }
+                }
+
+                let page_heights: Vec<f64> = page_ids
+                    .iter()
+                    .map(|&pid| resolve_page_height_pt(&doc, pid))
+                    .collect();
+
+                for (idx, node) in nodes.iter().enumerate() {
+                    let clamped_page = (node.item.page_index as usize).min(page_ids.len() - 1);
+                    let page_id = page_ids[clamped_page];
+                    let page_height = page_heights[clamped_page];
+                    let dest_y = (page_height * (1.0 - node.item.y_ratio.clamp(0.0, 0.95))) as f32;
+
+                    let mut dict = Dictionary::new();
+                    dict.set(
+                        "Title",
+                        Object::String(
+                            encode_pdf_text_string(&node.item.title),
+                            StringFormat::Literal,
+                        ),
+                    );
+                    dict.set("Parent", Object::Reference(parent_ids[idx]));
+                    if let Some(prev) = prev_ids[idx] {
+                        dict.set("Prev", Object::Reference(prev));
+                    }
+                    if let Some(next) = next_ids[idx] {
+                        dict.set("Next", Object::Reference(next));
+                    }
+                    if let (Some(&first_child), Some(&last_child)) =
+                        (node.children.first(), node.children.last())
+                    {
+                        dict.set("First", Object::Reference(node_obj_ids[first_child]));
+                        dict.set("Last", Object::Reference(node_obj_ids[last_child]));
+                        dict.set(
+                            "Count",
+                            Object::Integer(count_visible_descendants(idx, &nodes)),
+                        );
+                    }
+                    dict.set(
+                        "Dest",
+                        Object::Array(vec![
+                            Object::Reference(page_id),
+                            Object::Name(b"XYZ".to_vec()),
+                            Object::Null,
+                            Object::Real(dest_y),
+                            Object::Null,
+                        ]),
+                    );
+                    doc.objects
+                        .insert(node_obj_ids[idx], Object::Dictionary(dict));
+                }
+
+                let mut root_dict = Dictionary::new();
+                root_dict.set("Type", Object::Name(b"Outlines".to_vec()));
+                root_dict.set("First", Object::Reference(node_obj_ids[first_root]));
+                root_dict.set("Last", Object::Reference(node_obj_ids[last_root]));
+                root_dict.set("Count", Object::Integer(nodes.len() as i64));
+                doc.objects
+                    .insert(outlines_root_id, Object::Dictionary(root_dict));
+
+                if let Ok(catalog) = doc.catalog_mut() {
+                    catalog.set("Outlines", Object::Reference(outlines_root_id));
+                    catalog.set("PageMode", Object::Name(b"UseOutlines".to_vec()));
+                }
+            }
+        }
+    }
+
+    let mut out = Vec::with_capacity(pdf_bytes.len() + 4096);
+    doc.save_to(&mut out)
+        .map_err(|e| format!("Failed to serialize post-processed PDF: {e}"))?;
+    Ok(out)
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux", test))]
+fn post_process_pdf_file_best_effort(path: &Path, geometry: &ResolvedPdfGeometry) {
+    if geometry.header_title.is_empty() && geometry.outline_items.is_empty() {
+        return;
+    }
+    let Ok(bytes) = fs::read(path) else {
+        return;
+    };
+    match inject_pdf_outline_and_metadata_bytes(
+        &bytes,
+        &geometry.header_title,
+        &geometry.outline_items,
+    ) {
+        Ok(updated) if !updated.is_empty() => {
+            if let Err(err) = fs::write(path, updated) {
+                eprintln!("[taut] PDF bookmark post-process write skipped: {err}");
+            }
+        }
+        Ok(_) => {}
+        Err(err) => {
+            eprintln!("[taut] PDF bookmark post-process skipped: {err}");
+        }
+    }
 }
 
 fn validate_pdf_output_path(state: &AppState, raw: &str) -> Result<PathBuf, String> {
@@ -384,6 +714,7 @@ async fn render_native_pdf_platform(
 
     let tmp_path = build_temp_pdf_path(&target_path)?;
     let tmp_for_webview = tmp_path.clone();
+    let geometry_for_post = geometry.clone();
     let (tx, rx) = oneshot::channel::<Result<(), String>>();
     let tx_slot = std::sync::Arc::new(Mutex::new(Some(tx)));
     let tx_dispatch = tx_slot.clone();
@@ -437,11 +768,12 @@ async fn render_native_pdf_platform(
             settings
                 .SetShouldPrintBackgrounds(geometry.print_background)
                 .map_err(|e| format!("Failed to set PDF background printing: {e}"))?;
+            let native_hf = geometry.show_header_footer && !geometry.use_css_header_footer;
             settings
-                .SetShouldPrintHeaderAndFooter(geometry.show_header_footer)
+                .SetShouldPrintHeaderAndFooter(native_hf)
                 .map_err(|e| format!("Failed to set PDF header/footer option: {e}"))?;
 
-            if geometry.show_header_footer {
+            if native_hf {
                 let title_h = HSTRING::from(geometry.header_title.as_str());
                 let empty_footer = HSTRING::from("");
                 let _ = settings.SetHeaderTitle(&title_h);
@@ -494,16 +826,19 @@ async fn render_native_pdf_platform(
         return Err(err);
     }
 
-    tokio::task::spawn_blocking(move || commit_temp_pdf(&tmp_path, &target_path))
-        .await
-        .map_err(|e| format!("PDF finalization task failed: {e}"))?
+    tokio::task::spawn_blocking(move || {
+        post_process_pdf_file_best_effort(&tmp_path, &geometry_for_post);
+        commit_temp_pdf(&tmp_path, &target_path)
+    })
+    .await
+    .map_err(|e| format!("PDF finalization task failed: {e}"))?
 }
 
 #[cfg(target_os = "macos")]
 async fn render_native_pdf_platform(
     window: WebviewWindow,
     target_path: PathBuf,
-    _geometry: ResolvedPdfGeometry,
+    geometry: ResolvedPdfGeometry,
 ) -> Result<(), String> {
     use block2::RcBlock;
     use objc2_foundation::{NSData, NSError};
@@ -555,9 +890,22 @@ async fn render_native_pdf_platform(
         return Err("Generated PDF file was empty".to_string());
     }
 
-    tokio::task::spawn_blocking(move || atomic_write_bytes(&target_path, &bytes))
-        .await
-        .map_err(|e| format!("PDF save task failed: {e}"))?
+    tokio::task::spawn_blocking(move || {
+        let final_bytes = if !geometry.header_title.is_empty() || !geometry.outline_items.is_empty()
+        {
+            inject_pdf_outline_and_metadata_bytes(
+                &bytes,
+                &geometry.header_title,
+                &geometry.outline_items,
+            )
+            .unwrap_or(bytes)
+        } else {
+            bytes
+        };
+        atomic_write_bytes(&target_path, &final_bytes)
+    })
+    .await
+    .map_err(|e| format!("PDF save task failed: {e}"))?
 }
 
 #[cfg(target_os = "linux")]
@@ -572,6 +920,7 @@ async fn render_native_pdf_platform(
 
     let tmp_path = build_temp_pdf_path(&target_path)?;
     let tmp_uri = path_to_file_uri(&tmp_path);
+    let geometry_for_post = geometry.clone();
     let (tx, rx) = oneshot::channel::<Result<(), String>>();
     let tx_slot = Arc::new(Mutex::new(Some(tx)));
 
@@ -636,9 +985,12 @@ async fn render_native_pdf_platform(
         return Err(err);
     }
 
-    tokio::task::spawn_blocking(move || commit_temp_pdf(&tmp_path, &target_path))
-        .await
-        .map_err(|e| format!("PDF finalization task failed: {e}"))?
+    tokio::task::spawn_blocking(move || {
+        post_process_pdf_file_best_effort(&tmp_path, &geometry_for_post);
+        commit_temp_pdf(&tmp_path, &target_path)
+    })
+    .await
+    .map_err(|e| format!("PDF finalization task failed: {e}"))?
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -680,6 +1032,14 @@ mod tests {
             print_background: true,
             show_header_footer: true,
             header_title: Some("  Taut\n\tGuide \x07  v1  ".to_string()),
+            use_css_header_footer: true,
+            include_bookmarks: true,
+            outline_items: vec![PdfOutlineItem {
+                title: "1. 概览".to_string(),
+                level: 1,
+                page_index: 0,
+                y_ratio: 0.1,
+            }],
         };
         let geo = opts.resolve_geometry();
         assert!((geo.width_inches - (210.0 / 25.4)).abs() < 1e-6);
@@ -687,6 +1047,7 @@ mod tests {
         assert_eq!(geo.margins_mm, (18.0, 16.0, 18.0, 16.0));
         assert_eq!(geo.pwg_paper_name, "iso_a4");
         assert_eq!(geo.header_title, "Taut Guide v1");
+        assert_eq!(geo.outline_items.len(), 1);
 
         assert_eq!(PdfPaperSize::Letter.dimensions_mm(), (215.9, 279.4));
         assert_eq!(PdfPaperSize::Legal.dimensions_mm(), (215.9, 355.6));
@@ -741,5 +1102,114 @@ mod tests {
         fs::write(&empty_tmp, b"").expect("write empty");
         assert!(commit_temp_pdf(&empty_tmp, &target).is_err());
         assert!(!empty_tmp.exists());
+    }
+
+    #[test]
+    fn injects_nested_unicode_pdf_bookmarks_and_metadata_safely() {
+        use lopdf::{dictionary, Document, Object};
+
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let page1_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+        });
+        let page2_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+        });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page1_id.into(), page2_id.into()],
+                "Count" => 2,
+            }),
+        );
+        let catalog_id = doc.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_id,
+        });
+        doc.trailer.set("Root", catalog_id);
+
+        let mut base_bytes = Vec::new();
+        doc.save_to(&mut base_bytes).expect("save base pdf");
+
+        let items = vec![
+            PdfOutlineItem {
+                title: "第一章 架构设计".to_string(),
+                level: 1,
+                page_index: 0,
+                y_ratio: 0.05,
+            },
+            PdfOutlineItem {
+                title: "1.1 核心模块".to_string(),
+                level: 2,
+                page_index: 0,
+                y_ratio: 0.4,
+            },
+            PdfOutlineItem {
+                title: "Chapter 2 Benchmarks".to_string(),
+                level: 1,
+                page_index: 99,
+                y_ratio: 0.1,
+            },
+        ];
+
+        let out_bytes =
+            inject_pdf_outline_and_metadata_bytes(&base_bytes, "Taut 技术白皮书", &items)
+                .expect("inject outline");
+        let parsed = Document::load_mem(&out_bytes).expect("reload pdf");
+
+        let catalog = parsed.catalog().expect("catalog");
+        assert_eq!(
+            catalog
+                .get(b"PageMode")
+                .expect("page mode")
+                .as_name()
+                .expect("name"),
+            b"UseOutlines"
+        );
+        let outlines_ref = catalog
+            .get(b"Outlines")
+            .expect("outlines")
+            .as_reference()
+            .expect("ref");
+        let outlines_dict = parsed.get_dictionary(outlines_ref).expect("outlines dict");
+        assert_eq!(
+            outlines_dict
+                .get(b"Count")
+                .expect("count")
+                .as_i64()
+                .unwrap(),
+            3
+        );
+
+        let first_ref = outlines_dict.get(b"First").unwrap().as_reference().unwrap();
+        let first_dict = parsed.get_dictionary(first_ref).unwrap();
+        let title_bytes = first_dict.get(b"Title").unwrap().as_str().unwrap();
+        assert_eq!(
+            title_bytes,
+            encode_pdf_text_string("第一章 架构设计").as_slice()
+        );
+        assert_eq!(first_dict.get(b"Count").unwrap().as_i64().unwrap(), 1);
+
+        let last_ref = outlines_dict.get(b"Last").unwrap().as_reference().unwrap();
+        let last_dict = parsed.get_dictionary(last_ref).unwrap();
+        let dest = last_dict.get(b"Dest").unwrap().as_array().unwrap();
+        assert_eq!(dest[0].as_reference().unwrap(), page2_id);
+
+        let info_ref = parsed.trailer.get(b"Info").unwrap().as_reference().unwrap();
+        let info_dict = parsed.get_dictionary(info_ref).unwrap();
+        assert_eq!(
+            info_dict.get(b"Title").unwrap().as_str().unwrap(),
+            encode_pdf_text_string("Taut 技术白皮书").as_slice()
+        );
+        assert_eq!(
+            info_dict.get(b"Creator").unwrap().as_str().unwrap(),
+            b"Taut"
+        );
     }
 }

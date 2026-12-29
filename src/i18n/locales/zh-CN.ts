@@ -292,8 +292,16 @@ export const zhCN: TranslationMessages = {
   "export.pdfForceLightPaperDesc": "在深色主题下导出时自动切换为白底黑字与浅色 Mermaid 图表。",
   "export.pdfPrintBackground": "保留背景底色与高亮",
   "export.pdfPrintBackgroundDesc": "保留提示块（Callout）底色、行内高亮、表头与代码块背景。",
-  "export.pdfShowHeaderFooter": "显示页眉与页码",
-  "export.pdfShowHeaderFooterDesc": "在页边距中输出文档标题与页码（Windows WebView2 原生支持）。",
+  "export.pdfShowHeaderFooter": "自定义页眉与页脚",
+  "export.pdfShowHeaderFooterDesc": "在页边距展示文档标题、页码或日期。",
+  "export.pdfHeaderTemplate": "页眉模板",
+  "export.pdfFooterTemplate": "页脚模板",
+  "export.pdfTemplateVarsHint":
+    "可用变量：{title} 标题 · {page} 当前页 · {pages} 总页数 · {date} 日期",
+  "export.pdfIncludeBookmarks": "生成 PDF 书签大纲",
+  "export.pdfIncludeBookmarksDesc": "根据各级标题自动嵌入多级侧边书签目录（跨平台通用）。",
+  "export.pdfPageBreakH1": "一级标题前自动分页",
+  "export.pdfPageBreakH1Desc": "从第二个 H1 起自动另起一页，适合长篇报告与论文。",
   "export.pdfSystemPrint": "系统打印",
   "export.pdfMacNotice":
     "macOS 原生静默导出基于 WKWebView 生成连续长页 PDF；如需自定义纸张、页边距与分页，请点击下方「系统打印 → 存为 PDF」。",

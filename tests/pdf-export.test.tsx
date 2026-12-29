@@ -2,7 +2,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PdfExportModal } from "@/components/export/PdfExportModal";
-import { buildPdfDynamicPageCss, exportPrintToPdf } from "@/services/export-actions";
+import {
+  buildPdfDynamicPageCss,
+  compilePdfMarginBoxContent,
+  exportPrintToPdf,
+} from "@/services/export-actions";
 import { useEditorStore } from "@/stores/editorStore";
 import { getDefaultSettings, mergeSettingsPatch } from "@/stores/settings-schema";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -16,6 +20,10 @@ afterEach(() => {
     pdfMarginPreset: "default",
     pdfPrintBackground: true,
     pdfShowHeaderFooter: false,
+    pdfHeaderTemplate: "{title}",
+    pdfFooterTemplate: "{page} / {pages}",
+    pdfPageBreakBeforeH1: false,
+    pdfIncludeBookmarks: true,
     pdfForceLightPaper: true,
   });
   document.documentElement.classList.remove("taut-exporting-pdf");
@@ -45,17 +53,33 @@ describe("Native PDF export presets & modal", () => {
     expect(css).toContain("margin: 25.4mm;");
     expect(css).toContain("print-color-adjust: economy !important;");
 
-    const compactA4 = buildPdfDynamicPageCss({
-      paperSize: "a4",
-      orientation: "portrait",
-      marginPreset: "compact",
-      printBackground: true,
-      showHeaderFooter: true,
-      forceLightPaper: false,
-    });
+    const compactA4 = buildPdfDynamicPageCss(
+      {
+        paperSize: "a4",
+        orientation: "portrait",
+        marginPreset: "compact",
+        printBackground: true,
+        showHeaderFooter: true,
+        headerTemplate: "{title} · {date}",
+        footerTemplate: "Page {page} / {pages}",
+        pageBreakBeforeH1: true,
+        includeBookmarks: true,
+        forceLightPaper: false,
+      },
+      { title: 'Report "2026"', date: "2026-12-29" },
+    );
     expect(compactA4).toContain("size: A4 portrait;");
     expect(compactA4).toContain("margin: 12mm 10mm;");
     expect(compactA4).toContain("print-color-adjust: exact !important;");
+    expect(compactA4).toContain("@top-center");
+    expect(compactA4).toContain('Report \\"2026\\" · 2026-12-29');
+    expect(compactA4).toContain("@bottom-center");
+    expect(compactA4).toContain('"Page " counter(page) " / " counter(pages)');
+    expect(compactA4).toContain("break-before: page;");
+
+    expect(compilePdfMarginBoxContent("{page}/{pages}", { title: "Doc", date: "2026-01-01" })).toBe(
+      'counter(page) "/" counter(pages)',
+    );
   });
 
   it("validates and merges PDF preset settings while falling back safely on invalid values", () => {

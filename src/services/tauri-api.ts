@@ -28,6 +28,13 @@ export type PdfPaperSize = "a4" | "letter" | "legal";
 export type PdfOrientation = "portrait" | "landscape";
 export type PdfMarginPreset = "default" | "compact" | "wide" | "none";
 
+export interface PdfOutlineItem {
+  title: string;
+  level: number;
+  pageIndex: number;
+  yRatio: number;
+}
+
 export interface PdfExportPreset {
   paperSize: PdfPaperSize;
   orientation: PdfOrientation;
@@ -35,6 +42,10 @@ export interface PdfExportPreset {
   printBackground: boolean;
   showHeaderFooter: boolean;
   forceLightPaper: boolean;
+  headerTemplate?: string;
+  footerTemplate?: string;
+  pageBreakBeforeH1?: boolean;
+  includeBookmarks?: boolean;
 }
 
 export interface NativePdfExportRequest {
@@ -45,6 +56,9 @@ export interface NativePdfExportRequest {
   printBackground: boolean;
   showHeaderFooter: boolean;
   headerTitle?: string | null;
+  useCssHeaderFooter?: boolean;
+  includeBookmarks?: boolean;
+  outlineItems?: PdfOutlineItem[];
 }
 
 export interface SaveImageResult {

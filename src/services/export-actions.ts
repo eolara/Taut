@@ -1,4 +1,7 @@
-import { slugifyTocHeading } from "@/components/editor/milkdown/tocPlugin";
+import {
+  getMarkdownHeadingElements,
+  slugifyTocHeading,
+} from "@/components/editor/milkdown/tocPlugin";
 import type { TranslationKey } from "@/i18n";
 import { saveCurrentDocument } from "@/services/document-actions";
 import {
@@ -12,6 +15,7 @@ import {
   pickImportFileDialog,
   type PdfExportPreset,
   type PdfMarginPreset,
+  type PdfOutlineItem,
   type PdfPaperSize,
 } from "@/services/tauri-api";
 import { DEFAULT_THEME_ID, isDarkBuiltinThemeId } from "@/services/theme-manager";
@@ -570,6 +574,19 @@ const PDF_MARGIN_CSS_VALUES: Record<PdfMarginPreset, string> = {
   none: "0mm",
 };
 
+const PDF_PAPER_DIMENSIONS_MM: Record<PdfPaperSize, [number, number]> = {
+  a4: [210, 297],
+  letter: [215.9, 279.4],
+  legal: [215.9, 355.6],
+};
+
+const PDF_MARGIN_VERTICAL_MM: Record<PdfMarginPreset, [number, number]> = {
+  default: [18, 18],
+  compact: [12, 12],
+  wide: [25.4, 25.4],
+  none: [0, 0],
+};
+
 export function getStoredPdfExportPreset(): PdfExportPreset {
   const s = useSettingsStore.getState();
   return {
@@ -578,23 +595,104 @@ export function getStoredPdfExportPreset(): PdfExportPreset {
     marginPreset: s.pdfMarginPreset,
     printBackground: s.pdfPrintBackground,
     showHeaderFooter: s.pdfShowHeaderFooter,
+    headerTemplate: s.pdfHeaderTemplate,
+    footerTemplate: s.pdfFooterTemplate,
+    pageBreakBeforeH1: s.pdfPageBreakBeforeH1,
+    includeBookmarks: s.pdfIncludeBookmarks,
     forceLightPaper: s.pdfForceLightPaper,
   };
 }
 
+function escapeCssContentString(raw: string): string {
+  return raw
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"');
+}
+
 /**
- * Generates a temporary `@page` rule matching the user's selected PDF layout preset.
+ * Compiles a user header/footer template containing `{title}`, `{date}`, `{page}`, `{pages}`
+ * into a safe CSS Paged Media `content:` expression using `counter(page)` / `counter(pages)`.
  */
-export function buildPdfDynamicPageCss(preset: PdfExportPreset): string {
+export function compilePdfMarginBoxContent(
+  template: string,
+  meta: { title: string; date: string },
+): string {
+  const trimmed = template.trim();
+  if (!trimmed) return "";
+
+  const expanded = trimmed.replace(/\{title\}/gi, meta.title).replace(/\{date\}/gi, meta.date);
+
+  const parts: string[] = [];
+  const tokenRe = /\{(page|pages)\}/gi;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null = tokenRe.exec(expanded);
+
+  while (match !== null) {
+    if (match.index > lastIndex) {
+      parts.push(`"${escapeCssContentString(expanded.slice(lastIndex, match.index))}"`);
+    }
+    const token = match[1].toLowerCase();
+    parts.push(token === "page" ? "counter(page)" : "counter(pages)");
+    lastIndex = match.index + match[0].length;
+    match = tokenRe.exec(expanded);
+  }
+  if (lastIndex < expanded.length) {
+    parts.push(`"${escapeCssContentString(expanded.slice(lastIndex))}"`);
+  }
+
+  return parts.join(" ");
+}
+
+/**
+ * Generates a temporary `@page` rule matching the user's selected PDF layout preset,
+ * including custom CSS Paged Media header/footer margin boxes and optional H1 page breaks.
+ */
+export function buildPdfDynamicPageCss(
+  preset: PdfExportPreset,
+  meta?: { title?: string; date?: string },
+): string {
   const paper = PDF_PAPER_CSS_SIZES[preset.paperSize] ?? "A4";
   const orientation = preset.orientation === "landscape" ? "landscape" : "portrait";
   const margin = PDF_MARGIN_CSS_VALUES[preset.marginPreset] ?? "18mm 16mm";
   const colorAdjust = preset.printBackground ? "exact" : "economy";
+
+  const marginBoxRules: string[] = [];
+  if (preset.showHeaderFooter && preset.marginPreset !== "none") {
+    const resolvedMeta = {
+      title: meta?.title?.trim() ?? "",
+      date: meta?.date?.trim() || new Date().toISOString().slice(0, 10),
+    };
+    const headerExpr = compilePdfMarginBoxContent(preset.headerTemplate ?? "{title}", resolvedMeta);
+    const footerExpr = compilePdfMarginBoxContent(
+      preset.footerTemplate ?? "{page} / {pages}",
+      resolvedMeta,
+    );
+    const commonBoxStyle =
+      "font-family: var(--taut-font-sans); font-size: 8.5pt; color: #656d76; vertical-align: middle;";
+    if (headerExpr) {
+      marginBoxRules.push(
+        `    @top-center {\n      content: ${headerExpr};\n      ${commonBoxStyle}\n    }`,
+      );
+    }
+    if (footerExpr) {
+      marginBoxRules.push(
+        `    @bottom-center {\n      content: ${footerExpr};\n      ${commonBoxStyle}\n    }`,
+      );
+    }
+  }
+
+  const h1BreakRule = preset.pageBreakBeforeH1
+    ? `\n  .taut-editor .ProseMirror h1:not(:first-of-type) {\n    break-before: page;\n    page-break-before: always;\n  }`
+    : "";
+
+  const marginBoxBlock = marginBoxRules.length > 0 ? `\n${marginBoxRules.join("\n")}` : "";
+
   return `@media print {
   @page {
     size: ${paper} ${orientation};
-    margin: ${margin};
-  }
+    margin: ${margin};${marginBoxBlock}
+  }${h1BreakRule}
   .taut-editor .ProseMirror pre,
   .taut-editor .ProseMirror .taut-code-block,
   .taut-editor .ProseMirror blockquote.taut-callout,
@@ -607,9 +705,63 @@ export function buildPdfDynamicPageCss(preset: PdfExportPreset): string {
 }`;
 }
 
+/**
+ * Collects rendered Markdown headings and estimates their 0-based PDF page index & vertical ratio
+ * so the Rust PDF post-processor can inject native hierarchical `/Outlines` bookmarks.
+ */
+export function collectPdfOutlineItems(preset: PdfExportPreset): PdfOutlineItem[] {
+  if (preset.includeBookmarks === false) {
+    return [];
+  }
+  const proseMirror = document.querySelector(".taut-editor .ProseMirror");
+  if (!proseMirror) return [];
+
+  const headings = getMarkdownHeadingElements(proseMirror);
+  if (headings.length === 0) return [];
+
+  const [paperW, paperH] = PDF_PAPER_DIMENSIONS_MM[preset.paperSize] ?? [210, 297];
+  const pageHeightMm = preset.orientation === "landscape" ? paperW : paperH;
+  const [topMm, bottomMm] = PDF_MARGIN_VERTICAL_MM[preset.marginPreset] ?? [18, 18];
+  const printableHeightMm = Math.max(40, pageHeightMm - topMm - bottomMm);
+  // Standard CSS pixel scale: 96 px / 25.4 mm
+  const printableHeightPx = (printableHeightMm / 25.4) * 96;
+  const editorTop = proseMirror.getBoundingClientRect().top;
+
+  let extraH1Breaks = 0;
+  let seenH1 = false;
+  let lastForcedBreakOffsetPx = 0;
+
+  return headings
+    .slice(0, 500)
+    .map((el) => {
+      const title = (el.textContent ?? "").trim();
+      const level = Math.max(1, Math.min(6, Number(el.tagName.slice(1)) || 1));
+      const rawOffsetPx = Math.max(0, el.getBoundingClientRect().top - editorTop);
+
+      if (level === 1) {
+        if (seenH1 && preset.pageBreakBeforeH1) {
+          extraH1Breaks += 1;
+          lastForcedBreakOffsetPx = rawOffsetPx;
+        }
+        seenH1 = true;
+      }
+
+      const relOffset = Math.max(0, rawOffsetPx - lastForcedBreakOffsetPx);
+      const localPage = Math.floor(relOffset / printableHeightPx);
+      const pageIndex = Math.max(0, extraH1Breaks + localPage);
+      const yRatio = Math.max(
+        0,
+        Math.min(0.95, (relOffset % printableHeightPx) / printableHeightPx),
+      );
+
+      return { title, level, pageIndex, yRatio };
+    })
+    .filter((item) => item.title.length > 0);
+}
+
 function applyTemporaryPdfRenderState(
   preset: PdfExportPreset,
-  options: { hideAppChrome: boolean },
+  options: { hideAppChrome: boolean; title?: string },
 ): () => void {
   const root = document.documentElement;
   const prevTheme = root.dataset.theme;
@@ -634,7 +786,7 @@ function applyTemporaryPdfRenderState(
     styleEl.id = PDF_PAGE_STYLE_ID;
     document.head.appendChild(styleEl);
   }
-  styleEl.textContent = buildPdfDynamicPageCss(preset);
+  styleEl.textContent = buildPdfDynamicPageCss(preset, { title: options.title });
 
   return () => {
     root.classList.remove("taut-exporting-pdf");
@@ -661,13 +813,17 @@ export async function exportPrintToPdf(presetOverride?: PdfExportPreset): Promis
   }
   const preset = presetOverride ?? getStoredPdfExportPreset();
   const store = useEditorStore.getState();
+  const baseName = stripExtension(store.title ?? "Untitled");
   const wasSource = store.mode === "source";
   if (wasSource) {
     store.setMode("wysiwyg");
     await waitForWysiwygMount();
   }
 
-  const restoreRenderState = applyTemporaryPdfRenderState(preset, { hideAppChrome: false });
+  const restoreRenderState = applyTemporaryPdfRenderState(preset, {
+    hideAppChrome: false,
+    title: baseName,
+  });
   try {
     await waitForPrintAssetsReady();
     window.print();
@@ -681,7 +837,8 @@ export async function exportPrintToPdf(presetOverride?: PdfExportPreset): Promis
 
 /**
  * Silently renders and saves a native vector PDF directly to disk using the OS WebView engine
- * (WebView2 `PrintToPdf` on Windows, `WKWebView.createPDF` on macOS, `WebKitPrintOperation` on Linux).
+ * (WebView2 `PrintToPdf` on Windows, `WKWebView.createPDF` on macOS, `WebKitPrintOperation` on Linux),
+ * enriched with CSS Paged Media headers/footers and Rust-injected hierarchical `/Outlines` bookmarks.
  */
 export async function exportCurrentDocumentNativePdf(
   preset: PdfExportPreset,
@@ -714,9 +871,13 @@ export async function exportCurrentDocumentNativePdf(
     await waitForWysiwygMount();
   }
 
-  const restoreRenderState = applyTemporaryPdfRenderState(preset, { hideAppChrome: true });
+  const restoreRenderState = applyTemporaryPdfRenderState(preset, {
+    hideAppChrome: true,
+    title: baseName,
+  });
   try {
     await waitForPrintAssetsReady();
+    const outlineItems = collectPdfOutlineItems(preset);
     const savedPath = await exportNativePdf({
       outputPath,
       paperSize: preset.paperSize,
@@ -725,6 +886,9 @@ export async function exportCurrentDocumentNativePdf(
       printBackground: preset.printBackground,
       showHeaderFooter: preset.showHeaderFooter,
       headerTitle: baseName,
+      useCssHeaderFooter: preset.showHeaderFooter && preset.marginPreset !== "none",
+      includeBookmarks: preset.includeBookmarks ?? true,
+      outlineItems,
     });
     return { ok: true, message: t("export.success", { path: savedPath }) };
   } catch (err) {

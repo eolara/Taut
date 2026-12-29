@@ -35,6 +35,10 @@ export interface SyncedSettingsPayload {
   pdfMarginPreset: PdfMarginPreset;
   pdfPrintBackground: boolean;
   pdfShowHeaderFooter: boolean;
+  pdfHeaderTemplate: string;
+  pdfFooterTemplate: string;
+  pdfPageBreakBeforeH1: boolean;
+  pdfIncludeBookmarks: boolean;
   pdfForceLightPaper: boolean;
   imageHostProvider: ImageHostProvider;
   imageAutoUpload: boolean;
@@ -340,6 +344,24 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
     localKey: "taut.pdfShowHeaderFooter",
     storeKey: "pdfShowHeaderFooter",
     defaultValue: false,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: identity,
+  },
+  pdfHeaderTemplate: stringFieldSpec("pdfHeaderTemplate", "{title}"),
+  pdfFooterTemplate: stringFieldSpec("pdfFooterTemplate", "{page} / {pages}"),
+  pdfPageBreakBeforeH1: {
+    localKey: "taut.pdfPageBreakBeforeH1",
+    storeKey: "pdfPageBreakBeforeH1",
+    defaultValue: false,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: identity,
+  },
+  pdfIncludeBookmarks: {
+    localKey: "taut.pdfIncludeBookmarks",
+    storeKey: "pdfIncludeBookmarks",
+    defaultValue: true,
     parse: parseBoolean,
     toLocalString: String,
     toStoreValue: identity,

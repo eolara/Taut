@@ -20,6 +20,7 @@ base64 = "0.22"
 hex = "0.4"
 ignore = "0.4"
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+lopdf = { version = "0.35", default-features = false, features = ["nom_parser"] }
 mime_guess = "2"
 notify-debouncer-mini = "0.5"
 percent-encoding = "2"

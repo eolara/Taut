@@ -53,6 +53,10 @@ export function PdfExportModal() {
   const marginPreset = useSettingsStore((s) => s.pdfMarginPreset);
   const printBackground = useSettingsStore((s) => s.pdfPrintBackground);
   const showHeaderFooter = useSettingsStore((s) => s.pdfShowHeaderFooter);
+  const headerTemplate = useSettingsStore((s) => s.pdfHeaderTemplate);
+  const footerTemplate = useSettingsStore((s) => s.pdfFooterTemplate);
+  const pageBreakBeforeH1 = useSettingsStore((s) => s.pdfPageBreakBeforeH1);
+  const includeBookmarks = useSettingsStore((s) => s.pdfIncludeBookmarks);
   const forceLightPaper = useSettingsStore((s) => s.pdfForceLightPaper);
   const updatePdfPreset = useSettingsStore((s) => s.updatePdfPreset);
   const shortcutOverrides = useSettingsStore((s) => s.shortcutOverrides);
@@ -92,6 +96,10 @@ export function PdfExportModal() {
     marginPreset,
     printBackground,
     showHeaderFooter,
+    headerTemplate,
+    footerTemplate,
+    pageBreakBeforeH1,
+    includeBookmarks,
     forceLightPaper,
   };
 
@@ -169,7 +177,7 @@ export function PdfExportModal() {
         </div>
 
         {/* Body */}
-        <div className="flex flex-col gap-4 px-5 py-4 text-xs">
+        <div className="flex max-h-[72vh] flex-col gap-4 overflow-y-auto px-5 py-4 text-xs">
           {isMac && (
             <div
               role="note"
@@ -285,7 +293,44 @@ export function PdfExportModal() {
                 disabled={exporting}
                 checked={forceLightPaper}
                 onChange={(e) => void updatePdfPreset({ forceLightPaper: e.target.checked })}
-                className="h-4 w-4 accent-blue-600"
+                style={{ accentColor: "var(--taut-accent)" }}
+                className="h-4 w-4"
+              />
+            </label>
+
+            <label className="flex cursor-pointer items-center justify-between gap-3">
+              <div className="flex flex-col">
+                <span className="font-medium">{t("export.pdfIncludeBookmarks")}</span>
+                <span className="text-[11px]" style={{ color: "var(--taut-text-muted)" }}>
+                  {t("export.pdfIncludeBookmarksDesc")}
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                disabled={exporting}
+                checked={includeBookmarks}
+                onChange={(e) => void updatePdfPreset({ includeBookmarks: e.target.checked })}
+                style={{ accentColor: "var(--taut-accent)" }}
+                className="h-4 w-4"
+              />
+            </label>
+
+            <label
+              className={`flex items-center justify-between gap-3 ${isMac ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+            >
+              <div className="flex flex-col">
+                <span className="font-medium">{t("export.pdfPageBreakH1")}</span>
+                <span className="text-[11px]" style={{ color: "var(--taut-text-muted)" }}>
+                  {t("export.pdfPageBreakH1Desc")}
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                disabled={layoutControlsDisabled}
+                checked={pageBreakBeforeH1}
+                onChange={(e) => void updatePdfPreset({ pageBreakBeforeH1: e.target.checked })}
+                style={{ accentColor: "var(--taut-accent)" }}
+                className="h-4 w-4"
               />
             </label>
 
@@ -303,7 +348,8 @@ export function PdfExportModal() {
                 disabled={layoutControlsDisabled}
                 checked={printBackground}
                 onChange={(e) => void updatePdfPreset({ printBackground: e.target.checked })}
-                className="h-4 w-4 accent-blue-600"
+                style={{ accentColor: "var(--taut-accent)" }}
+                className="h-4 w-4"
               />
             </label>
 
@@ -321,9 +367,58 @@ export function PdfExportModal() {
                 disabled={layoutControlsDisabled}
                 checked={showHeaderFooter}
                 onChange={(e) => void updatePdfPreset({ showHeaderFooter: e.target.checked })}
-                className="h-4 w-4 accent-blue-600"
+                style={{ accentColor: "var(--taut-accent)" }}
+                className="h-4 w-4"
               />
             </label>
+
+            {showHeaderFooter && !isMac && (
+              <div
+                className="grid grid-cols-2 gap-2 border-t pt-2.5"
+                style={{ borderColor: "var(--taut-border)" }}
+              >
+                <label className="flex flex-col gap-1">
+                  <span className="text-[11px] font-medium">{t("export.pdfHeaderTemplate")}</span>
+                  <input
+                    type="text"
+                    aria-label={t("export.pdfHeaderTemplate")}
+                    disabled={exporting}
+                    value={headerTemplate}
+                    onChange={(e) => void updatePdfPreset({ headerTemplate: e.target.value })}
+                    placeholder="{title}"
+                    style={{
+                      backgroundColor: "var(--taut-bg)",
+                      borderColor: "var(--taut-border)",
+                      color: "var(--taut-text)",
+                    }}
+                    className="h-7 rounded border px-2 font-mono text-[11px] outline-none"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[11px] font-medium">{t("export.pdfFooterTemplate")}</span>
+                  <input
+                    type="text"
+                    aria-label={t("export.pdfFooterTemplate")}
+                    disabled={exporting}
+                    value={footerTemplate}
+                    onChange={(e) => void updatePdfPreset({ footerTemplate: e.target.value })}
+                    placeholder="{page} / {pages}"
+                    style={{
+                      backgroundColor: "var(--taut-bg)",
+                      borderColor: "var(--taut-border)",
+                      color: "var(--taut-text)",
+                    }}
+                    className="h-7 rounded border px-2 font-mono text-[11px] outline-none"
+                  />
+                </label>
+                <span
+                  className="col-span-2 text-[10.5px]"
+                  style={{ color: "var(--taut-text-muted)" }}
+                >
+                  {t("export.pdfTemplateVarsHint")}
+                </span>
+              </div>
+            )}
           </div>
 
           {errorMsg && (
@@ -371,7 +466,8 @@ export function PdfExportModal() {
               type="button"
               disabled={exporting}
               onClick={() => void handleExportPdf()}
-              className="flex h-8 items-center gap-1.5 rounded-md bg-blue-600 px-3.5 text-xs font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+              style={{ backgroundColor: "var(--taut-accent)" }}
+              className="flex h-8 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               {exporting ? (
                 <>

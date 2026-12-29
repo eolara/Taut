@@ -347,6 +347,12 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         syncedPatch.pdfPrintBackground = patch.printBackground;
       if (patch.showHeaderFooter !== undefined)
         syncedPatch.pdfShowHeaderFooter = patch.showHeaderFooter;
+      if (patch.headerTemplate !== undefined) syncedPatch.pdfHeaderTemplate = patch.headerTemplate;
+      if (patch.footerTemplate !== undefined) syncedPatch.pdfFooterTemplate = patch.footerTemplate;
+      if (patch.pageBreakBeforeH1 !== undefined)
+        syncedPatch.pdfPageBreakBeforeH1 = patch.pageBreakBeforeH1;
+      if (patch.includeBookmarks !== undefined)
+        syncedPatch.pdfIncludeBookmarks = patch.includeBookmarks;
       if (patch.forceLightPaper !== undefined)
         syncedPatch.pdfForceLightPaper = patch.forceLightPaper;
       return updateSynced(syncedPatch);
