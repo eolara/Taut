@@ -132,15 +132,106 @@ export async function uploadSingleLocalImagePreservingWidth(
   return widthPercent !== null ? setImageWidthPercent(remoteUrl, widthPercent) : remoteUrl;
 }
 
-export interface LocalMarkdownImageMatch {
-  fullMatch: string;
-  alt: string;
+interface DestSpan {
+  /** Start index of the destination substring within the line (including `<` if angle-bracketed). */
+  start: number;
+  /** Exclusive end index of the destination substring within the line (including `>` if angle-bracketed). */
+  end: number;
+  /** Unwrapped raw image destination (e.g. `./assets/shot(1).png#w=50%`). */
   rawSrc: string;
-  titlePart: string;
 }
 
 /**
- * Extracts all local relative Markdown image destinations (`![alt](path)`) outside fenced code blocks.
+ * Scans a single non-code Markdown line for inline Markdown image destinations (`![alt](dest)`)
+ * supporting nested brackets in alt text (`![badge [v2]](./a.png)`), angle-bracket targets
+ * (`<./my shot.png>`), and balanced parentheses inside filenames (`./assets/shot(1).png`).
+ */
+function scanInlineMarkdownImageSpans(line: string): DestSpan[] {
+  const spans: DestSpan[] = [];
+  const len = line.length;
+  let i = 0;
+
+  while (i + 3 < len) {
+    if (line[i] === "!" && line[i + 1] === "[") {
+      let j = i + 2;
+      let bracketDepth = 1;
+      while (j < len && bracketDepth > 0) {
+        if (line[j] === "\\" && j + 1 < len) {
+          j += 2;
+          continue;
+        }
+        if (line[j] === "[") bracketDepth += 1;
+        else if (line[j] === "]") bracketDepth -= 1;
+        j += 1;
+      }
+
+      if (bracketDepth === 0 && j < len && line[j] === "(") {
+        let k = j + 1;
+        while (k < len && (line[k] === " " || line[k] === "\t")) {
+          k += 1;
+        }
+
+        if (k < len && line[k] === "<") {
+          const innerStart = k + 1;
+          let end = innerStart;
+          while (end < len && line[end] !== ">") {
+            end += 1;
+          }
+          if (end < len && line[end] === ">") {
+            const rawSrc = line.slice(innerStart, end).trim();
+            if (rawSrc) {
+              spans.push({ start: k, end: end + 1, rawSrc });
+            }
+            i = end + 1;
+            continue;
+          }
+        } else {
+          const start = k;
+          let end = start;
+          let parenDepth = 0;
+          while (end < len) {
+            const ch = line[end];
+            if (ch === "\\" && end + 1 < len) {
+              end += 2;
+              continue;
+            }
+            if (ch === "(") {
+              parenDepth += 1;
+              end += 1;
+              continue;
+            }
+            if (ch === ")") {
+              if (parenDepth === 0) break;
+              parenDepth -= 1;
+              end += 1;
+              continue;
+            }
+            if (parenDepth === 0 && (ch === " " || ch === "\t")) {
+              break;
+            }
+            end += 1;
+          }
+          if (end > start) {
+            const rawSrc = line.slice(start, end);
+            spans.push({ start, end, rawSrc });
+            i = end;
+            continue;
+          }
+        }
+      }
+    }
+    i += 1;
+  }
+
+  return spans;
+}
+
+const HTML_IMG_SRC_RE = /<img\b[^>]*?\bsrc\s*=\s*(["'])([^"']+)\1/gi;
+
+/**
+ * Extracts all local relative image destinations outside fenced code blocks,
+ * covering both inline Markdown images (including nested brackets & balanced parentheses)
+ * and Raw HTML `<img src="...">` elements.
  */
 export function findLocalMarkdownImages(markdown: string): string[] {
   const seen = new Set<string>();
@@ -148,8 +239,6 @@ export function findLocalMarkdownImages(markdown: string): string[] {
   let inFence = false;
   let fenceChar = "";
   let fenceLen = 0;
-
-  const imgRe = /!\[([^\]]*)\]\((<[^>]+>|[^)\s]+)(?:\s+["'][^"']*["'])?\)/g;
 
   for (const line of lines) {
     const fenceMatch = /^\s*(`{3,}|~{3,})/.exec(line);
@@ -166,10 +255,16 @@ export function findLocalMarkdownImages(markdown: string): string[] {
     }
     if (inFence) continue;
 
-    imgRe.lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while ((match = imgRe.exec(line)) !== null) {
-      const rawSrc = match[2].replace(/^<|>$/g, "");
+    for (const span of scanInlineMarkdownImageSpans(line)) {
+      if (isRelativeAssetSrc(span.rawSrc)) {
+        seen.add(span.rawSrc);
+      }
+    }
+
+    HTML_IMG_SRC_RE.lastIndex = 0;
+    let htmlMatch: RegExpExecArray | null;
+    while ((htmlMatch = HTML_IMG_SRC_RE.exec(line)) !== null) {
+      const rawSrc = htmlMatch[2].trim();
       if (isRelativeAssetSrc(rawSrc)) {
         seen.add(rawSrc);
       }
@@ -180,7 +275,8 @@ export function findLocalMarkdownImages(markdown: string): string[] {
 }
 
 /**
- * Replaces local Markdown image destinations outside fenced code blocks using a resolved URL map.
+ * Replaces local Markdown and Raw HTML `<img>` image destinations outside fenced code blocks
+ * using a resolved URL map.
  */
 export function replaceLocalMarkdownImages(
   markdown: string,
@@ -192,8 +288,6 @@ export function replaceLocalMarkdownImages(
   let inFence = false;
   let fenceChar = "";
   let fenceLen = 0;
-
-  const imgRe = /!\[([^\]]*)\]\((<[^>]+>|[^)\s]+)([^)]*)\)/g;
 
   const updated = lines.map((line) => {
     const fenceMatch = /^\s*(`{3,}|~{3,})/.exec(line);
@@ -210,12 +304,26 @@ export function replaceLocalMarkdownImages(
     }
     if (inFence) return line;
 
-    return line.replace(imgRe, (full, alt: string, rawDest: string, rest: string) => {
-      const unwrapped = rawDest.replace(/^<|>$/g, "");
-      const nextUrl = replacements.get(unwrapped);
+    // 1. Replace Markdown inline image spans from right to left so offsets stay valid.
+    const mdSpans = scanInlineMarkdownImageSpans(line);
+    let nextLine = line;
+    for (let idx = mdSpans.length - 1; idx >= 0; idx -= 1) {
+      const span = mdSpans[idx];
+      const nextUrl = replacements.get(span.rawSrc);
+      if (!nextUrl) continue;
+      nextLine = nextLine.slice(0, span.start) + nextUrl + nextLine.slice(span.end);
+    }
+
+    // 2. Replace Raw HTML `<img ... src="...">` attributes.
+    nextLine = nextLine.replace(HTML_IMG_SRC_RE, (full, quote: string, rawSrc: string) => {
+      const nextUrl = replacements.get(rawSrc.trim());
       if (!nextUrl) return full;
-      return `![${alt}](${nextUrl}${rest})`;
+      const srcIdx = full.lastIndexOf(`${quote}${rawSrc}${quote}`);
+      if (srcIdx < 0) return full;
+      return `${full.slice(0, srcIdx)}${quote}${nextUrl}${quote}`;
     });
+
+    return nextLine;
   });
 
   return updated.join(lineEnding);

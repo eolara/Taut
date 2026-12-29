@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PdfExportModal } from "@/components/export/PdfExportModal";
 import { buildPdfDynamicPageCss, exportPrintToPdf } from "@/services/export-actions";
+import { useEditorStore } from "@/stores/editorStore";
 import { getDefaultSettings, mergeSettingsPatch } from "@/stores/settings-schema";
 import { useSettingsStore } from "@/stores/settingsStore";
 
@@ -142,6 +143,29 @@ describe("Native PDF export presets & modal", () => {
     } finally {
       printSpy.mockRestore();
       delete document.documentElement.dataset.theme;
+    }
+  });
+
+  it("displays macOS continuous-PDF notice and disables unsupported layout presets while keeping light-paper toggle active", () => {
+    const prevPlatform = useEditorStore.getState().platform;
+    useEditorStore.setState({ platform: "macos" });
+    useSettingsStore.getState().openPdfExport();
+
+    try {
+      render(<PdfExportModal />);
+      expect(screen.getByRole("note").textContent).toMatch(/WKWebView|continuous page/i);
+      expect((screen.getByRole("button", { name: "Letter" }) as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+      expect(
+        (screen.getByRole("button", { name: "Landscape" }) as HTMLButtonElement).disabled,
+      ).toBe(true);
+      const lightPaperCheckbox = screen.getByRole("checkbox", {
+        name: /Use light paper in dark themes/i,
+      }) as HTMLInputElement;
+      expect(lightPaperCheckbox.disabled).toBe(false);
+    } finally {
+      useEditorStore.setState({ platform: prevPlatform });
     }
   });
 });

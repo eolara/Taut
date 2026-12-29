@@ -5,6 +5,7 @@ import { EditorContextMenu } from "@/components/editor/EditorContextMenu";
 import { FindReplaceBar } from "@/components/editor/FindReplaceBar";
 import { BLOCK_COPY_EVENT, BLOCK_DELETE_EVENT } from "@/components/editor/milkdown/blockNodeUtils";
 import { QuickOpenModal } from "@/components/quick-open/QuickOpenModal";
+import { ShortcutsTab } from "@/components/settings/ShortcutsTab";
 import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -142,5 +143,51 @@ describe("Core interactive UI components", () => {
 
     fireEvent.keyDown(input, { key: "Escape" });
     expect(useSettingsStore.getState().quickOpenOpen).toBe(false);
+  });
+
+  it("ShortcutsTab records custom bindings, enforces heading4 & system conflict guards, and resets cleanly", async () => {
+    useSettingsStore.setState({ localeSetting: "en", locale: "en", shortcutOverrides: {} });
+    const { container } = render(<ShortcutsTab />);
+
+    const newDocBtn = container.querySelector('[data-shortcut-id="newDocument"]') as HTMLElement;
+    const h4Btn = container.querySelector('[data-shortcut-id="heading4"]') as HTMLElement;
+    expect(newDocBtn).toBeTruthy();
+    expect(h4Btn).toBeTruthy();
+    expect(h4Btn.textContent).toBe("Ctrl+4");
+
+    // Bare letter triggers invalid-combo hint while keeping recording active; Esc cancels cleanly
+    fireEvent.click(newDocBtn);
+    fireEvent.keyDown(window, { code: "KeyA", key: "a" });
+    expect(screen.getByRole("status").textContent).toMatch(/F1–F12/i);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(newDocBtn.getAttribute("aria-pressed")).toBe("false");
+
+    // Recording Ctrl+4 triggers conflict against heading4; clicking Replace unbinds heading4
+    fireEvent.click(newDocBtn);
+    fireEvent.keyDown(window, { ctrlKey: true, code: "Digit4", key: "4" });
+    expect(screen.getByTestId("shortcut-conflict-banner")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("shortcut-conflict-replace"));
+      await Promise.resolve();
+    });
+    expect(useSettingsStore.getState().shortcutOverrides).toEqual({
+      newDocument: "{mod}+4",
+      heading4: "",
+    });
+    expect(h4Btn.textContent).toBe("Unset");
+
+    // Single-item reset on heading4 detects conflict with newDocument instead of duplicating Ctrl+4
+    const h4ResetBtn = container.querySelector('[data-shortcut-reset="heading4"]') as HTMLElement;
+    expect(h4ResetBtn).toBeTruthy();
+    fireEvent.click(h4ResetBtn);
+    expect(screen.getByTestId("shortcut-conflict-banner")).toBeTruthy();
+
+    // Reset All restores every shortcut cleanly
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("shortcuts-reset-all"));
+      await Promise.resolve();
+    });
+    expect(useSettingsStore.getState().shortcutOverrides).toEqual({});
+    expect(h4Btn.textContent).toBe("Ctrl+4");
   });
 });

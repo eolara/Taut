@@ -97,6 +97,7 @@ export function PdfExportModal() {
 
   const activePaper = PAPER_OPTIONS.find((p) => p.value === paperSize) ?? PAPER_OPTIONS[0];
   const isMac = platform === "macos";
+  const layoutControlsDisabled = exporting || isMac;
   const printShortcut = formatShortcut("exportPdf", isMac, shortcutOverrides);
 
   const handleExportPdf = async () => {
@@ -168,8 +169,17 @@ export function PdfExportModal() {
 
         {/* Body */}
         <div className="flex flex-col gap-4 px-5 py-4 text-xs">
+          {isMac && (
+            <div
+              role="note"
+              className="rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300"
+            >
+              {t("export.pdfMacNotice")}
+            </div>
+          )}
+
           {/* Paper size */}
-          <div className="flex flex-col gap-1.5">
+          <div className={`flex flex-col gap-1.5 ${isMac ? "opacity-50" : ""}`}>
             <div className="flex items-center justify-between">
               <span className="font-medium">{t("export.pdfPaperSize")}</span>
               <span className="text-[11px]" style={{ color: "var(--taut-text-muted)" }}>
@@ -183,7 +193,7 @@ export function PdfExportModal() {
                   <button
                     key={opt.value}
                     type="button"
-                    disabled={exporting}
+                    disabled={layoutControlsDisabled}
                     aria-pressed={selected}
                     onClick={() => void updatePdfPreset({ paperSize: opt.value })}
                     style={{
@@ -191,7 +201,7 @@ export function PdfExportModal() {
                       backgroundColor: selected ? "var(--taut-bg-hover)" : "transparent",
                       color: selected ? "var(--taut-accent)" : "var(--taut-text)",
                     }}
-                    className="taut-hover h-8 rounded-md border px-2 font-medium transition-colors"
+                    className="taut-hover h-8 rounded-md border px-2 font-medium transition-colors disabled:cursor-not-allowed"
                   >
                     {t(opt.labelKey)}
                   </button>
@@ -201,7 +211,7 @@ export function PdfExportModal() {
           </div>
 
           {/* Orientation */}
-          <div className="flex flex-col gap-1.5">
+          <div className={`flex flex-col gap-1.5 ${isMac ? "opacity-50" : ""}`}>
             <span className="font-medium">{t("export.pdfOrientation")}</span>
             <div className="grid grid-cols-2 gap-1.5">
               {ORIENTATION_OPTIONS.map((opt) => {
@@ -210,7 +220,7 @@ export function PdfExportModal() {
                   <button
                     key={opt.value}
                     type="button"
-                    disabled={exporting}
+                    disabled={layoutControlsDisabled}
                     aria-pressed={selected}
                     onClick={() => void updatePdfPreset({ orientation: opt.value })}
                     style={{
@@ -218,7 +228,7 @@ export function PdfExportModal() {
                       backgroundColor: selected ? "var(--taut-bg-hover)" : "transparent",
                       color: selected ? "var(--taut-accent)" : "var(--taut-text)",
                     }}
-                    className="taut-hover h-8 rounded-md border px-2 font-medium transition-colors"
+                    className="taut-hover h-8 rounded-md border px-2 font-medium transition-colors disabled:cursor-not-allowed"
                   >
                     {t(opt.labelKey)}
                   </button>
@@ -228,7 +238,7 @@ export function PdfExportModal() {
           </div>
 
           {/* Margins */}
-          <div className="flex flex-col gap-1.5">
+          <div className={`flex flex-col gap-1.5 ${isMac ? "opacity-50" : ""}`}>
             <span className="font-medium">{t("export.pdfMargins")}</span>
             <div className="grid grid-cols-4 gap-1.5">
               {MARGIN_OPTIONS.map((opt) => {
@@ -237,7 +247,7 @@ export function PdfExportModal() {
                   <button
                     key={opt.value}
                     type="button"
-                    disabled={exporting}
+                    disabled={layoutControlsDisabled}
                     aria-pressed={selected}
                     onClick={() => void updatePdfPreset({ marginPreset: opt.value })}
                     style={{
@@ -245,7 +255,7 @@ export function PdfExportModal() {
                       backgroundColor: selected ? "var(--taut-bg-hover)" : "transparent",
                       color: selected ? "var(--taut-accent)" : "var(--taut-text)",
                     }}
-                    className="taut-hover h-8 rounded-md border px-2 font-medium transition-colors"
+                    className="taut-hover h-8 rounded-md border px-2 font-medium transition-colors disabled:cursor-not-allowed"
                   >
                     {t(opt.labelKey)}
                   </button>
@@ -278,7 +288,9 @@ export function PdfExportModal() {
               />
             </label>
 
-            <label className="flex cursor-pointer items-center justify-between gap-3">
+            <label
+              className={`flex items-center justify-between gap-3 ${isMac ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+            >
               <div className="flex flex-col">
                 <span className="font-medium">{t("export.pdfPrintBackground")}</span>
                 <span className="text-[11px]" style={{ color: "var(--taut-text-muted)" }}>
@@ -287,14 +299,16 @@ export function PdfExportModal() {
               </div>
               <input
                 type="checkbox"
-                disabled={exporting}
+                disabled={layoutControlsDisabled}
                 checked={printBackground}
                 onChange={(e) => void updatePdfPreset({ printBackground: e.target.checked })}
                 className="h-4 w-4 accent-blue-600"
               />
             </label>
 
-            <label className="flex cursor-pointer items-center justify-between gap-3">
+            <label
+              className={`flex items-center justify-between gap-3 ${isMac ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+            >
               <div className="flex flex-col">
                 <span className="font-medium">{t("export.pdfShowHeaderFooter")}</span>
                 <span className="text-[11px]" style={{ color: "var(--taut-text-muted)" }}>
@@ -303,7 +317,7 @@ export function PdfExportModal() {
               </div>
               <input
                 type="checkbox"
-                disabled={exporting}
+                disabled={layoutControlsDisabled}
                 checked={showHeaderFooter}
                 onChange={(e) => void updatePdfPreset({ showHeaderFooter: e.target.checked })}
                 className="h-4 w-4 accent-blue-600"

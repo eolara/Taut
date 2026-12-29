@@ -211,20 +211,24 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     const renderMermaid = (source: string) => {
       const myToken = ++mermaidRenderToken;
       if (!source.trim()) {
+        delete mermaidPreview.dataset.rendering;
         mermaidPreview.textContent = "Mermaid diagram (click to edit)";
         return;
       }
+      mermaidPreview.dataset.rendering = "true";
       void renderMermaidSvg(source)
         .then((svg) => {
           if (destroyed || myToken !== mermaidRenderToken) return;
           mermaidPreview.innerHTML = svg;
           mermaidPreview.classList.remove("taut-mermaid-error");
+          delete mermaidPreview.dataset.rendering;
         })
         .catch((err) => {
           if (destroyed || myToken !== mermaidRenderToken) return;
           mermaidPreview.textContent =
             err instanceof Error ? `Mermaid syntax error: ${err.message}` : "Mermaid render error";
           mermaidPreview.classList.add("taut-mermaid-error");
+          delete mermaidPreview.dataset.rendering;
         });
     };
 

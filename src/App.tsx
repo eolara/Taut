@@ -1,14 +1,9 @@
-import { useCallback, useEffect, useRef } from "react";
-import { AboutModal } from "@/components/about/AboutModal";
+import { lazy, Suspense, useCallback, useEffect, useRef } from "react";
 import { EditorErrorBoundary } from "@/components/common/ErrorBoundary";
 import { EditorContainer, type EditorContainerHandle } from "@/components/editor/EditorContainer";
-import { PdfExportModal } from "@/components/export/PdfExportModal";
-import { QuickOpenModal } from "@/components/quick-open/QuickOpenModal";
-import { SettingsModal } from "@/components/settings/SettingsModal";
 import { Sidebar } from "@/components/sidebar/Sidebar";
 import { Statusbar } from "@/components/statusbar/Statusbar";
 import { Titlebar } from "@/components/titlebar/Titlebar";
-import { UpdateModal } from "@/components/updater/UpdateModal";
 import { useAppBootstrap } from "@/hooks/useAppBootstrap";
 import { useAutoSaveAndCloseGuard } from "@/hooks/useAutoSaveAndCloseGuard";
 import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
@@ -17,12 +12,34 @@ import { useI18n } from "@/i18n/useI18n";
 import { confirmDiscardIfDirty, openDocumentFromPath } from "@/services/document-actions";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { useUpdaterStore } from "@/stores/updaterStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { normalizePathForCompare } from "@/utils/file-tree";
+
+const LazySettingsModal = lazy(() =>
+  import("@/components/settings/SettingsModal").then((m) => ({ default: m.SettingsModal })),
+);
+const LazyAboutModal = lazy(() =>
+  import("@/components/about/AboutModal").then((m) => ({ default: m.AboutModal })),
+);
+const LazyUpdateModal = lazy(() =>
+  import("@/components/updater/UpdateModal").then((m) => ({ default: m.UpdateModal })),
+);
+const LazyQuickOpenModal = lazy(() =>
+  import("@/components/quick-open/QuickOpenModal").then((m) => ({ default: m.QuickOpenModal })),
+);
+const LazyPdfExportModal = lazy(() =>
+  import("@/components/export/PdfExportModal").then((m) => ({ default: m.PdfExportModal })),
+);
 
 export function App() {
   const sidebarOpen = useSettingsStore((s) => s.sidebarOpen);
   const setSidebarOpen = useSettingsStore((s) => s.setSidebarOpen);
+  const settingsOpen = useSettingsStore((s) => s.settingsOpen);
+  const aboutOpen = useSettingsStore((s) => s.aboutOpen);
+  const quickOpenOpen = useSettingsStore((s) => s.quickOpenOpen);
+  const pdfExportOpen = useSettingsStore((s) => s.pdfExportOpen);
+  const updateModalOpen = useUpdaterStore((s) => s.modalOpen);
 
   const { t, locale } = useI18n();
   const translateRef = useRef(t);
@@ -110,11 +127,13 @@ export function App() {
       </div>
 
       <Statusbar />
-      <SettingsModal />
-      <AboutModal />
-      <UpdateModal />
-      <QuickOpenModal />
-      <PdfExportModal />
+      <Suspense fallback={null}>
+        {settingsOpen && <LazySettingsModal />}
+        {aboutOpen && <LazyAboutModal />}
+        {updateModalOpen && <LazyUpdateModal />}
+        {quickOpenOpen && <LazyQuickOpenModal />}
+        {pdfExportOpen && <LazyPdfExportModal />}
+      </Suspense>
     </div>
   );
 }

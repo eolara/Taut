@@ -3,6 +3,7 @@ mod labels;
 #[cfg(any(target_os = "macos", test))]
 mod recent;
 
+use std::collections::HashMap;
 #[cfg(target_os = "macos")]
 use std::sync::{Mutex, OnceLock};
 #[cfg(target_os = "macos")]
@@ -16,6 +17,62 @@ pub const MENU_NEW_WINDOW: &str = "file.new_window";
 
 #[cfg(target_os = "macos")]
 static CURRENT_LOCALE: OnceLock<Mutex<String>> = OnceLock::new();
+#[cfg(target_os = "macos")]
+static CURRENT_SHORTCUT_OVERRIDES: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn template_to_tauri_accelerator(template: &str) -> Option<String> {
+    let trimmed = template.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let mut parts: Vec<String> = Vec::new();
+    for raw in trimmed.split('+').filter(|p| !p.is_empty()) {
+        let token = raw.trim();
+        let mapped = match token.to_ascii_lowercase().as_str() {
+            "{mod}" | "mod" | "ctrl" | "cmd" | "cmdorctrl" => "CmdOrCtrl".to_string(),
+            "alt" | "option" => "Alt".to_string(),
+            "shift" => "Shift".to_string(),
+            "tab" => "Tab".to_string(),
+            "space" => "Space".to_string(),
+            "arrowup" | "up" => "Up".to_string(),
+            "arrowdown" | "down" => "Down".to_string(),
+            "arrowleft" | "left" => "Left".to_string(),
+            "arrowright" | "right" => "Right".to_string(),
+            _ => match token {
+                "⌘" => "CmdOrCtrl".to_string(),
+                "⌥" => "Alt".to_string(),
+                "⇧" => "Shift".to_string(),
+                "↑" => "Up".to_string(),
+                "↓" => "Down".to_string(),
+                "←" => "Left".to_string(),
+                "→" => "Right".to_string(),
+                other => other.to_string(),
+            },
+        };
+        parts.push(mapped);
+    }
+
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join("+"))
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn resolve_menu_accelerator(
+    overrides: &HashMap<String, String>,
+    shortcut_id: &str,
+    default_accel: &str,
+) -> Option<String> {
+    if let Some(custom) = overrides.get(shortcut_id) {
+        template_to_tauri_accelerator(custom)
+    } else {
+        Some(default_accel.to_string())
+    }
+}
 
 #[cfg(target_os = "macos")]
 mod ids {
@@ -92,11 +149,15 @@ fn item(
     text: &str,
     accel: Option<&str>,
 ) -> tauri::Result<tauri::menu::MenuItem<Wry>> {
-    let mut builder = MenuItemBuilder::with_id(id, text);
     if let Some(shortcut) = accel {
-        builder = builder.accelerator(shortcut);
+        if let Ok(built) = MenuItemBuilder::with_id(id, text)
+            .accelerator(shortcut)
+            .build(app)
+        {
+            return Ok(built);
+        }
     }
-    builder.build(app)
+    MenuItemBuilder::with_id(id, text).build(app)
 }
 
 #[cfg(target_os = "macos")]
@@ -107,44 +168,62 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
     *guard = locale.to_string();
     drop(guard);
 
+    let overrides = crate::sync_ext::lock_or_recover(
+        CURRENT_SHORTCUT_OVERRIDES.get_or_init(|| Mutex::new(HashMap::new())),
+    )
+    .clone();
+    let sc = |shortcut_id: &str, default_accel: &str| {
+        resolve_menu_accelerator(&overrides, shortcut_id, default_accel)
+    };
+
     let l = labels::MenuLabels::for_locale(locale);
     let recent_submenu = recent::build_recent_submenu(app, l)?;
 
     let file_menu = SubmenuBuilder::new(app, l.file_menu)
-        .item(&item(app, ids::NEW_FILE, l.new_file, Some("CmdOrCtrl+N"))?)
+        .item(&item(
+            app,
+            ids::NEW_FILE,
+            l.new_file,
+            sc("newDocument", "CmdOrCtrl+N").as_deref(),
+        )?)
         .item(&item(
             app,
             MENU_NEW_WINDOW,
             l.new_window,
-            Some("CmdOrCtrl+Shift+N"),
+            sc("newWindow", "CmdOrCtrl+Shift+N").as_deref(),
         )?)
         .separator()
         .item(&item(
             app,
             ids::OPEN_FILE,
             l.open_file,
-            Some("CmdOrCtrl+O"),
+            sc("open", "CmdOrCtrl+O").as_deref(),
         )?)
         .item(&item(
             app,
             ids::OPEN_FOLDER,
             l.open_folder,
-            Some("CmdOrCtrl+Shift+O"),
+            sc("openFolder", "CmdOrCtrl+Shift+O").as_deref(),
         )?)
         .item(&item(
             app,
             ids::QUICK_OPEN,
             l.quick_open,
-            Some("CmdOrCtrl+E"),
+            sc("quickOpen", "CmdOrCtrl+E").as_deref(),
         )?)
         .item(&recent_submenu)
         .separator()
-        .item(&item(app, ids::SAVE_FILE, l.save, Some("CmdOrCtrl+S"))?)
+        .item(&item(
+            app,
+            ids::SAVE_FILE,
+            l.save,
+            sc("save", "CmdOrCtrl+S").as_deref(),
+        )?)
         .item(&item(
             app,
             ids::SAVE_AS,
             l.save_as,
-            Some("CmdOrCtrl+Shift+S"),
+            sc("saveAs", "CmdOrCtrl+Shift+S").as_deref(),
         )?)
         .separator()
         .item(&item(app, ids::IMPORT_FILE, l.import_file, None)?)
@@ -154,13 +233,18 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
         .item(&item(app, ids::EXPORT_DOCX, l.export_docx, None)?)
         .item(&item(app, ids::EXPORT_EPUB, l.export_epub, None)?)
         .separator()
-        .item(&item(app, ids::PRINT, l.print_doc, Some("CmdOrCtrl+P"))?)
+        .item(&item(
+            app,
+            ids::PRINT,
+            l.print_doc,
+            sc("exportPdf", "CmdOrCtrl+P").as_deref(),
+        )?)
         .separator()
         .item(&item(
             app,
             ids::CLOSE_TAB,
             l.close_tab,
-            Some("CmdOrCtrl+W"),
+            sc("closeTab", "CmdOrCtrl+W").as_deref(),
         )?)
         .build()?;
 
@@ -174,7 +258,7 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
             app,
             ids::COPY_AS_MARKDOWN,
             l.copy_as_markdown,
-            Some("CmdOrCtrl+Shift+C"),
+            sc("copyAsMarkdown", "CmdOrCtrl+Shift+C").as_deref(),
         )?)
         .item(&item(
             app,
@@ -189,64 +273,109 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
             app,
             ids::MOVE_BLOCK_UP,
             l.move_block_up,
-            Some("Alt+Up"),
+            sc("moveBlockUp", "Alt+Up").as_deref(),
         )?)
         .item(&item(
             app,
             ids::MOVE_BLOCK_DOWN,
             l.move_block_down,
-            Some("Alt+Down"),
+            sc("moveBlockDown", "Alt+Down").as_deref(),
         )?)
         .separator()
-        .item(&item(app, ids::FIND, l.find, Some("CmdOrCtrl+F"))?)
-        .item(&item(app, ids::REPLACE, l.replace, Some("CmdOrCtrl+H"))?)
+        .item(&item(
+            app,
+            ids::FIND,
+            l.find,
+            sc("find", "CmdOrCtrl+F").as_deref(),
+        )?)
+        .item(&item(
+            app,
+            ids::REPLACE,
+            l.replace,
+            sc("replace", "CmdOrCtrl+H").as_deref(),
+        )?)
         .item(&item(
             app,
             ids::SEARCH_WORKSPACE,
             l.search_workspace,
-            Some("CmdOrCtrl+Shift+F"),
+            sc("searchWorkspace", "CmdOrCtrl+Shift+F").as_deref(),
         )?)
         .build()?;
 
     let paragraph_menu = SubmenuBuilder::new(app, l.paragraph_menu)
-        .item(&item(app, ids::H1, l.h1, Some("CmdOrCtrl+1"))?)
-        .item(&item(app, ids::H2, l.h2, Some("CmdOrCtrl+2"))?)
-        .item(&item(app, ids::H3, l.h3, Some("CmdOrCtrl+3"))?)
-        .item(&item(app, ids::H4, l.h4, Some("CmdOrCtrl+4"))?)
-        .item(&item(app, ids::H5, l.h5, Some("CmdOrCtrl+5"))?)
-        .item(&item(app, ids::H6, l.h6, Some("CmdOrCtrl+6"))?)
+        .item(&item(
+            app,
+            ids::H1,
+            l.h1,
+            sc("heading1", "CmdOrCtrl+1").as_deref(),
+        )?)
+        .item(&item(
+            app,
+            ids::H2,
+            l.h2,
+            sc("heading2", "CmdOrCtrl+2").as_deref(),
+        )?)
+        .item(&item(
+            app,
+            ids::H3,
+            l.h3,
+            sc("heading3", "CmdOrCtrl+3").as_deref(),
+        )?)
+        .item(&item(
+            app,
+            ids::H4,
+            l.h4,
+            sc("heading4", "CmdOrCtrl+4").as_deref(),
+        )?)
+        .item(&item(
+            app,
+            ids::H5,
+            l.h5,
+            sc("heading5", "CmdOrCtrl+5").as_deref(),
+        )?)
+        .item(&item(
+            app,
+            ids::H6,
+            l.h6,
+            sc("heading6", "CmdOrCtrl+6").as_deref(),
+        )?)
         .separator()
         .item(&item(
             app,
             ids::PARAGRAPH,
             l.paragraph,
-            Some("CmdOrCtrl+0"),
+            sc("paragraph", "CmdOrCtrl+0").as_deref(),
         )?)
         .item(&item(
             app,
             ids::UPGRADE_HEADING,
             l.upgrade_heading,
-            Some("CmdOrCtrl+="),
+            sc("upgradeHeading", "CmdOrCtrl+=").as_deref(),
         )?)
         .item(&item(
             app,
             ids::DOWNGRADE_HEADING,
             l.downgrade_heading,
-            Some("CmdOrCtrl+-"),
+            sc("downgradeHeading", "CmdOrCtrl+-").as_deref(),
         )?)
         .separator()
-        .item(&item(app, ids::TABLE, l.table, Some("CmdOrCtrl+T"))?)
+        .item(&item(
+            app,
+            ids::TABLE,
+            l.table,
+            sc("insertTable", "CmdOrCtrl+T").as_deref(),
+        )?)
         .item(&item(
             app,
             ids::CODE_BLOCK,
             l.code_block,
-            Some("CmdOrCtrl+Shift+K"),
+            sc("codeBlock", "CmdOrCtrl+Shift+K").as_deref(),
         )?)
         .item(&item(
             app,
             ids::MATH_BLOCK,
             l.math_block,
-            Some("CmdOrCtrl+Shift+M"),
+            sc("mathBlock", "CmdOrCtrl+Shift+M").as_deref(),
         )?)
         .item(&item(app, ids::MERMAID, l.mermaid, None)?)
         .separator()
@@ -254,7 +383,7 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
             app,
             ids::BLOCKQUOTE,
             l.blockquote,
-            Some("CmdOrCtrl+Shift+Q"),
+            sc("blockquote", "CmdOrCtrl+Shift+Q").as_deref(),
         )?)
         .item(&item(app, ids::CALLOUT, l.callout, None)?)
         .item(&item(app, ids::TOC, l.toc, None)?)
@@ -262,45 +391,70 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
             app,
             ids::ORDERED_LIST,
             l.ordered_list,
-            Some("CmdOrCtrl+Shift+["),
+            sc("orderedList", "CmdOrCtrl+Shift+[").as_deref(),
         )?)
         .item(&item(
             app,
             ids::BULLET_LIST,
             l.bullet_list,
-            Some("CmdOrCtrl+Shift+]"),
+            sc("bulletList", "CmdOrCtrl+Shift+]").as_deref(),
         )?)
         .item(&item(
             app,
             ids::TASK_LIST,
             l.task_list,
-            Some("CmdOrCtrl+Shift+X"),
+            sc("taskList", "CmdOrCtrl+Shift+X").as_deref(),
         )?)
         .separator()
         .item(&item(app, ids::HR, l.hr, None)?)
         .build()?;
 
     let format_menu = SubmenuBuilder::new(app, l.format_menu)
-        .item(&item(app, ids::BOLD, l.bold, Some("CmdOrCtrl+B"))?)
-        .item(&item(app, ids::ITALIC, l.italic, Some("CmdOrCtrl+I"))?)
-        .item(&item(app, ids::STRIKE, l.strike, Some("Alt+Shift+5"))?)
+        .item(&item(
+            app,
+            ids::BOLD,
+            l.bold,
+            sc("bold", "CmdOrCtrl+B").as_deref(),
+        )?)
+        .item(&item(
+            app,
+            ids::ITALIC,
+            l.italic,
+            sc("italic", "CmdOrCtrl+I").as_deref(),
+        )?)
+        .item(&item(
+            app,
+            ids::STRIKE,
+            l.strike,
+            sc("strikethrough", "Alt+Shift+5").as_deref(),
+        )?)
         .item(&item(app, ids::HIGHLIGHT, l.highlight, None)?)
         .item(&item(
             app,
             ids::INLINE_CODE,
             l.inline_code,
-            Some("CmdOrCtrl+Shift+`"),
+            sc("inlineCode", "CmdOrCtrl+Shift+`").as_deref(),
         )?)
         .item(&item(app, ids::INLINE_MATH, l.inline_math, None)?)
         .separator()
-        .item(&item(app, ids::LINK, l.link, Some("CmdOrCtrl+K"))?)
-        .item(&item(app, ids::IMAGE, l.image, Some("CmdOrCtrl+Shift+I"))?)
+        .item(&item(
+            app,
+            ids::LINK,
+            l.link,
+            sc("link", "CmdOrCtrl+K").as_deref(),
+        )?)
+        .item(&item(
+            app,
+            ids::IMAGE,
+            l.image,
+            sc("image", "CmdOrCtrl+Shift+I").as_deref(),
+        )?)
         .separator()
         .item(&item(
             app,
             ids::CLEAR_FORMAT,
             l.clear_format,
-            Some("CmdOrCtrl+\\"),
+            sc("clearFormat", "CmdOrCtrl+\\").as_deref(),
         )?)
         .build()?;
 
@@ -309,13 +463,13 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
             app,
             ids::TOGGLE_SIDEBAR,
             l.toggle_sidebar,
-            Some("CmdOrCtrl+Shift+L"),
+            sc("showSidebar", "CmdOrCtrl+Shift+L").as_deref(),
         )?)
         .item(&item(
             app,
             ids::TOGGLE_SOURCE,
             l.toggle_source,
-            Some("CmdOrCtrl+/"),
+            sc("sourceMode", "CmdOrCtrl+/").as_deref(),
         )?)
         .separator()
         .item(&item(app, ids::TOGGLE_FOCUS, l.toggle_focus, None)?)
@@ -344,7 +498,7 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
             app,
             ids::PREFERENCES,
             l.preferences,
-            Some("CmdOrCtrl+,"),
+            sc("preferences", "CmdOrCtrl+,").as_deref(),
         )?)
         .separator()
         .services()
@@ -393,6 +547,31 @@ pub fn set_app_locale(_app: AppHandle<Wry>, _locale: String) -> Result<(), Strin
     Ok(())
 }
 
+#[tauri::command]
+pub fn set_menu_shortcuts(
+    _app: AppHandle<Wry>,
+    _overrides: HashMap<String, String>,
+) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        {
+            let mut guard = crate::sync_ext::lock_or_recover(
+                CURRENT_SHORTCUT_OVERRIDES.get_or_init(|| Mutex::new(HashMap::new())),
+            );
+            *guard = _overrides;
+        }
+        let locale = crate::sync_ext::lock_or_recover(
+            CURRENT_LOCALE.get_or_init(|| Mutex::new("en".to_string())),
+        )
+        .clone();
+        let native_menu =
+            build_native_menu(&_app, &locale).map_err(|e| format!("Failed to build menu: {e}"))?;
+        _app.set_menu(native_menu)
+            .map_err(|e| format!("Failed to update menu: {e}"))?;
+    }
+    Ok(())
+}
+
 pub fn handle_menu_event(app: &AppHandle<Wry>, menu_id: &str) {
     if menu_id == MENU_NEW_WINDOW {
         let app_handle = app.clone();
@@ -412,5 +591,44 @@ pub fn handle_menu_event(app: &AppHandle<Wry>, menu_id: &str) {
         .or_else(|| app.get_webview_window("main"))
     {
         let _ = focused.emit("menu:action", menu_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_shortcut_templates_to_tauri_accelerators_and_handles_unbound() {
+        assert_eq!(
+            template_to_tauri_accelerator("{mod}+Alt+B").as_deref(),
+            Some("CmdOrCtrl+Alt+B")
+        );
+        assert_eq!(
+            template_to_tauri_accelerator("Alt+↑").as_deref(),
+            Some("Alt+Up")
+        );
+        assert_eq!(
+            template_to_tauri_accelerator("⌥+↓").as_deref(),
+            Some("Alt+Down")
+        );
+        assert_eq!(template_to_tauri_accelerator("F2").as_deref(), Some("F2"));
+        assert_eq!(template_to_tauri_accelerator(""), None);
+
+        let mut overrides = HashMap::new();
+        overrides.insert("bold".to_string(), "{mod}+Alt+B".to_string());
+        overrides.insert("italic".to_string(), String::new());
+        assert_eq!(
+            resolve_menu_accelerator(&overrides, "bold", "CmdOrCtrl+B").as_deref(),
+            Some("CmdOrCtrl+Alt+B")
+        );
+        assert_eq!(
+            resolve_menu_accelerator(&overrides, "italic", "CmdOrCtrl+I"),
+            None
+        );
+        assert_eq!(
+            resolve_menu_accelerator(&overrides, "save", "CmdOrCtrl+S").as_deref(),
+            Some("CmdOrCtrl+S")
+        );
     }
 }

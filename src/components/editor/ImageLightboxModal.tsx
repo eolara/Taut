@@ -88,15 +88,21 @@ export function ImageLightboxModal({ image, onClose }: ImageLightboxModalProps) 
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
   }, [image, onClose]);
 
+  useEffect(() => {
+    const dialogEl = dialogRef.current;
+    if (!image || !dialogEl) return;
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const delta = event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
+      setZoom((z) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round((z + delta) * 100) / 100)));
+    };
+    dialogEl.addEventListener("wheel", handleWheel, { passive: false });
+    return () => dialogEl.removeEventListener("wheel", handleWheel);
+  }, [image]);
+
   if (!image) {
     return null;
   }
-
-  const handleWheel = (event: React.WheelEvent) => {
-    event.preventDefault();
-    const delta = event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
-    setZoom((z) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round((z + delta) * 100) / 100)));
-  };
 
   return (
     <div
@@ -107,7 +113,6 @@ export function ImageLightboxModal({ image, onClose }: ImageLightboxModalProps) 
       aria-label={t("image.lightboxAria")}
       data-taut-image-lightbox="true"
       onClick={onClose}
-      onWheel={handleWheel}
       className="taut-no-print fixed inset-0 z-[70] flex flex-col items-center justify-center bg-black/82 outline-none backdrop-blur-xs"
     >
       {/* Top control bar */}

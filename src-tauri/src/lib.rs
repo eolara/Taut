@@ -156,6 +156,7 @@ pub fn run() {
             window::get_platform,
             window::get_pending_open_files,
             menu::set_app_locale,
+            menu::set_menu_shortcuts,
             commands::fs_ops::pick_open_markdown_dialog,
             commands::fs_ops::pick_save_markdown_dialog,
             commands::fs_ops::confirm_unsaved_changes,

@@ -288,6 +288,8 @@ export const en = {
   "export.pdfShowHeaderFooterDesc":
     "Display document title and page numbers in margins (supported on Windows WebView2).",
   "export.pdfSystemPrint": "System Print",
+  "export.pdfMacNotice":
+    "Direct PDF export on macOS produces a continuous page via WKWebView. For custom paper size, margins, or pagination, use System Print → Save as PDF.",
   "export.pdfAction": "Export PDF…",
   "export.pdfExporting": "Exporting…",
   "export.htmlTitle": "Export Standalone HTML",
@@ -426,6 +428,8 @@ export const en = {
   "image.zoomOut": "Zoom out (-)",
   "image.zoomReset": "Reset zoom (0)",
   "image.uploadToHost": "Upload local image to image host",
+  "image.resizeHandleAria": "Resize image",
+  "image.resizeHandleTitle": "Drag to resize (Shift to snap)",
   "image.uploadingNotice": "Uploading image…",
   "image.uploadSuccess": "Image uploaded successfully",
   "image.uploadFallbackLocal": "Image host upload failed ({reason}); saved safely to local assets.",

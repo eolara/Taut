@@ -2,6 +2,7 @@ import { nodeViewCtx, SchemaReady } from "@milkdown/kit/core";
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import type { EditorView, NodeView, NodeViewConstructor } from "@milkdown/kit/prose/view";
+import { translate } from "@/i18n";
 import {
   computeDragWidthPercent,
   parseImageWidthPercent,
@@ -9,6 +10,7 @@ import {
   setImageWidthPercent,
   type Platform,
 } from "@/services/asset-url";
+import { useSettingsStore } from "@/stores/settingsStore";
 
 export interface ImageProxyOptions {
   getAssetToken: () => string | null;
@@ -47,8 +49,17 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
       handle.type = "button";
       handle.className = "taut-image-resize-handle taut-no-print";
       handle.dataset.tautImageResize = "true";
-      handle.setAttribute("aria-label", "Resize image");
-      handle.title = "Drag to resize (Shift to snap)";
+      const syncHandleLocale = () => {
+        const locale = useSettingsStore.getState().locale;
+        handle.setAttribute("aria-label", translate(locale, "image.resizeHandleAria"));
+        handle.title = translate(locale, "image.resizeHandleTitle");
+      };
+      syncHandleLocale();
+      const unsubscribeLocale = useSettingsStore.subscribe((state, prev) => {
+        if (state.locale !== prev.locale) {
+          syncHandleLocale();
+        }
+      });
 
       const badge = document.createElement("span");
       badge.className = "taut-image-resize-badge taut-no-print";
@@ -179,6 +190,7 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
         },
         destroy: () => {
           activeDragCleanup?.();
+          unsubscribeLocale();
           handle.removeEventListener("pointerdown", onPointerDown);
         },
       };

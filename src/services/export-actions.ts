@@ -502,8 +502,10 @@ async function waitForAsyncBlocksReady(timeoutMs = 3000): Promise<void> {
     const hasPendingMermaid = mermaidBlocks.some((block) => {
       const code = extractCleanCodeBlockText(block).trim();
       if (!code) return false;
-      const preview = block.querySelector(".taut-mermaid-preview");
-      return Boolean(preview && !preview.querySelector("svg, .taut-mermaid-error"));
+      const preview = block.querySelector<HTMLElement>(".taut-mermaid-preview");
+      if (!preview) return false;
+      if (preview.dataset.rendering === "true") return true;
+      return !preview.querySelector("svg, .taut-mermaid-error");
     });
 
     const mathNodes = Array.from(

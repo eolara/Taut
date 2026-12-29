@@ -113,6 +113,12 @@ pub fn normalize_upload_ext(raw_ext: &str) -> Result<(&'static str, &'static str
     }
 }
 
+fn is_blocked_ipv4(v4: std::net::Ipv4Addr) -> bool {
+    // Cloud metadata link-local range 169.254.0.0/16 & 0.0.0.0/8
+    let octets = v4.octets();
+    (octets[0] == 169 && octets[1] == 254) || octets[0] == 0
+}
+
 fn is_blocked_metadata_host(host: &str) -> bool {
     let lower = host.trim_matches(['[', ']']).to_ascii_lowercase();
     if lower == "metadata.google.internal" || lower == "metadata" {
@@ -120,12 +126,11 @@ fn is_blocked_metadata_host(host: &str) -> bool {
     }
     if let Ok(ip) = lower.parse::<IpAddr>() {
         return match ip {
-            IpAddr::V4(v4) => {
-                // Cloud metadata link-local range 169.254.0.0/16 & 0.0.0.0/8
-                let octets = v4.octets();
-                (octets[0] == 169 && octets[1] == 254) || octets[0] == 0
-            }
+            IpAddr::V4(v4) => is_blocked_ipv4(v4),
             IpAddr::V6(v6) => {
+                if let Some(mapped) = v6.to_ipv4_mapped() {
+                    return is_blocked_ipv4(mapped);
+                }
                 let segs = v6.segments();
                 // Link-local fe80::/10 or unspecified ::
                 (segs[0] & 0xffc0) == 0xfe80 || v6.is_unspecified()
@@ -141,7 +146,12 @@ fn is_loopback_host(host: &str) -> bool {
         return true;
     }
     if let Ok(ip) = lower.parse::<IpAddr>() {
-        return ip.is_loopback();
+        return match ip {
+            IpAddr::V4(v4) => v4.is_loopback(),
+            IpAddr::V6(v6) => v6
+                .to_ipv4_mapped()
+                .map_or_else(|| v6.is_loopback(), |mapped| mapped.is_loopback()),
+        };
     }
     false
 }
@@ -382,6 +392,9 @@ pub fn compute_s3_sigv4_put_headers(params: &SigV4SignParams<'_>) -> SigV4Header
 fn build_http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
+        // Disable automatic HTTP redirects so malicious/misconfigured endpoints cannot bounce
+        // requests (or Authorization/SigV4 headers) onto loopback or cloud metadata hosts.
+        .redirect(reqwest::redirect::Policy::none())
         .user_agent("Taut-Desktop")
         .build()
         .map_err(|e| format!("Failed to build HTTP client: {e}"))
@@ -547,17 +560,77 @@ async fn upload_via_s3(
     validate_returned_image_url(&public_url)
 }
 
-fn validate_github_ident(value: &str, label: &str) -> Result<String, String> {
+fn validate_github_owner_or_repo(value: &str, label: &str) -> Result<String, String> {
     let trimmed = value.trim();
     if trimmed.is_empty()
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.contains("..")
         || !trimmed
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
-        || trimmed.contains("..")
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
     {
         return Err(format!("Invalid GitHub {label}"));
     }
     Ok(trimmed.to_string())
+}
+
+fn validate_github_branch(value: &str) -> Result<String, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('/')
+        || trimmed.ends_with('/')
+        || trimmed.contains("//")
+        || trimmed.contains("..")
+        || !trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
+    {
+        return Err("Invalid GitHub branch".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
+fn is_github_sha_conflict_422(response_body: &str) -> bool {
+    let message = serde_json::from_str::<serde_json::Value>(response_body)
+        .ok()
+        .and_then(|v| {
+            v.get("message")
+                .and_then(|m| m.as_str())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| response_body.to_string());
+    let lower = message.to_ascii_lowercase();
+    lower.contains("\"sha\"")
+        || lower.contains("sha wasn't supplied")
+        || lower.contains("sha wasn’t supplied")
+}
+
+fn resolve_github_public_url(
+    custom_domain: Option<&str>,
+    owner: &str,
+    repo: &str,
+    branch: &str,
+    repo_path: &str,
+) -> Result<String, String> {
+    let raw_url = match custom_domain.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(template) => {
+            let expanded = if template.contains("{path}") {
+                template
+                    .replace("{owner}", owner)
+                    .replace("{repo}", repo)
+                    .replace("{branch}", branch)
+                    .replace("{path}", repo_path)
+            } else {
+                format!("{}/{}", template.trim_end_matches('/'), repo_path)
+            };
+            // Enforce HTTPS and block cloud metadata / link-local hosts on custom CDN domains.
+            validate_endpoint_url(&expanded, false)?.to_string()
+        }
+        None => format!("https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{repo_path}"),
+    };
+
+    validate_returned_image_url(&raw_url)
 }
 
 async fn upload_via_github(
@@ -565,15 +638,16 @@ async fn upload_via_github(
     ext: &'static str,
     config: &ImageUploadConfig,
 ) -> Result<String, String> {
-    let owner = validate_github_ident(config.github_owner.as_deref().unwrap_or(""), "owner")?;
-    let repo = validate_github_ident(config.github_repo.as_deref().unwrap_or(""), "repository")?;
-    let branch = validate_github_ident(
+    let owner =
+        validate_github_owner_or_repo(config.github_owner.as_deref().unwrap_or(""), "owner")?;
+    let repo =
+        validate_github_owner_or_repo(config.github_repo.as_deref().unwrap_or(""), "repository")?;
+    let branch = validate_github_branch(
         config
             .github_branch
             .as_deref()
             .filter(|s| !s.trim().is_empty())
             .unwrap_or("main"),
-        "branch",
     )?;
 
     let token = tokio::task::spawn_blocking(|| read_keyring_secret("github_token"))
@@ -605,34 +679,39 @@ async fn upload_via_github(
         .map_err(|e| format!("GitHub API request failed: {e}"))?;
 
     let status = res.status();
-    // 200/201 = uploaded; 422 on content-addressed SHA path means identical file already exists.
-    if !status.is_success() && status.as_u16() != 422 {
+    if !status.is_success() {
         let body = res.text().await.unwrap_or_default();
-        let snippet: String = body.chars().take(180).collect();
-        return Err(format!("GitHub upload rejected ({status}): {snippet}"));
-    }
-
-    let raw_url = match config
-        .github_custom_domain
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        Some(template) => {
-            if template.contains("{path}") {
-                template
-                    .replace("{owner}", &owner)
-                    .replace("{repo}", &repo)
-                    .replace("{branch}", &branch)
-                    .replace("{path}", &repo_path)
-            } else {
-                format!("{}/{}", template.trim_end_matches('/'), repo_path)
+        let mut verified_existing = false;
+        // Only treat 422 as an idempotent duplicate if GitHub specifically reported a missing `sha`
+        // AND a follow-up GET confirms the file actually exists on the target branch.
+        if status.as_u16() == 422 && is_github_sha_conflict_422(&body) {
+            if let Ok(mut check_url) = Url::parse(&api_url) {
+                check_url.query_pairs_mut().append_pair("ref", &branch);
+                let check = client
+                    .get(check_url)
+                    .header("authorization", format!("Bearer {token}"))
+                    .header("accept", "application/vnd.github+json")
+                    .header("x-github-api-version", "2022-11-28")
+                    .send()
+                    .await;
+                if let Ok(check_res) = check {
+                    verified_existing = check_res.status().is_success();
+                }
             }
         }
-        None => format!("https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{repo_path}"),
-    };
+        if !verified_existing {
+            let snippet: String = body.chars().take(180).collect();
+            return Err(format!("GitHub upload rejected ({status}): {snippet}"));
+        }
+    }
 
-    validate_returned_image_url(&raw_url)
+    resolve_github_public_url(
+        config.github_custom_domain.as_deref(),
+        &owner,
+        &repo,
+        &branch,
+        &repo_path,
+    )
 }
 
 fn resolve_authorized_local_image(
@@ -808,12 +887,65 @@ mod tests {
         assert!(validate_endpoint_url("http://localhost:36677/upload", true).is_ok());
         assert!(validate_endpoint_url("https://uploads.example.com/api", true).is_ok());
 
-        // Blocks remote plaintext HTTP and cloud metadata endpoints
+        // Blocks remote plaintext HTTP and cloud metadata endpoints (including IPv4-mapped IPv6)
         assert!(validate_endpoint_url("http://169.254.169.254/latest/meta-data/", true).is_err());
+        assert!(
+            validate_endpoint_url("https://[::ffff:169.254.169.254]/latest/meta-data/", true)
+                .is_err()
+        );
+        assert!(validate_endpoint_url("https://[::ffff:0.0.0.0]/upload", true).is_err());
         assert!(validate_endpoint_url("http://metadata.google.internal/", true).is_err());
         assert!(validate_endpoint_url("http://example.com/upload", true).is_err());
         assert!(validate_endpoint_url("http://127.0.0.1:9000", false).is_err());
         assert!(validate_endpoint_url("file:///etc/passwd", true).is_err());
+
+        // GitHub identifier, 422 body, and custom CDN URL validation
+        assert!(validate_github_owner_or_repo("eolara", "owner").is_ok());
+        assert!(validate_github_owner_or_repo("foo/bar", "owner").is_err());
+        assert!(validate_github_owner_or_repo("..", "repository").is_err());
+        assert!(validate_github_branch("main").is_ok());
+        assert!(validate_github_branch("feat/assets").is_ok());
+        assert!(validate_github_branch("/main").is_err());
+        assert!(validate_github_branch("main/").is_err());
+        assert!(validate_github_branch("a//b").is_err());
+
+        assert!(is_github_sha_conflict_422(
+            r#"{"message":"Invalid request.\n\n\"sha\" wasn't supplied."}"#
+        ));
+        assert!(!is_github_sha_conflict_422(
+            r#"{"message":"Branch main not found"}"#
+        ));
+        assert!(!is_github_sha_conflict_422(
+            r#"{"message":"Repository is empty."}"#
+        ));
+
+        assert_eq!(
+            resolve_github_public_url(
+                Some("https://cdn.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}"),
+                "eolara",
+                "assets",
+                "main",
+                "img/a.png"
+            )
+            .expect("valid cdn"),
+            "https://cdn.jsdelivr.net/gh/eolara/assets@main/img/a.png"
+        );
+        assert!(resolve_github_public_url(
+            Some("http://cdn.example.com"),
+            "eolara",
+            "assets",
+            "main",
+            "img/a.png"
+        )
+        .is_err());
+        assert!(resolve_github_public_url(
+            Some("https://[::ffff:169.254.169.254]"),
+            "eolara",
+            "assets",
+            "main",
+            "img/a.png"
+        )
+        .is_err());
     }
 
     #[test]

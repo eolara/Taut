@@ -62,11 +62,18 @@ describe("large-data performance & stress benchmarks", () => {
     expect(lines).toBeGreaterThanOrEqual(100_000);
     expect(words).toBeGreaterThan(200_000);
     expect(headings.length).toBe(10_000);
-    // Allow slightly higher wall-clock headroom when V8 coverage instrumentation is active.
-    const lifecycleEvent = (
-      globalThis as { process?: { env?: Record<string, string | undefined> } }
-    ).process?.env?.npm_lifecycle_event;
-    const metricsBudgetMs = lifecycleEvent === "test:coverage" ? 1500 : 500;
+    // Allow slightly higher wall-clock headroom when V8 coverage instrumentation is active
+    // (works whether invoked via `pnpm test:coverage` or directly via `vitest run --coverage`).
+    const proc = (
+      globalThis as {
+        process?: { env?: Record<string, string | undefined>; argv?: string[] };
+      }
+    ).process;
+    const isCoverageRun =
+      proc?.env?.npm_lifecycle_event === "test:coverage" ||
+      Boolean(proc?.env?.NODE_V8_COVERAGE) ||
+      Boolean(proc?.argv?.some((arg) => arg.includes("coverage")));
+    const metricsBudgetMs = isCoverageRun ? 1500 : 500;
     expect(metricsMs).toBeLessThan(metricsBudgetMs);
 
     // Loading huge document must auto-switch to Source Mode without mounting Milkdown on 100k lines

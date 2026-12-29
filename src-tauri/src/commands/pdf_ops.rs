@@ -248,6 +248,49 @@ fn build_temp_pdf_path(target: &Path) -> Result<PathBuf, String> {
     Ok(parent.join(format!(".taut-pdf-{pid}-{nanos}.tmp.pdf")))
 }
 
+#[cfg(target_os = "windows")]
+fn atomic_replace_file(tmp: &Path, target: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
+    const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
+    extern "system" {
+        fn MoveFileExW(
+            lp_existing_file_name: *const u16,
+            lp_new_file_name: *const u16,
+            dw_flags: u32,
+        ) -> i32;
+    }
+
+    let src: Vec<u16> = tmp
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let dst: Vec<u16> = target
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    // SAFETY: `src` and `dst` are valid NUL-terminated UTF-16 paths alive for the duration of the call.
+    let ok = unsafe {
+        MoveFileExW(
+            src.as_ptr(),
+            dst.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if ok != 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
+#[cfg(all(not(target_os = "windows"), any(target_os = "linux", test)))]
+fn atomic_replace_file(tmp: &Path, target: &Path) -> std::io::Result<()> {
+    fs::rename(tmp, target)
+}
+
 #[cfg(any(target_os = "windows", target_os = "linux", test))]
 fn commit_temp_pdf(tmp: &Path, target: &Path) -> Result<(), String> {
     if !tmp.is_file() {
@@ -273,11 +316,7 @@ fn commit_temp_pdf(tmp: &Path, target: &Path) -> Result<(), String> {
 
     let mut last_err: Option<std::io::Error> = None;
     for attempt in 0..4u32 {
-        #[cfg(target_os = "windows")]
-        if target.exists() {
-            let _ = fs::remove_file(target);
-        }
-        match fs::rename(tmp, target) {
+        match atomic_replace_file(tmp, target) {
             Ok(()) => return Ok(()),
             Err(err) => {
                 last_err = Some(err);

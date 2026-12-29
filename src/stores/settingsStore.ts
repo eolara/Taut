@@ -13,6 +13,7 @@ import { resolveLocale, type Locale, type LocaleSetting } from "@/i18n";
 import {
   isTauriRuntime,
   syncNativeLocale,
+  syncNativeMenuShortcuts,
   type ImageSaveStrategy,
   type PdfExportPreset,
 } from "@/services/tauri-api";
@@ -187,6 +188,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
       await applyActiveTheme(resolved.themeId);
       writeLocalSettings(resolved);
       void syncNativeLocale(locale).catch(() => undefined);
+      void syncNativeMenuShortcuts(resolved.shortcutOverrides).catch(() => undefined);
       set({ ...resolved, locale, initialized: true });
     },
 
@@ -281,6 +283,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         next[conflictId] = UNBOUND_SHORTCUT;
       }
 
+      void syncNativeMenuShortcuts(next).catch(() => undefined);
       return updateSynced({ shortcutOverrides: next });
     },
     resetShortcutOverride: (id) => {
@@ -290,9 +293,13 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
       }
       const next: ShortcutOverrides = { ...current };
       delete next[id];
+      void syncNativeMenuShortcuts(next).catch(() => undefined);
       return updateSynced({ shortcutOverrides: next });
     },
-    resetAllShortcuts: () => updateSynced({ shortcutOverrides: {} }),
+    resetAllShortcuts: () => {
+      void syncNativeMenuShortcuts({}).catch(() => undefined);
+      return updateSynced({ shortcutOverrides: {} });
+    },
 
     applyExternalSettings: (payload) => {
       const merged = mergeSettingsPatch(snapshotSynced(get()), payload);

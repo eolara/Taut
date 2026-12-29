@@ -283,6 +283,8 @@ export const zhCN: TranslationMessages = {
   "export.pdfShowHeaderFooter": "显示页眉与页码",
   "export.pdfShowHeaderFooterDesc": "在页边距中输出文档标题与页码（Windows WebView2 原生支持）。",
   "export.pdfSystemPrint": "系统打印",
+  "export.pdfMacNotice":
+    "macOS 原生静默导出基于 WKWebView 生成连续长页 PDF；如需自定义纸张、页边距与分页，请点击下方「系统打印 → 存为 PDF」。",
   "export.pdfAction": "导出 PDF…",
   "export.pdfExporting": "正在导出…",
   "export.htmlTitle": "导出自包含 HTML",
@@ -419,6 +421,8 @@ export const zhCN: TranslationMessages = {
   "image.zoomOut": "缩小（-）",
   "image.zoomReset": "还原缩放（0）",
   "image.uploadToHost": "上传此本地图片至图床",
+  "image.resizeHandleAria": "调整图片宽度",
+  "image.resizeHandleTitle": "拖拽调整图片宽度（按住 Shift 吸附常用比例）",
   "image.uploadingNotice": "正在上传图片至图床…",
   "image.uploadSuccess": "图片已上传至图床",
   "image.uploadFallbackLocal": "图床上传失败（{reason}），已自动回退保存至本地目录。",

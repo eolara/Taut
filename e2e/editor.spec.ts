@@ -642,12 +642,15 @@ test.describe("Taut core editor E2E regressions", () => {
     await page.keyboard.press("Control+z");
     await expect(mdImg).toHaveAttribute("data-raw-src", BADGE_SVG_DATA_URI);
 
-    // Double-click image -> opens fullscreen Lightbox, keyboard +/-/0 & letters never leak into ProseMirror
+    // Double-click image -> opens fullscreen Lightbox, keyboard +/-/0, wheel zoom, & letters never leak into ProseMirror
     await mdImg.dblclick();
     const lightbox = page.locator('[data-taut-image-lightbox="true"]');
     await expect(lightbox).toBeVisible();
     await page.keyboard.press("+");
     await expect(lightbox).toContainText("125%");
+    await lightbox.hover();
+    await page.mouse.wheel(0, -120);
+    await expect(lightbox).toContainText("150%");
     await page.keyboard.press("0");
     await expect(lightbox).toContainText("100%");
     await page.keyboard.press("x");
@@ -816,6 +819,10 @@ test.describe("Taut core editor E2E regressions", () => {
     const resetAllBtn = settingsDialog.getByTestId("shortcuts-reset-all");
     await expect(resetAllBtn).toBeDisabled();
 
+    // H4-H6 are exposed in ShortcutsTab so conflict replacement never strands hidden headings
+    await expect(settingsDialog.locator('[data-shortcut-id="heading4"]')).toHaveText("Ctrl+4");
+    await expect(settingsDialog.locator('[data-shortcut-id="heading6"]')).toHaveText("Ctrl+6");
+
     // 1. Esc cancels active recording WITHOUT closing Preferences modal
     const boldBtn = settingsDialog.locator('[data-shortcut-id="bold"]');
     await boldBtn.scrollIntoViewIfNeeded();
@@ -887,9 +894,32 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(italicBtn).toHaveText("Ctrl+Alt+B");
     await expect(settingsDialog.locator('[data-shortcut-id="bold"]')).toHaveText(/Unset|未绑定/i);
 
+    // Rebinding sourceMode to bare F2 works in editor but must NOT hijack F2 while Find input is focused
+    const sourceBtn = settingsDialog.locator('[data-shortcut-id="sourceMode"]');
+    await sourceBtn.scrollIntoViewIfNeeded();
+    await sourceBtn.click();
+    await page.keyboard.press("F2");
+    await expect(sourceBtn).toHaveText("F2");
+
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toBeHidden();
+
+    await page.keyboard.press("Control+f");
+    const findBar = page.getByRole("region", { name: /Find|查找/i });
+    await expect(findBar).toBeVisible();
+    await page.keyboard.press("F2");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(findBar).toBeHidden();
+
+    // Reopen Preferences and Reset All restores every default cleanly
+    await page.keyboard.press("Control+,");
+    await expect(settingsDialog).toBeVisible();
+    await settingsDialog.getByRole("button", { name: /Shortcuts|快捷键/i }).click();
     await settingsDialog.getByTestId("shortcuts-reset-all").click();
     await expect(settingsDialog.locator('[data-shortcut-id="bold"]')).toHaveText("Ctrl+B");
     await expect(settingsDialog.locator('[data-shortcut-id="italic"]')).toHaveText("Ctrl+I");
+    await expect(settingsDialog.locator('[data-shortcut-id="sourceMode"]')).toHaveText("Ctrl+/");
     await expect(settingsDialog.getByTestId("shortcuts-reset-all")).toBeDisabled();
 
     await page.keyboard.press("Escape");

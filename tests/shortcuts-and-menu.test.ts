@@ -16,6 +16,7 @@ import {
   UNBOUND_SHORTCUT,
 } from "@/constants/shortcuts";
 import {
+  canTriggerAppShortcutInInput,
   isInputControlFocused,
   matchAppShortcut,
   matchEditorCommandShortcut,
@@ -43,7 +44,8 @@ describe("Shared shortcuts SSOT & Titlebar menu configuration", () => {
     expect(formatShortcut("moveBlockUp", true)).toBe("⌥+↑");
     expect(formatShortcut("sourceMode", false)).toBe("Ctrl+/");
 
-    // Ensure every shortcut referenced in SHORTCUT_GROUPS exists in SHORTCUTS with unique labels.
+    // Ensure every shortcut referenced in SHORTCUT_GROUPS exists in SHORTCUTS with unique labels,
+    // including all heading levels H1-H6 so conflict replacement never leaves a hidden unbound key.
     const seen = new Set<string>();
     for (const group of SHORTCUT_GROUPS) {
       expect(translate("en", group.titleKey).length).toBeGreaterThan(0);
@@ -53,6 +55,9 @@ describe("Shared shortcuts SSOT & Titlebar menu configuration", () => {
         expect(seen.has(item.shortcutId)).toBe(false);
         seen.add(item.shortcutId);
       }
+    }
+    for (const h of ["heading1", "heading2", "heading3", "heading4", "heading5", "heading6"]) {
+      expect(seen.has(h)).toBe(true);
     }
   });
 
@@ -273,6 +278,21 @@ describe("Shared shortcuts SSOT & Titlebar menu configuration", () => {
         custom,
       ),
     ).toBeNull();
+
+    // Bare F-keys and Alt-only shortcuts yield when an input control is focused
+    expect(
+      canTriggerAppShortcutInInput(new KeyboardEvent("keydown", { code: "F2", key: "F2" })),
+    ).toBe(false);
+    expect(
+      canTriggerAppShortcutInInput(
+        new KeyboardEvent("keydown", { altKey: true, code: "KeyS", key: "s" }),
+      ),
+    ).toBe(false);
+    expect(
+      canTriggerAppShortcutInInput(
+        new KeyboardEvent("keydown", { ctrlKey: true, code: "KeyF", key: "f" }),
+      ),
+    ).toBe(true);
 
     const input = document.createElement("input");
     expect(isInputControlFocused(input)).toBe(true);

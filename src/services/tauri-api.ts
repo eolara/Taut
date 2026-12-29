@@ -194,6 +194,15 @@ export async function syncNativeLocale(locale: Locale): Promise<void> {
   await invoke("set_app_locale", { locale });
 }
 
+export async function syncNativeMenuShortcuts(
+  overrides: Partial<Record<string, string>>,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await invoke("set_menu_shortcuts", { overrides });
+}
+
 export async function pickOpenMarkdownDialog(
   title: string,
   filterName: string,

@@ -1,5 +1,5 @@
 import { CheckCircle2, CloudUpload, KeyRound, Loader2, PlugZap, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import {
   batchUploadActiveDocumentImages,
@@ -15,6 +15,23 @@ import {
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+
+interface HostTextDraft {
+  picgoEndpoint: string;
+  s3Endpoint: string;
+  s3Region: string;
+  s3Bucket: string;
+  s3AccessKeyId: string;
+  s3PublicBaseUrl: string;
+  s3PathTemplate: string;
+  githubOwner: string;
+  githubRepo: string;
+  githubBranch: string;
+  githubPathTemplate: string;
+  githubCustomDomain: string;
+}
+
+const DRAFT_FLUSH_DEBOUNCE_MS = 350;
 
 export function ImageHostSection() {
   const provider = useSettingsStore((s) => s.imageHostProvider);
@@ -36,6 +53,23 @@ export function ImageHostSection() {
   const activeFilePath = useEditorStore((s) => s.filePath);
   const { t } = useI18n();
 
+  const [draft, setDraft] = useState<HostTextDraft>({
+    picgoEndpoint,
+    s3Endpoint,
+    s3Region,
+    s3Bucket,
+    s3AccessKeyId,
+    s3PublicBaseUrl,
+    s3PathTemplate,
+    githubOwner,
+    githubRepo,
+    githubBranch,
+    githubPathTemplate,
+    githubCustomDomain,
+  });
+  const pendingPatchRef = useRef<Partial<HostTextDraft>>({});
+  const flushTimerRef = useRef<number | null>(null);
+
   const [hasS3Secret, setHasS3Secret] = useState(false);
   const [hasGithubToken, setHasGithubToken] = useState(false);
   const [secretDraft, setSecretDraft] = useState("");
@@ -48,6 +82,82 @@ export function ImageHostSection() {
   } | null>(null);
 
   const inTauri = isTauriRuntime();
+
+  const flushPendingDraft = useCallback(() => {
+    if (flushTimerRef.current !== null) {
+      window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
+    const patch = pendingPatchRef.current;
+    if (Object.keys(patch).length === 0) {
+      return Promise.resolve();
+    }
+    pendingPatchRef.current = {};
+    return updateImageHostSettings(patch);
+  }, [updateImageHostSettings]);
+
+  const updateDraftField = useCallback(
+    <K extends keyof HostTextDraft>(key: K, value: HostTextDraft[K]) => {
+      setDraft((prev) => ({ ...prev, [key]: value }));
+      pendingPatchRef.current = { ...pendingPatchRef.current, [key]: value };
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
+      }
+      flushTimerRef.current = window.setTimeout(() => {
+        flushTimerRef.current = null;
+        void flushPendingDraft();
+      }, DRAFT_FLUSH_DEBOUNCE_MS);
+    },
+    [flushPendingDraft],
+  );
+
+  // Sync external store changes into local draft while preserving any unsaved fields.
+  useEffect(() => {
+    setDraft((prev) => ({
+      picgoEndpoint:
+        "picgoEndpoint" in pendingPatchRef.current ? prev.picgoEndpoint : picgoEndpoint,
+      s3Endpoint: "s3Endpoint" in pendingPatchRef.current ? prev.s3Endpoint : s3Endpoint,
+      s3Region: "s3Region" in pendingPatchRef.current ? prev.s3Region : s3Region,
+      s3Bucket: "s3Bucket" in pendingPatchRef.current ? prev.s3Bucket : s3Bucket,
+      s3AccessKeyId:
+        "s3AccessKeyId" in pendingPatchRef.current ? prev.s3AccessKeyId : s3AccessKeyId,
+      s3PublicBaseUrl:
+        "s3PublicBaseUrl" in pendingPatchRef.current ? prev.s3PublicBaseUrl : s3PublicBaseUrl,
+      s3PathTemplate:
+        "s3PathTemplate" in pendingPatchRef.current ? prev.s3PathTemplate : s3PathTemplate,
+      githubOwner: "githubOwner" in pendingPatchRef.current ? prev.githubOwner : githubOwner,
+      githubRepo: "githubRepo" in pendingPatchRef.current ? prev.githubRepo : githubRepo,
+      githubBranch: "githubBranch" in pendingPatchRef.current ? prev.githubBranch : githubBranch,
+      githubPathTemplate:
+        "githubPathTemplate" in pendingPatchRef.current
+          ? prev.githubPathTemplate
+          : githubPathTemplate,
+      githubCustomDomain:
+        "githubCustomDomain" in pendingPatchRef.current
+          ? prev.githubCustomDomain
+          : githubCustomDomain,
+    }));
+  }, [
+    picgoEndpoint,
+    s3Endpoint,
+    s3Region,
+    s3Bucket,
+    s3AccessKeyId,
+    s3PublicBaseUrl,
+    s3PathTemplate,
+    githubOwner,
+    githubRepo,
+    githubBranch,
+    githubPathTemplate,
+    githubCustomDomain,
+  ]);
+
+  // Flush any debounced draft on unmount so closing Preferences immediately never drops typed text.
+  useEffect(() => {
+    return () => {
+      void flushPendingDraft();
+    };
+  }, [flushPendingDraft]);
 
   useEffect(() => {
     setSecretDraft("");
@@ -100,6 +210,7 @@ export function ImageHostSection() {
 
   const handleTestUpload = async () => {
     if (!inTauri || provider === "none") return;
+    await flushPendingDraft();
     setTesting(true);
     setStatusMessage(null);
     try {
@@ -120,6 +231,7 @@ export function ImageHostSection() {
 
   const handleBatchUpload = async () => {
     if (!inTauri || provider === "none" || !activeFilePath) return;
+    await flushPendingDraft();
     setBatchUploading(true);
     setStatusMessage(null);
     try {
@@ -166,9 +278,10 @@ export function ImageHostSection() {
       <select
         id="taut-image-host-provider"
         value={provider}
-        onChange={(e) =>
-          void updateImageHostSettings({ imageHostProvider: e.target.value as ImageHostProvider })
-        }
+        onChange={(e) => {
+          void flushPendingDraft();
+          void updateImageHostSettings({ imageHostProvider: e.target.value as ImageHostProvider });
+        }}
         className="h-8 w-full rounded-md border px-2.5 text-xs leading-normal outline-none"
         style={inputStyle}
       >
@@ -206,8 +319,9 @@ export function ImageHostSection() {
               <label className="block font-medium">{t("settings.imageHostPicgoEndpoint")}</label>
               <input
                 type="text"
-                value={picgoEndpoint}
-                onChange={(e) => void updateImageHostSettings({ picgoEndpoint: e.target.value })}
+                value={draft.picgoEndpoint}
+                onChange={(e) => updateDraftField("picgoEndpoint", e.target.value)}
+                onBlur={() => void flushPendingDraft()}
                 placeholder="http://127.0.0.1:36677/upload"
                 style={inputStyle}
                 className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
@@ -221,8 +335,9 @@ export function ImageHostSection() {
                 <label className="block font-medium">{t("settings.imageHostS3Endpoint")}</label>
                 <input
                   type="text"
-                  value={s3Endpoint}
-                  onChange={(e) => void updateImageHostSettings({ s3Endpoint: e.target.value })}
+                  value={draft.s3Endpoint}
+                  onChange={(e) => updateDraftField("s3Endpoint", e.target.value)}
+                  onBlur={() => void flushPendingDraft()}
                   placeholder="https://<account>.r2.cloudflarestorage.com"
                   style={inputStyle}
                   className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
@@ -232,8 +347,9 @@ export function ImageHostSection() {
                 <label className="block font-medium">{t("settings.imageHostS3Bucket")}</label>
                 <input
                   type="text"
-                  value={s3Bucket}
-                  onChange={(e) => void updateImageHostSettings({ s3Bucket: e.target.value })}
+                  value={draft.s3Bucket}
+                  onChange={(e) => updateDraftField("s3Bucket", e.target.value)}
+                  onBlur={() => void flushPendingDraft()}
                   placeholder="my-assets"
                   style={inputStyle}
                   className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
@@ -243,8 +359,9 @@ export function ImageHostSection() {
                 <label className="block font-medium">{t("settings.imageHostS3Region")}</label>
                 <input
                   type="text"
-                  value={s3Region}
-                  onChange={(e) => void updateImageHostSettings({ s3Region: e.target.value })}
+                  value={draft.s3Region}
+                  onChange={(e) => updateDraftField("s3Region", e.target.value)}
+                  onBlur={() => void flushPendingDraft()}
                   placeholder="auto"
                   style={inputStyle}
                   className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
@@ -254,8 +371,9 @@ export function ImageHostSection() {
                 <label className="block font-medium">{t("settings.imageHostS3AccessKey")}</label>
                 <input
                   type="text"
-                  value={s3AccessKeyId}
-                  onChange={(e) => void updateImageHostSettings({ s3AccessKeyId: e.target.value })}
+                  value={draft.s3AccessKeyId}
+                  onChange={(e) => updateDraftField("s3AccessKeyId", e.target.value)}
+                  onBlur={() => void flushPendingDraft()}
                   placeholder="AKIA…"
                   style={inputStyle}
                   className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
@@ -265,10 +383,9 @@ export function ImageHostSection() {
                 <label className="block font-medium">{t("settings.imageHostPublicBase")}</label>
                 <input
                   type="text"
-                  value={s3PublicBaseUrl}
-                  onChange={(e) =>
-                    void updateImageHostSettings({ s3PublicBaseUrl: e.target.value })
-                  }
+                  value={draft.s3PublicBaseUrl}
+                  onChange={(e) => updateDraftField("s3PublicBaseUrl", e.target.value)}
+                  onBlur={() => void flushPendingDraft()}
                   placeholder="https://cdn.example.com"
                   style={inputStyle}
                   className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
@@ -278,8 +395,9 @@ export function ImageHostSection() {
                 <label className="block font-medium">{t("settings.imageHostPathTemplate")}</label>
                 <input
                   type="text"
-                  value={s3PathTemplate}
-                  onChange={(e) => void updateImageHostSettings({ s3PathTemplate: e.target.value })}
+                  value={draft.s3PathTemplate}
+                  onChange={(e) => updateDraftField("s3PathTemplate", e.target.value)}
+                  onBlur={() => void flushPendingDraft()}
                   placeholder="taut/{year}/{month}/{hash}.{ext}"
                   style={inputStyle}
                   className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
@@ -294,8 +412,9 @@ export function ImageHostSection() {
                 <label className="block font-medium">{t("settings.imageHostGithubOwner")}</label>
                 <input
                   type="text"
-                  value={githubOwner}
-                  onChange={(e) => void updateImageHostSettings({ githubOwner: e.target.value })}
+                  value={draft.githubOwner}
+                  onChange={(e) => updateDraftField("githubOwner", e.target.value)}
+                  onBlur={() => void flushPendingDraft()}
                   placeholder="username"
                   style={inputStyle}
                   className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
@@ -305,8 +424,9 @@ export function ImageHostSection() {
                 <label className="block font-medium">{t("settings.imageHostGithubRepo")}</label>
                 <input
                   type="text"
-                  value={githubRepo}
-                  onChange={(e) => void updateImageHostSettings({ githubRepo: e.target.value })}
+                  value={draft.githubRepo}
+                  onChange={(e) => updateDraftField("githubRepo", e.target.value)}
+                  onBlur={() => void flushPendingDraft()}
                   placeholder="image-bed"
                   style={inputStyle}
                   className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
@@ -316,8 +436,9 @@ export function ImageHostSection() {
                 <label className="block font-medium">{t("settings.imageHostGithubBranch")}</label>
                 <input
                   type="text"
-                  value={githubBranch}
-                  onChange={(e) => void updateImageHostSettings({ githubBranch: e.target.value })}
+                  value={draft.githubBranch}
+                  onChange={(e) => updateDraftField("githubBranch", e.target.value)}
+                  onBlur={() => void flushPendingDraft()}
                   placeholder="main"
                   style={inputStyle}
                   className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
@@ -327,10 +448,9 @@ export function ImageHostSection() {
                 <label className="block font-medium">{t("settings.imageHostPathTemplate")}</label>
                 <input
                   type="text"
-                  value={githubPathTemplate}
-                  onChange={(e) =>
-                    void updateImageHostSettings({ githubPathTemplate: e.target.value })
-                  }
+                  value={draft.githubPathTemplate}
+                  onChange={(e) => updateDraftField("githubPathTemplate", e.target.value)}
+                  onBlur={() => void flushPendingDraft()}
                   placeholder="images/{year}/{month}/{hash}.{ext}"
                   style={inputStyle}
                   className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
@@ -340,10 +460,9 @@ export function ImageHostSection() {
                 <label className="block font-medium">{t("settings.imageHostCustomDomain")}</label>
                 <input
                   type="text"
-                  value={githubCustomDomain}
-                  onChange={(e) =>
-                    void updateImageHostSettings({ githubCustomDomain: e.target.value })
-                  }
+                  value={draft.githubCustomDomain}
+                  onChange={(e) => updateDraftField("githubCustomDomain", e.target.value)}
+                  onBlur={() => void flushPendingDraft()}
                   placeholder="https://cdn.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}"
                   style={inputStyle}
                   className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"

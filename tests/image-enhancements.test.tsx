@@ -59,15 +59,20 @@ describe("Image drag-to-resize, lightbox & hosting enhancements", () => {
     expect(computeDragWidthPercent(40, 800, false)).toBe(15);
   });
 
-  it("extracts and replaces local Markdown images while skipping fenced code blocks and remote URLs", () => {
+  it("extracts and replaces local Markdown & Raw HTML images (including parens and nested alt brackets)", () => {
     const md = [
       "# Notes",
       "",
       "![Local 1](./assets/a.png#w=50%)",
+      "![Screenshot](./assets/shot(1).png#w=60%)",
+      '![badge [v2]](./assets/badge(2).png "Title")',
       "![Remote](https://cdn.example.com/r.png)",
+      '<img src="./assets/html(1).png" width="300" />',
+      "<img alt='single' src='./assets/single.png'>",
       "",
       "```markdown",
       "![Inside code](./assets/ignored.png)",
+      '<img src="./assets/ignored-html.png" />',
       "```",
       "",
       "![Local 2](assets/sub/b.jpg)",
@@ -75,18 +80,35 @@ describe("Image drag-to-resize, lightbox & hosting enhancements", () => {
     ].join("\n");
 
     const found = findLocalMarkdownImages(md);
-    expect(found).toEqual(["./assets/a.png#w=50%", "assets/sub/b.jpg", "./assets/my shot.png"]);
+    expect(found).toEqual([
+      "./assets/a.png#w=50%",
+      "./assets/shot(1).png#w=60%",
+      "./assets/badge(2).png",
+      "./assets/html(1).png",
+      "./assets/single.png",
+      "assets/sub/b.jpg",
+      "./assets/my shot.png",
+    ]);
 
     const replacements = new Map<string, string>([
       ["./assets/a.png#w=50%", "https://cdn.example.com/a.png#w=50%"],
+      ["./assets/shot(1).png#w=60%", "https://cdn.example.com/shot-1.png#w=60%"],
+      ["./assets/badge(2).png", "https://cdn.example.com/badge-2.png"],
+      ["./assets/html(1).png", "https://cdn.example.com/html-1.png"],
+      ["./assets/single.png", "https://cdn.example.com/single.png"],
       ["assets/sub/b.jpg", "https://cdn.example.com/b.jpg"],
       ["./assets/my shot.png", "https://cdn.example.com/my-shot.png"],
     ]);
     const next = replaceLocalMarkdownImages(md, replacements);
     expect(next).toContain("![Local 1](https://cdn.example.com/a.png#w=50%)");
+    expect(next).toContain("![Screenshot](https://cdn.example.com/shot-1.png#w=60%)");
+    expect(next).toContain('![badge [v2]](https://cdn.example.com/badge-2.png "Title")');
+    expect(next).toContain('<img src="https://cdn.example.com/html-1.png" width="300" />');
+    expect(next).toContain("<img alt='single' src='https://cdn.example.com/single.png'>");
     expect(next).toContain("![Local 2](https://cdn.example.com/b.jpg)");
     expect(next).toContain("![Spaced](https://cdn.example.com/my-shot.png)");
     expect(next).toContain("![Inside code](./assets/ignored.png)");
+    expect(next).toContain('<img src="./assets/ignored-html.png" />');
     expect(next).toContain("![Remote](https://cdn.example.com/r.png)");
   });
 
@@ -122,6 +144,12 @@ describe("Image drag-to-resize, lightbox & hosting enhancements", () => {
       fireEvent.keyDown(editorStub, { key: "a" });
       // Lightbox capture listener must stop zoom and printable keys from reaching the editor behind it
       expect(bgListener).not.toHaveBeenCalled();
+
+      // Native non-passive wheel listener cancels default scroll cleanly and adjusts zoom
+      const wheelUp = new WheelEvent("wheel", { deltaY: -120, cancelable: true });
+      fireEvent(dialog, wheelUp);
+      expect(wheelUp.defaultPrevented).toBe(true);
+      expect(screen.getByText("125%")).toBeTruthy();
 
       fireEvent.keyDown(window, { key: "Escape" });
       expect(onClose).toHaveBeenCalledTimes(1);
@@ -164,6 +192,16 @@ describe("Image drag-to-resize, lightbox & hosting enhancements", () => {
     await waitFor(() => {
       expect(useSettingsStore.getState().imageHostProvider).toBe("github");
       expect(screen.getByPlaceholderText("image-bed")).toBeTruthy();
+    });
+
+    // Text inputs buffer locally and persist on blur instead of writing disk on every keystroke
+    const repoInput = screen.getByPlaceholderText("image-bed");
+    fireEvent.change(repoInput, { target: { value: "my-images" } });
+    expect((repoInput as HTMLInputElement).value).toBe("my-images");
+    expect(useSettingsStore.getState().githubRepo).toBe("");
+    fireEvent.blur(repoInput);
+    await waitFor(() => {
+      expect(useSettingsStore.getState().githubRepo).toBe("my-images");
     });
   });
 });

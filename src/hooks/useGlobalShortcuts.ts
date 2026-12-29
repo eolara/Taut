@@ -89,6 +89,14 @@ const EDITOR_SHORTCUT_ENTRIES = Object.entries(EDITOR_SHORTCUT_COMMANDS) as Arra
 >;
 
 /**
+ * Returns whether an app-level shortcut should fire while an input/textarea/code block is focused.
+ * Shortcuts without a primary Ctrl/Meta modifier (e.g. bare F1-F12 or Alt+key) yield to the text input.
+ */
+export function canTriggerAppShortcutInInput(event: KeyboardEvent): boolean {
+  return event.ctrlKey || event.metaKey;
+}
+
+/**
  * Resolves app-level keyboard shortcuts (file, tabs, search, print, view, preferences)
  * against the active user `shortcutOverrides`.
  */
@@ -178,8 +186,12 @@ export function useGlobalShortcuts({
       const overrides = useSettingsStore.getState().shortcutOverrides;
       const isMac = useEditorStore.getState().platform === "macos";
       const tr = translateRef.current;
+      const inputFocused = isInputControlFocused(event.target);
 
-      const appShortcut = matchAppShortcut(event, overrides, isMac);
+      const appShortcut =
+        !inputFocused || canTriggerAppShortcutInInput(event)
+          ? matchAppShortcut(event, overrides, isMac)
+          : null;
       if (appShortcut) {
         switch (appShortcut) {
           case "sourceMode":
@@ -283,7 +295,7 @@ export function useGlobalShortcuts({
       }
 
       // Skip editor formatting/paragraph shortcuts while typing in inputs, dialogs, or embedded code blocks.
-      if (!isInputControlFocused(event.target)) {
+      if (!inputFocused) {
         const editorCmd = matchEditorCommandShortcut(event, overrides, isMac);
         if (editorCmd) {
           event.preventDefault();
@@ -310,10 +322,7 @@ export function useGlobalShortcuts({
       }
 
       // Prevent ProseMirror / CodeMirror built-in keymaps from firing a displaced default shortcut.
-      if (
-        !isInputControlFocused(event.target) &&
-        isDisplacedDefaultEditorShortcut(event, overrides, isMac)
-      ) {
+      if (!inputFocused && isDisplacedDefaultEditorShortcut(event, overrides, isMac)) {
         event.preventDefault();
         event.stopPropagation();
       }
