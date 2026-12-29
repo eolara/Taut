@@ -59,12 +59,31 @@ describe("Code block and Math block deletion & ergonomics", () => {
     return { root, editor };
   }
 
-  it("deletes a code block via right-click delete event or header button and restores it on undo", async () => {
+  it("renders a minimalist code block with hover overlays, language switching, and right-click delete + undo", async () => {
     const { root, editor } = await mountEditor("Intro paragraph\n\n```ts\nconst x = 1;\n```\n");
 
     const codeBlockEl = root.querySelector<HTMLElement>(".taut-code-block");
     expect(codeBlockEl).not.toBeNull();
-    expect(codeBlockEl?.querySelector(".taut-code-block-btn-danger")).not.toBeNull();
+    // No permanent header bar or abrupt inline delete button
+    expect(codeBlockEl?.querySelector(".taut-code-block-header")).toBeNull();
+    expect(codeBlockEl?.querySelector(".taut-code-block-icon-btn-danger")).toBeNull();
+    expect(codeBlockEl?.querySelector(".taut-code-block-btn-danger")).toBeNull();
+
+    // Floating top copy icon and bottom-right language selector are marked non-printable
+    const topOverlay = codeBlockEl?.querySelector<HTMLElement>(".taut-code-block-overlay-top");
+    const bottomOverlay = codeBlockEl?.querySelector<HTMLElement>(
+      ".taut-code-block-overlay-bottom",
+    );
+    expect(topOverlay?.classList.contains("taut-no-print")).toBe(true);
+    expect(bottomOverlay?.classList.contains("taut-no-print")).toBe(true);
+    expect(topOverlay?.querySelector(".taut-code-block-icon-btn")).not.toBeNull();
+
+    // Language switch updates underlying Markdown fence cleanly
+    const langSelect = bottomOverlay?.querySelector<HTMLSelectElement>(".taut-code-block-lang");
+    expect(langSelect?.value).toBe("typescript");
+    langSelect!.value = "rust";
+    langSelect!.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(editor.action(getMarkdown())).toContain("```rust");
 
     // Simulate right-click context menu "Delete Code Block"
     codeBlockEl!.dispatchEvent(new CustomEvent(BLOCK_DELETE_EVENT));
@@ -79,13 +98,16 @@ describe("Code block and Math block deletion & ergonomics", () => {
     expect(editor.action(getMarkdown())).toContain("const x = 1;");
   });
 
-  it("deletes a math block via right-click delete event or empty Backspace and preserves a valid paragraph when it is the only block", async () => {
+  it("renders a minimalist math block without inline delete clutter and deletes cleanly via right-click event", async () => {
     const { root, editor } = await mountEditor("$$\nE = mc^2\n$$\n");
 
     const mathBlockEl = root.querySelector<HTMLElement>(".taut-math-block");
     expect(mathBlockEl).not.toBeNull();
-    expect(mathBlockEl?.querySelector(".taut-math-block-header")).not.toBeNull();
-    expect(mathBlockEl?.querySelector(".taut-code-block-btn-danger")).not.toBeNull();
+    const header = mathBlockEl?.querySelector<HTMLElement>(".taut-math-block-header");
+    expect(header).not.toBeNull();
+    expect(header?.classList.contains("taut-no-print")).toBe(true);
+    expect(mathBlockEl?.querySelector(".taut-code-block-icon-btn-danger")).toBeNull();
+    expect(mathBlockEl?.querySelector(".taut-code-block-btn-danger")).toBeNull();
 
     mathBlockEl!.dispatchEvent(new CustomEvent(BLOCK_DELETE_EVENT));
     expect(root.querySelector(".taut-math-block")).toBeNull();

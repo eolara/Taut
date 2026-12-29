@@ -127,8 +127,18 @@ test.describe("Taut core editor E2E regressions", () => {
 
     await loadMarkdownViaSourceMode(page, doc);
 
-    // Verify all 3 centered HTML badges sit on ONE horizontal row
-    const badgeBoxes = await page.locator(".taut-raw-html img").evaluateAll((imgs) =>
+    // Wait for all 3 centered HTML SVG badges to finish decoding, then verify they sit on ONE row
+    const rawHtmlBadges = page.locator(".taut-raw-html img");
+    await expect(rawHtmlBadges).toHaveCount(3);
+    await expect
+      .poll(async () =>
+        rawHtmlBadges.evaluateAll((imgs) =>
+          imgs.every((el) => (el as HTMLImageElement).naturalWidth > 0),
+        ),
+      )
+      .toBe(true);
+
+    const badgeBoxes = await rawHtmlBadges.evaluateAll((imgs) =>
       imgs.map((el) => {
         const rect = el.getBoundingClientRect();
         return {
@@ -654,6 +664,69 @@ test.describe("Taut core editor E2E regressions", () => {
 
     await page.keyboard.press("Escape");
     await expect(settingsDialog).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test("13. Minimalist code block hides overlays at rest, reveals language & copy on hover, uses monospace font, and deletes via right-click", async ({
+    page,
+    context,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await context.grantPermissions(["clipboard-write", "clipboard-read"]);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    await loadMarkdownViaSourceMode(page, "Lead paragraph\n\n```\n2131213232\n```\n");
+
+    const codeBlock = page.locator(".taut-code-block").first();
+    await expect(codeBlock).toBeVisible();
+    await expect(codeBlock.locator(".cm-scroller")).toBeVisible();
+
+    // No permanent header bar or abrupt delete button
+    await expect(codeBlock.locator(".taut-code-block-header")).toHaveCount(0);
+    await expect(codeBlock.locator(".taut-code-block-icon-btn-danger")).toHaveCount(0);
+
+    // Code body uses our custom monospace stack rather than bare browser monospace fallback
+    const scrollerFont = await codeBlock
+      .locator(".cm-scroller")
+      .evaluate((el) => getComputedStyle(el).fontFamily);
+    expect(scrollerFont).toMatch(/JetBrains Mono|Cascadia|Consolas|Menlo|Microsoft YaHei/i);
+
+    // Move mouse & focus away from the code block -> both overlays stay completely hidden
+    const leadPara = page.locator(".ProseMirror p").first();
+    await leadPara.click();
+    await page.mouse.move(10, 10);
+    const topOverlay = codeBlock.locator(".taut-code-block-overlay-top");
+    const bottomOverlay = codeBlock.locator(".taut-code-block-overlay-bottom");
+    await expect(topOverlay).toHaveCSS("opacity", "0");
+    await expect(bottomOverlay).toHaveCSS("opacity", "0");
+
+    // Hover code block -> top-right copy icon and bottom-right language selector fade in
+    await codeBlock.hover();
+    await expect(topOverlay).toHaveCSS("opacity", "1");
+    await expect(bottomOverlay).toHaveCSS("opacity", "1");
+
+    // Switch language via bottom-right selector and verify copy feedback
+    const langSelect = bottomOverlay.locator(".taut-code-block-lang");
+    await langSelect.selectOption("rust");
+    await codeBlock.hover();
+    const copyBtn = topOverlay.locator(".taut-code-block-icon-btn");
+    await copyBtn.click();
+    await expect(copyBtn).toHaveAttribute("data-copied", "true");
+
+    // Verify Markdown source updated to ```rust
+    await page.keyboard.press("Control+/");
+    await expect(page.locator(".cm-content")).toContainText("```rust");
+    await page.keyboard.press("Control+/");
+    await expect(codeBlock).toBeVisible();
+
+    // Right-click -> Delete Code Block removes block, Ctrl+Z restores it cleanly
+    await codeBlock.click({ button: "right" });
+    await page.getByRole("menuitem", { name: /Delete Code Block|删除代码块/i }).click();
+    await expect(page.locator(".taut-code-block")).toHaveCount(0);
+
+    await page.keyboard.press("Control+z");
+    await expect(page.locator(".taut-code-block")).toHaveCount(1);
     expect(errors).toEqual([]);
   });
 });

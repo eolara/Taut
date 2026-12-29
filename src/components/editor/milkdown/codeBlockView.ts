@@ -7,8 +7,9 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import {
   BLOCK_COPY_EVENT,
   BLOCK_DELETE_EVENT,
-  createBlockDeleteButton,
+  createBlockCopyButton,
   deleteBlockNode,
+  setCopyButtonState,
 } from "./blockNodeUtils";
 import {
   CODE_BLOCK_LANGUAGES,
@@ -50,57 +51,8 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     const wrapper = document.createElement("div");
     wrapper.className = "taut-code-block";
     wrapper.dataset.language = currentLang;
+    wrapper.dataset.copied = "false";
     wrapper.contentEditable = "false";
-
-    // Subtle header toolbar (language selector + Mermaid edit toggle + copy + delete)
-    const header = document.createElement("div");
-    header.className = "taut-code-block-header";
-
-    const langSelect = document.createElement("select");
-    langSelect.className = "taut-code-block-lang";
-    langSelect.setAttribute("aria-label", "Code block language");
-
-    const knownValues = new Set(CODE_BLOCK_LANGUAGES.map((l) => l.value));
-    for (const option of CODE_BLOCK_LANGUAGES) {
-      const el = document.createElement("option");
-      el.value = option.value;
-      el.textContent = option.label;
-      langSelect.appendChild(el);
-    }
-    if (currentLang && !knownValues.has(currentLang)) {
-      const customOpt = document.createElement("option");
-      customOpt.value = currentLang;
-      customOpt.textContent = currentLang;
-      langSelect.appendChild(customOpt);
-    }
-    langSelect.value = currentLang;
-
-    const actions = document.createElement("div");
-    actions.className = "taut-code-block-actions";
-
-    const toggleMermaidBtn = document.createElement("button");
-    toggleMermaidBtn.type = "button";
-    toggleMermaidBtn.className = "taut-code-block-btn";
-
-    const copyBtn = document.createElement("button");
-    copyBtn.type = "button";
-    copyBtn.className = "taut-code-block-btn";
-
-    const deleteSelf = () => {
-      if (destroyed) return;
-      const pos = getPos();
-      if (typeof pos === "number") {
-        deleteBlockNode(view, pos, currentNode.nodeSize);
-      }
-    };
-
-    const deleteBtn = createBlockDeleteButton(tr("block.deleteCodeBlock"), deleteSelf);
-
-    actions.appendChild(toggleMermaidBtn);
-    actions.appendChild(copyBtn);
-    actions.appendChild(deleteBtn);
-    header.appendChild(langSelect);
-    header.appendChild(actions);
 
     // Embedded CodeMirror host + fallback pre while lazy CM6 loads
     const editorHost = document.createElement("div");
@@ -115,17 +67,82 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     const mermaidPreview = document.createElement("div");
     mermaidPreview.className = "taut-mermaid-preview";
 
-    wrapper.appendChild(header);
+    const deleteSelf = () => {
+      if (destroyed) return;
+      const pos = getPos();
+      if (typeof pos === "number") {
+        deleteBlockNode(view, pos, currentNode.nodeSize);
+      }
+    };
+
+    const copySelf = () => {
+      void navigator.clipboard?.writeText(currentNode.textContent).then(() => {
+        copiedFeedbackActive = true;
+        wrapper.dataset.copied = "true";
+        syncLabels();
+        window.setTimeout(() => {
+          if (!destroyed) {
+            copiedFeedbackActive = false;
+            wrapper.dataset.copied = "false";
+            syncLabels();
+          }
+        }, 1400);
+      });
+    };
+
+    // Floating top-right overlay (hidden at rest, fades in on hover/focus)
+    const topOverlay = document.createElement("div");
+    topOverlay.className = "taut-code-block-overlay-top taut-no-print";
+
+    const toggleMermaidBtn = document.createElement("button");
+    toggleMermaidBtn.type = "button";
+    toggleMermaidBtn.className = "taut-code-block-pill";
+    toggleMermaidBtn.addEventListener("mousedown", (e) => e.preventDefault());
+
+    const copyBtn = createBlockCopyButton(tr("block.copy"), copySelf);
+
+    topOverlay.appendChild(toggleMermaidBtn);
+    topOverlay.appendChild(copyBtn);
+
+    // Floating bottom-right language selector (Typora-style: hidden at rest, fades in on hover/focus)
+    const bottomOverlay = document.createElement("div");
+    bottomOverlay.className = "taut-code-block-overlay-bottom taut-no-print";
+
+    const langSelect = document.createElement("select");
+    langSelect.className = "taut-code-block-lang";
+
+    let plainOptionEl: HTMLOptionElement | null = null;
+    const knownValues = new Set(CODE_BLOCK_LANGUAGES.map((l) => l.value));
+    for (const option of CODE_BLOCK_LANGUAGES) {
+      const el = document.createElement("option");
+      el.value = option.value;
+      el.textContent = option.value === "" ? tr("block.codeLanguage") : option.label;
+      if (option.value === "") {
+        plainOptionEl = el;
+      }
+      langSelect.appendChild(el);
+    }
+    if (currentLang && !knownValues.has(currentLang)) {
+      const customOpt = document.createElement("option");
+      customOpt.value = currentLang;
+      customOpt.textContent = currentLang;
+      langSelect.appendChild(customOpt);
+    }
+    langSelect.value = currentLang;
+    bottomOverlay.appendChild(langSelect);
+
     wrapper.appendChild(editorHost);
     wrapper.appendChild(mermaidPreview);
+    wrapper.appendChild(topOverlay);
+    wrapper.appendChild(bottomOverlay);
 
     const syncLabels = () => {
-      const isMermaid = currentLang === "mermaid";
       toggleMermaidBtn.textContent = mermaidEditing ? tr("block.preview") : tr("block.edit");
-      copyBtn.textContent = copiedFeedbackActive ? tr("block.copied") : tr("block.copy");
-      const deleteLabel = isMermaid ? tr("block.deleteMermaid") : tr("block.deleteCodeBlock");
-      deleteBtn.title = deleteLabel;
-      deleteBtn.setAttribute("aria-label", deleteLabel);
+      setCopyButtonState(copyBtn, copiedFeedbackActive, tr("block.copy"), tr("block.copied"));
+      langSelect.setAttribute("aria-label", tr("block.codeLanguage"));
+      if (plainOptionEl) {
+        plainOptionEl.textContent = tr("block.codeLanguage");
+      }
     };
 
     const commitCodeToDoc = (nextCode: string) => {
@@ -217,19 +234,6 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       }
     };
 
-    const copySelf = () => {
-      void navigator.clipboard?.writeText(currentNode.textContent).then(() => {
-        copiedFeedbackActive = true;
-        syncLabels();
-        window.setTimeout(() => {
-          if (!destroyed) {
-            copiedFeedbackActive = false;
-            syncLabels();
-          }
-        }, 1400);
-      });
-    };
-
     langSelect.addEventListener("change", () => {
       const nextLang = langSelect.value;
       const pos = getPos();
@@ -260,12 +264,6 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
         mermaidEditing = true;
         syncModeUi();
       }
-    });
-
-    copyBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      copySelf();
     });
 
     // Empty-block Backspace escape so users can remove an empty code block with one keypress.

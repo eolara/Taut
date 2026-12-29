@@ -345,6 +345,7 @@ export const en = {
   "block.preview": "Preview",
   "block.copy": "Copy",
   "block.copied": "Copied",
+  "block.codeLanguage": "Code language",
   "block.deleteCodeBlock": "Delete Code Block",
   "block.deleteMermaid": "Delete Mermaid Diagram",
   "block.deleteMathBlock": "Delete Math Block",

@@ -338,6 +338,7 @@ export const zhCN: TranslationMessages = {
   "block.preview": "预览",
   "block.copy": "复制",
   "block.copied": "已复制",
+  "block.codeLanguage": "代码语言",
   "block.deleteCodeBlock": "删除代码块",
   "block.deleteMermaid": "删除图表",
   "block.deleteMathBlock": "删除公式块",

@@ -85,3 +85,11 @@
   .taut-callout-title {
   color: #f87171;
 }
+
+[data-theme="taut-dark"] .taut-editor .ProseMirror .taut-code-block-icon-btn[data-copied="true"] {
+  color: #4ade80;
+}
+
+[data-theme="taut-dark"] .taut-editor .ProseMirror .taut-code-block-lang {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}

@@ -146,6 +146,8 @@ describe("Curated Markdown Extensions, Rich Text Copy & Import Store", () => {
 
       // Editor-only chrome and hidden raw markers must be completely stripped
       expect(html).not.toContain("taut-code-block-header");
+      expect(html).not.toContain("taut-code-block-overlay-top");
+      expect(html).not.toContain("taut-code-block-overlay-bottom");
       expect(html).not.toContain("taut-toc-delete");
       expect(html).not.toContain("[!TIP]");
 

@@ -31,12 +31,45 @@ export function deleteBlockNode(view: EditorView, pos: number, nodeSize: number)
   return true;
 }
 
-const TRASH_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>`;
+const TRASH_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>`;
+
+const COPY_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
+
+const CHECK_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
+
+export function setCopyButtonState(
+  btn: HTMLButtonElement,
+  copied: boolean,
+  copyLabel: string,
+  copiedLabel: string,
+): void {
+  const label = copied ? copiedLabel : copyLabel;
+  btn.dataset.copied = String(copied);
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  btn.innerHTML = copied ? CHECK_SVG : COPY_SVG;
+}
+
+export function createBlockCopyButton(label: string, onCopy: () => void): HTMLButtonElement {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "taut-code-block-icon-btn";
+  setCopyButtonState(btn, false, label, label);
+  btn.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+  });
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onCopy();
+  });
+  return btn;
+}
 
 export function createBlockDeleteButton(label: string, onDelete: () => void): HTMLButtonElement {
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = "taut-code-block-btn taut-code-block-btn-danger";
+  btn.className = "taut-code-block-icon-btn taut-code-block-icon-btn-danger";
   btn.title = label;
   btn.setAttribute("aria-label", label);
   btn.innerHTML = TRASH_SVG;

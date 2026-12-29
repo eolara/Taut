@@ -157,7 +157,7 @@ function cleanClonedEditorDom(clone: HTMLElement): void {
   // math cleanly without double-printing formulas.
   clone
     .querySelectorAll(
-      ".taut-code-block-header, .taut-math-block-header, .taut-math-block-editor, .taut-math-inline-input, .taut-toc-delete, .taut-callout-marker-hidden, .taut-callout-marker-paragraph-hidden, .taut-image-resize-handle, .taut-image-resize-badge, .katex-mathml, img.ProseMirror-separator, script",
+      ".taut-code-block-header, .taut-code-block-overlay-top, .taut-code-block-overlay-bottom, .taut-math-block-header, .taut-math-block-editor, .taut-math-inline-input, .taut-toc-delete, .taut-callout-marker-hidden, .taut-callout-marker-paragraph-hidden, .taut-image-resize-handle, .taut-image-resize-badge, .katex-mathml, img.ProseMirror-separator, script",
     )
     .forEach((el) => el.remove());
 

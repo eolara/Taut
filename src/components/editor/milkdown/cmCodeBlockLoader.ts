@@ -183,10 +183,12 @@ export async function createEmbeddedCodeMirror(options: {
       fontSize: "0.88rem",
     },
     ".cm-scroller": {
+      fontFamily: "var(--taut-font-mono)",
       lineHeight: "1.6",
       overflowX: "auto",
     },
     ".cm-content": {
+      fontFamily: "var(--taut-font-mono)",
       padding: "10px 14px",
       caretColor: "var(--taut-accent)",
     },

@@ -9,8 +9,9 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import {
   BLOCK_COPY_EVENT,
   BLOCK_DELETE_EVENT,
-  createBlockDeleteButton,
+  createBlockCopyButton,
   deleteBlockNode,
+  setCopyButtonState,
 } from "./blockNodeUtils";
 import { renderMathToHtml } from "./katexLoader";
 import { isLikelyCurrencyProse, isSafeInlineMathExpression, remarkMathPlugin } from "./mathSyntax";
@@ -226,11 +227,12 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
     wrapper.className = "taut-math-block";
     wrapper.dataset.type = "math_block";
     wrapper.dataset.editing = String(editing);
+    wrapper.dataset.copied = "false";
     wrapper.contentEditable = "false";
 
-    // Sleek hover/editing header bar (LaTeX badge + Edit/Preview + Copy + Delete)
+    // Floating borderless hover/editing controls (Edit/Preview + Copy)
     const header = document.createElement("div");
-    header.className = "taut-math-block-header";
+    header.className = "taut-math-block-header taut-no-print";
 
     const badge = document.createElement("span");
     badge.className = "taut-math-block-badge";
@@ -241,13 +243,8 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
 
     const toggleEditBtn = document.createElement("button");
     toggleEditBtn.type = "button";
-    toggleEditBtn.className = "taut-code-block-btn";
+    toggleEditBtn.className = "taut-code-block-pill";
     toggleEditBtn.addEventListener("mousedown", (e) => e.preventDefault());
-
-    const copyBtn = document.createElement("button");
-    copyBtn.type = "button";
-    copyBtn.className = "taut-code-block-btn";
-    copyBtn.addEventListener("mousedown", (e) => e.preventDefault());
 
     const deleteSelf = () => {
       if (destroyed) return;
@@ -257,11 +254,25 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
       }
     };
 
-    const deleteBtn = createBlockDeleteButton(tr("block.deleteMathBlock"), deleteSelf);
+    const copySelf = () => {
+      void navigator.clipboard?.writeText(currentNode.textContent).then(() => {
+        copiedFeedbackActive = true;
+        wrapper.dataset.copied = "true";
+        syncLabels();
+        window.setTimeout(() => {
+          if (!destroyed) {
+            copiedFeedbackActive = false;
+            wrapper.dataset.copied = "false";
+            syncLabels();
+          }
+        }, 1400);
+      });
+    };
+
+    const copyBtn = createBlockCopyButton(tr("block.copy"), copySelf);
 
     actions.appendChild(toggleEditBtn);
     actions.appendChild(copyBtn);
-    actions.appendChild(deleteBtn);
     header.appendChild(badge);
     header.appendChild(actions);
 
@@ -285,10 +296,7 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
 
     const syncLabels = () => {
       toggleEditBtn.textContent = editing ? tr("block.preview") : tr("block.edit");
-      copyBtn.textContent = copiedFeedbackActive ? tr("block.copied") : tr("block.copy");
-      const deleteLabel = tr("block.deleteMathBlock");
-      deleteBtn.title = deleteLabel;
-      deleteBtn.setAttribute("aria-label", deleteLabel);
+      setCopyButtonState(copyBtn, copiedFeedbackActive, tr("block.copy"), tr("block.copied"));
     };
 
     const syncVisibility = () => {
@@ -327,19 +335,6 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
       view.dispatch(trDoc);
     };
 
-    const copySelf = () => {
-      void navigator.clipboard?.writeText(currentNode.textContent).then(() => {
-        copiedFeedbackActive = true;
-        syncLabels();
-        window.setTimeout(() => {
-          if (!destroyed) {
-            copiedFeedbackActive = false;
-            syncLabels();
-          }
-        }, 1400);
-      });
-    };
-
     toggleEditBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -352,12 +347,6 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
       } else {
         view.focus();
       }
-    });
-
-    copyBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      copySelf();
     });
 
     textarea.addEventListener("input", () => {
