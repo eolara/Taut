@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PdfExportModal } from "@/components/export/PdfExportModal";
 import {
   buildPdfDynamicPageCss,
+  collectPdfOutlineItems,
   compilePdfMarginBoxContent,
   exportPrintToPdf,
 } from "@/services/export-actions";
@@ -80,6 +81,71 @@ describe("Native PDF export presets & modal", () => {
     expect(compilePdfMarginBoxContent("{page}/{pages}", { title: "Doc", date: "2026-01-01" })).toBe(
       'counter(page) "/" counter(pages)',
     );
+    // Single-pass template expansion must NOT re-expand `{page}` or `{date}` inside a document title
+    expect(
+      compilePdfMarginBoxContent("{title} — {page}", {
+        title: "API {page} & {date} Spec",
+        date: "2026-12-29",
+      }),
+    ).toBe('"API {page} & {date} Spec — " counter(page)');
+  });
+
+  it("accumulates multi-page chapter spans monotonically in PDF bookmarks when pageBreakBeforeH1 is enabled", () => {
+    const editorHost = document.createElement("div");
+    editorHost.className = "taut-editor";
+    const pm = document.createElement("div");
+    pm.className = "ProseMirror";
+    editorHost.appendChild(pm);
+    document.body.appendChild(editorHost);
+
+    const rectAt = (top: number) =>
+      ({
+        top,
+        bottom: top + 30,
+        left: 0,
+        right: 600,
+        width: 600,
+        height: 30,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    pm.getBoundingClientRect = () => rectAt(0);
+
+    const addHeading = (tag: "h1" | "h2", text: string, top: number) => {
+      const h = document.createElement(tag);
+      h.textContent = text;
+      h.getBoundingClientRect = () => rectAt(top);
+      pm.appendChild(h);
+    };
+
+    // A4 portrait default margins (18mm top/bottom) -> printableHeightPx ≈ 986.5 px
+    addHeading("h1", "Chapter One", 0);
+    addHeading("h2", "Section 1.1 Near End", 3100); // localPage = 3 -> pageIndex 3
+    addHeading("h1", "Chapter Two", 3200); // forces page break AFTER page 3 -> pageIndex 4
+    addHeading("h1", "Chapter Three", 3400); // forces page break AFTER page 4 -> pageIndex 5
+
+    try {
+      const items = collectPdfOutlineItems({
+        paperSize: "a4",
+        orientation: "portrait",
+        marginPreset: "default",
+        printBackground: true,
+        showHeaderFooter: false,
+        pageBreakBeforeH1: true,
+        includeBookmarks: true,
+        forceLightPaper: true,
+      });
+      expect(items.map((i) => ({ title: i.title, pageIndex: i.pageIndex }))).toEqual([
+        { title: "Chapter One", pageIndex: 0 },
+        { title: "Section 1.1 Near End", pageIndex: 3 },
+        { title: "Chapter Two", pageIndex: 4 },
+        { title: "Chapter Three", pageIndex: 5 },
+      ]);
+    } finally {
+      editorHost.remove();
+    }
   });
 
   it("validates and merges PDF preset settings while falling back safely on invalid values", () => {
@@ -189,6 +255,7 @@ describe("Native PDF export presets & modal", () => {
       }) as HTMLInputElement;
       expect(lightPaperCheckbox.disabled).toBe(false);
     } finally {
+      cleanup();
       useEditorStore.setState({ platform: prevPlatform });
     }
   });

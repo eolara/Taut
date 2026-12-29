@@ -108,6 +108,20 @@ describe("Module 1: Power table editing & smart clipboard paste", () => {
     // Mixed article HTML with prose outside the table is NOT hijacked as a bare table
     const articleHtml = `<p>This is a full article paragraph with lots of surrounding commentary.</p><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>`;
     expect(parseHtmlTableGrid(articleHtml)).toBeNull();
+
+    // Rowspan preserves column alignment across subsequent rows
+    const rowspanHtml = `
+      <table>
+        <tr><th>Group</th><th>Item</th></tr>
+        <tr><td rowspan="2">Fruit</td><td>Apple</td></tr>
+        <tr><td>Banana</td></tr>
+      </table>
+    `;
+    expect(parseHtmlTableGrid(rowspanHtml)).toEqual([
+      ["Group", "Item"],
+      ["Fruit", "Apple"],
+      ["", "Banana"],
+    ]);
   });
 
   it("detects plain-text Markdown blocks for smart paste without misfiring on plain sentences", () => {
@@ -119,6 +133,58 @@ describe("Module 1: Power table editing & smart clipboard paste", () => {
 
     expect(shouldParsePastedPlainMarkdown("Just a regular line of text.")).toBe(false);
     expect(shouldParsePastedPlainMarkdown("Single sentence without markdown")).toBe(false);
+  });
+
+  it("splits multi-line Ctrl+Shift+V plain paste into separate paragraphs without parsing Markdown", async () => {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: "Start",
+      getAssetToken: () => null,
+      getPlatform: () => "web",
+    });
+
+    try {
+      editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        const endPos = view.state.doc.content.size - 1;
+        view.dispatch(
+          view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(endPos))),
+        );
+
+        view.dom.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "V",
+            ctrlKey: true,
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+
+        const pasteEvent = new Event("paste", { bubbles: true, cancelable: true }) as Event & {
+          clipboardData: {
+            files: File[];
+            getData: (type: string) => string;
+          };
+        };
+        pasteEvent.clipboardData = {
+          files: [],
+          getData: (type: string) =>
+            type === "text/plain" ? " Line One\nLine Two\n**literal**" : "",
+        };
+        view.dom.dispatchEvent(pasteEvent);
+
+        const paras = Array.from(root.querySelectorAll(".ProseMirror p")).map((p) => p.textContent);
+        expect(paras).toEqual(["Start Line One", "Line Two", "**literal**"]);
+        expect(root.querySelectorAll(".ProseMirror strong").length).toBe(0);
+      });
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
   });
 
   it("supports Mod+Enter row insert, Shift+Mod+Backspace row delete, body row reorder, and column reorder with single-step undo", async () => {

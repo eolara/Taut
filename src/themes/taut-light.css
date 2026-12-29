@@ -90,21 +90,27 @@
 
 .taut-editor .ProseMirror h1.taut-active-block::before {
   content: "h1";
+  content: "h1" / "";
 }
 .taut-editor .ProseMirror h2.taut-active-block::before {
   content: "h2";
+  content: "h2" / "";
 }
 .taut-editor .ProseMirror h3.taut-active-block::before {
   content: "h3";
+  content: "h3" / "";
 }
 .taut-editor .ProseMirror h4.taut-active-block::before {
   content: "h4";
+  content: "h4" / "";
 }
 .taut-editor .ProseMirror h5.taut-active-block::before {
   content: "h5";
+  content: "h5" / "";
 }
 .taut-editor .ProseMirror h6.taut-active-block::before {
   content: "h6";
+  content: "h6" / "";
 }
 
 @media (max-width: 900px) {

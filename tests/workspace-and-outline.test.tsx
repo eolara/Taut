@@ -158,6 +158,66 @@ describe("Module 3: Workspace articles view, spellcheck, and outline section reo
     }
   });
 
+  it("keeps Outline indices aligned with ProseMirror for Setext headings and empty headings while preserving untouched DOM nodes", async () => {
+    const md = [
+      "Intro Setext",
+      "===",
+      "",
+      "Intro body",
+      "",
+      "## ",
+      "",
+      "# Alpha",
+      "",
+      "Alpha body",
+      "",
+      "# Beta",
+      "",
+      "Beta body",
+      "",
+      "---",
+      "",
+    ].join("\n");
+
+    // Setext heading is recognized, empty heading and trailing horizontal rule `---` are ignored
+    const headings = extractHeadingsFromMarkdown(md);
+    expect(headings.map((h) => ({ level: h.level, text: h.text }))).toEqual([
+      { level: 1, text: "Intro Setext" },
+      { level: 1, text: "Alpha" },
+      { level: 1, text: "Beta" },
+    ]);
+
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: md,
+      getAssetToken: () => null,
+      getPlatform: () => "web",
+    });
+
+    try {
+      const introHeadingDomBefore = root.querySelector(".ProseMirror h1");
+      // Move Beta (index 2) before Alpha (index 1) -> Intro Setext stays first AND its DOM node stays untouched!
+      editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        const tr = reorderProseMirrorSection(view.state, 2, 1, "before");
+        expect(tr).not.toBeNull();
+        view.dispatch(tr!);
+      });
+
+      const renderedHeadings = Array.from(root.querySelectorAll(".ProseMirror h1, .ProseMirror h2"))
+        .map((el) => (el.textContent ?? "").trim())
+        .filter(Boolean);
+      expect(renderedHeadings).toEqual(["Intro Setext", "Beta", "Alpha"]);
+      // Surgical delete+insert keeps untouched leading nodes mounted without DOM recreation
+      expect(root.querySelector(".ProseMirror h1")).toBe(introHeadingDomBefore);
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
+  });
+
   it("switches FileTree between Tree and Articles List views with live filtering and sort toggle", async () => {
     useWorkspaceStore.setState({
       rootPath: "D:/vault",
@@ -202,6 +262,50 @@ describe("Module 3: Workspace articles view, spellcheck, and outline section reo
     await waitFor(() => {
       expect(useSettingsStore.getState().fileListSort).toBe("name");
     });
+  });
+
+  it("prevents FileTree drag-drop on a file row from bubbling to root or auto-expanding a folder's own descendant", () => {
+    useWorkspaceStore.setState({
+      rootPath: "D:/vault",
+      tree: {
+        name: "vault",
+        path: "D:/vault",
+        isDir: true,
+        children: [
+          {
+            path: "D:/vault/notes",
+            name: "notes",
+            isDir: true,
+            children: [
+              { path: "D:/vault/notes/a.md", name: "a.md", isDir: false },
+              { path: "D:/vault/notes/b.md", name: "b.md", isDir: false },
+              { path: "D:/vault/notes/sub", name: "sub", isDir: true, children: [] },
+            ],
+          },
+        ],
+      },
+      expandedPaths: new Set(["D:/vault/notes"]),
+    });
+
+    render(<FileTree />);
+
+    const fileA = screen.getByText("a.md").closest('[role="treeitem"]')!;
+    const fileB = screen.getByText("b.md").closest('[role="treeitem"]')!;
+    fireEvent.dragStart(fileA, { dataTransfer: { effectAllowed: "move" } });
+
+    // Hovering & dropping on sibling file b.md must NOT set root drop target or bubble to root
+    const dragOverB = new Event("dragover", { bubbles: true, cancelable: true });
+    fireEvent(fileB, dragOverB);
+    expect(dragOverB.defaultPrevented).toBe(false);
+    fireEvent.drop(fileB);
+
+    // Dragging folder `notes` over its own descendant `notes/sub` must also refuse drop
+    const dirNotes = screen.getByText("notes").closest('[role="treeitem"]')!;
+    const dirSub = screen.getByText("sub").closest('[role="treeitem"]')!;
+    fireEvent.dragStart(dirNotes, { dataTransfer: { effectAllowed: "move" } });
+    const dragOverSub = new Event("dragover", { bubbles: true, cancelable: true });
+    fireEvent(dirSub, dragOverSub);
+    expect(dragOverSub.defaultPrevented).toBe(false);
   });
 
   it("toggles Spell Check cleanly in GeneralTab and persists in settingsStore", async () => {

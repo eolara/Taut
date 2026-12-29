@@ -136,7 +136,9 @@ export function reorderMarkdownSection(
 
 /**
  * Reorders a top-level heading section directly in ProseMirror as a single undoable transaction,
- * preserving active sub-editors (CodeMirror, Mermaid) and keeping leading `frontmatter` pinned at index 0.
+ * using surgical local `delete` + `insert` so untouched CodeMirror / Mermaid NodeViews are never
+ * destroyed or remounted, while skipping empty headings to stay index-aligned with the Outline
+ * and keeping leading `frontmatter` pinned at index 0.
  */
 export function reorderProseMirrorSection(
   state: EditorState,
@@ -151,16 +153,26 @@ export function reorderProseMirrorSection(
     text: string;
   }> = [];
 
+  const children: ProseMirrorNode[] = [];
+  const childOffsets: number[] = [];
+  let runningOffset = 0;
+
   for (let i = 0; i < doc.childCount; i += 1) {
     const child = doc.child(i);
-    if (child.type.name === "heading") {
+    children.push(child);
+    childOffsets.push(runningOffset);
+    runningOffset += child.nodeSize;
+
+    // Match `extractHeadingsFromMarkdown`: ignore empty headings so Outline indices never drift.
+    if (child.type.name === "heading" && child.textContent.trim().length > 0) {
       topHeadings.push({
         childIndex: i,
         level: Math.max(1, Math.min(6, Number(child.attrs.level) || 1)) as OutlineHeading["level"],
-        text: child.textContent,
+        text: child.textContent.trim(),
       });
     }
   }
+  childOffsets.push(runningOffset);
 
   const pseudoOutline: OutlineHeading[] = topHeadings.map((h, idx) => ({
     index: idx,
@@ -189,34 +201,23 @@ export function reorderProseMirrorSection(
   const src = getChildBounds(sourceIdx);
   const tgt = getChildBounds(targetIdx);
 
-  const children: ProseMirrorNode[] = [];
-  for (let i = 0; i < doc.childCount; i += 1) {
-    children.push(doc.child(i));
-  }
+  const srcFrom = childOffsets[src.startChild];
+  const srcTo = childOffsets[src.endChild];
+  if (srcTo <= srcFrom) return null;
+
+  const minInsertChild = children[0]?.type.name === "frontmatter" ? 1 : 0;
+  const rawInsertChild = placement === "before" ? tgt.startChild : tgt.endChild;
+  const safeInsertChild = Math.max(minInsertChild, Math.min(rawInsertChild, children.length));
+  const rawInsertPos = childOffsets[safeInsertChild];
 
   const movedNodes = children.slice(src.startChild, src.endChild);
-  const remaining = [...children.slice(0, src.startChild), ...children.slice(src.endChild)];
 
-  const rawInsert = placement === "before" ? tgt.startChild : tgt.endChild;
-  const removedCount = src.endChild - src.startChild;
-  const adjustedInsert = rawInsert > src.startChild ? rawInsert - removedCount : rawInsert;
-  const minInsert = remaining[0]?.type.name === "frontmatter" ? 1 : 0;
-  const safeInsert = Math.max(minInsert, Math.min(adjustedInsert, remaining.length));
+  // Surgical local move: delete only the moved slice, map the target offset, then insert.
+  const tr = state.tr.delete(srcFrom, srcTo);
+  const mappedInsertPos = tr.mapping.map(rawInsertPos);
+  tr.insert(mappedInsertPos, Fragment.fromArray(movedNodes));
 
-  const nextChildren = [
-    ...remaining.slice(0, safeInsert),
-    ...movedNodes,
-    ...remaining.slice(safeInsert),
-  ];
-
-  // Compute starting document position of the moved heading so caret scrolls cleanly to it.
-  let movedHeadingOffset = 0;
-  for (let i = 0; i < safeInsert; i += 1) {
-    movedHeadingOffset += nextChildren[i].nodeSize;
-  }
-
-  const tr = state.tr.replaceWith(0, doc.content.size, Fragment.fromArray(nextChildren));
-  const caretPos = Math.min(movedHeadingOffset + 1, tr.doc.content.size);
+  const caretPos = Math.min(mappedInsertPos + 1, tr.doc.content.size);
   tr.setSelection(TextSelection.near(tr.doc.resolve(caretPos))).scrollIntoView();
   return tr;
 }

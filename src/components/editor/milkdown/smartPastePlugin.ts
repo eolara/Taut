@@ -1,6 +1,6 @@
 import { parserCtx, prosePluginsCtx, SchemaReady } from "@milkdown/kit/core";
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
-import { Slice } from "@milkdown/kit/prose/model";
+import { Fragment, Slice } from "@milkdown/kit/prose/model";
 import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import { isInTable } from "@milkdown/kit/prose/tables";
 import type { EditorView } from "@milkdown/kit/prose/view";
@@ -167,6 +167,8 @@ export function parseHtmlTableGrid(html: string): string[][] | null {
 
   const trList = Array.from(table.querySelectorAll("tr"));
   const rows: string[][] = [];
+  const activeRowSpans: number[] = [];
+
   for (const tr of trList) {
     const cells = Array.from(tr.children).filter(
       (el) => el.tagName === "TD" || el.tagName === "TH",
@@ -174,14 +176,39 @@ export function parseHtmlTableGrid(html: string): string[][] | null {
     if (cells.length === 0) continue;
 
     const rowValues: string[] = [];
-    for (const cell of cells) {
-      const text = normalizeCellText(cell.textContent ?? "");
-      const span = Math.max(1, Math.min(8, Number(cell.getAttribute("colspan")) || 1));
-      rowValues.push(text);
-      for (let s = 1; s < span; s += 1) {
+    let col = 0;
+
+    const fillOccupiedCols = () => {
+      while ((activeRowSpans[col] ?? 0) > 0) {
         rowValues.push("");
+        activeRowSpans[col] -= 1;
+        col += 1;
+      }
+    };
+
+    for (const cell of cells) {
+      fillOccupiedCols();
+      const text = normalizeCellText(cell.textContent ?? "");
+      const colSpan = Math.max(1, Math.min(8, Number(cell.getAttribute("colspan")) || 1));
+      const rowSpan = Math.max(1, Math.min(20, Number(cell.getAttribute("rowspan")) || 1));
+
+      for (let s = 0; s < colSpan; s += 1) {
+        rowValues.push(s === 0 ? text : "");
+        if (rowSpan > 1) {
+          activeRowSpans[col] = Math.max(activeRowSpans[col] ?? 0, rowSpan - 1);
+        }
+        col += 1;
       }
     }
+
+    while (col < activeRowSpans.length) {
+      if ((activeRowSpans[col] ?? 0) > 0) {
+        rowValues.push("");
+        activeRowSpans[col] -= 1;
+      }
+      col += 1;
+    }
+
     rows.push(rowValues);
   }
 
@@ -276,12 +303,26 @@ export const smartPastePlugin: MilkdownPlugin = (ctx) => async () => {
         const plain = clipboard.getData("text/plain");
         const html = clipboard.getData("text/html");
 
-        // Explicit Shift+Mod+V bypasses all rich/smart transformations and inserts raw plain text.
+        // Explicit Shift+Mod+V bypasses all rich/smart transformations and inserts raw plain text,
+        // splitting multi-line pastes into separate paragraphs instead of collapsing lines into one `<p>`.
         if (Date.now() <= forcePlainTextPasteUntil) {
           forcePlainTextPasteUntil = 0;
           if (plain) {
             event.preventDefault();
-            view.dispatch(view.state.tr.insertText(plain).scrollIntoView());
+            const normalizedPlain = plain.replace(/\r\n?/g, "\n");
+            const paragraphType = view.state.schema.nodes.paragraph;
+            if (normalizedPlain.includes("\n") && paragraphType && !isInTable(view.state)) {
+              const lines = normalizedPlain.split("\n");
+              const nodes = lines.map((line) =>
+                line.length > 0
+                  ? paragraphType.create(null, view.state.schema.text(line))
+                  : paragraphType.create(),
+              );
+              const slice = new Slice(Fragment.fromArray(nodes), 1, 1);
+              view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
+            } else {
+              view.dispatch(view.state.tr.insertText(normalizedPlain).scrollIntoView());
+            }
             return true;
           }
           return false;

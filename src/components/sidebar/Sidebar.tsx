@@ -1,5 +1,5 @@
 import { FolderTree, ListTree, Search } from "lucide-react";
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -7,7 +7,10 @@ import type { OutlineHeading } from "@/utils/outline";
 import type { SectionDropPlacement } from "@/utils/section-reorder";
 import { FileTree } from "./FileTree";
 import { Outline } from "./Outline";
-import { SearchPanel } from "./SearchPanel";
+
+const LazySearchPanel = lazy(() =>
+  import("./SearchPanel").then((m) => ({ default: m.SearchPanel })),
+);
 
 const MIN_SIDEBAR_WIDTH = 180;
 const MAX_SIDEBAR_WIDTH = 480;
@@ -124,7 +127,11 @@ export function Sidebar({
           {activeTab === "outline" && (
             <Outline onSelectHeading={onSelectHeading} onReorderSection={onReorderSection} />
           )}
-          {activeTab === "search" && <SearchPanel onSelectMatch={onSelectSearchMatch} />}
+          {activeTab === "search" && (
+            <Suspense fallback={null}>
+              <LazySearchPanel onSelectMatch={onSelectSearchMatch} />
+            </Suspense>
+          )}
 
           {/* Draggable width resize handle */}
           <div

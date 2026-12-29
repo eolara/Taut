@@ -6,6 +6,9 @@ export interface OutlineHeading {
 }
 
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/;
+const SETEXT_UNDERLINE_RE = /^\s{0,3}(=+|-+)\s*$/;
+const NON_SETEXT_PARAGRAPH_RE =
+  /^\s{0,3}(?:>|(?:[-*+]|\d+[.)])(?:\s|$)|\||<\/?[a-zA-Z]|(?:\*\s*){3,}$|(?:-\s*){3,}$|(?:_\s*){3,}$)/;
 const FENCE_RE = /^(\s*)(`{3,}|~{3,})/;
 const MATH_FENCE_RE = /^\s*\$\$\s*$/;
 
@@ -20,9 +23,9 @@ function cleanInlineMarkdown(raw: string): string {
 }
 
 /**
- * Extracts ATX headings (`#`..`######`) with 1-based line numbers using zero-split
- * line scanning (no massive temporary line array on 100k+ line documents), while
- * safely ignoring leading YAML Frontmatter and fenced code blocks.
+ * Extracts ATX (`#`..`######`) and CommonMark Setext (`===`/`---`) headings with 1-based line
+ * numbers using zero-split line scanning (no massive temporary line array on 100k+ line documents),
+ * while safely ignoring leading YAML Frontmatter, fenced code blocks, and math blocks.
  */
 export function extractHeadingsFromMarkdown(markdown: string): OutlineHeading[] {
   const len = markdown.length;
@@ -65,13 +68,17 @@ export function extractHeadingsFromMarkdown(markdown: string): OutlineHeading[] 
   let activeFenceChar: string | null = null;
   let activeFenceLen = 0;
   let inMathBlock = false;
+  let prevStart = -1;
+  let prevEnd = -1;
+  let prevLineNum = 0;
+  let prevEligibleForSetext = false;
 
   while (pos < len) {
     const nl = markdown.indexOf("\n", pos);
     const rawEnd = nl === -1 ? len : nl;
     const lineEnd = rawEnd > pos && markdown.charCodeAt(rawEnd - 1) === 13 ? rawEnd - 1 : rawEnd;
 
-    // Fast path: skip lines that cannot possibly be a fence, math fence, or ATX heading without slicing!
+    // Fast path: skip lines that cannot possibly be a fence, math fence, ATX heading, or Setext underline.
     const firstChar = pos < lineEnd ? markdown.charCodeAt(pos) : 0;
     const maybeFence =
       firstChar === 96 || // `
@@ -88,8 +95,17 @@ export function extractHeadingsFromMarkdown(markdown: string): OutlineHeading[] 
       !inMathBlock &&
       (firstChar === 35 || // #
         firstChar === 32); // up to 3 leading spaces per CommonMark
+    const maybeSetextUnderline =
+      !activeFenceChar &&
+      !inMathBlock &&
+      prevEligibleForSetext &&
+      (firstChar === 61 || // =
+        firstChar === 45 || // -
+        firstChar === 32);
 
-    if (maybeFence || maybeMathFence || maybeHeading) {
+    let consumedAsSpecial = false;
+
+    if (maybeFence || maybeMathFence || maybeHeading || maybeSetextUnderline) {
       const line = markdown.slice(pos, lineEnd);
 
       if (maybeFence && !inMathBlock) {
@@ -108,6 +124,7 @@ export function extractHeadingsFromMarkdown(markdown: string): OutlineHeading[] 
             activeFenceChar = null;
             activeFenceLen = 0;
           }
+          prevEligibleForSetext = false;
           if (nl === -1) break;
           pos = nl + 1;
           lineNum++;
@@ -117,6 +134,7 @@ export function extractHeadingsFromMarkdown(markdown: string): OutlineHeading[] 
 
       if (maybeMathFence && MATH_FENCE_RE.test(line)) {
         inMathBlock = !inMathBlock;
+        prevEligibleForSetext = false;
         if (nl === -1) break;
         pos = nl + 1;
         lineNum++;
@@ -136,8 +154,47 @@ export function extractHeadingsFromMarkdown(markdown: string): OutlineHeading[] 
               line: lineNum,
             });
           }
+          consumedAsSpecial = true;
         }
       }
+
+      if (!consumedAsSpecial && maybeSetextUnderline) {
+        const underlineMatch = SETEXT_UNDERLINE_RE.exec(line);
+        if (underlineMatch && prevStart >= 0 && prevEnd > prevStart) {
+          const prevLine = markdown.slice(prevStart, prevEnd);
+          if (prevLine.trim().length > 0 && !NON_SETEXT_PARAGRAPH_RE.test(prevLine)) {
+            const cleaned = cleanInlineMarkdown(prevLine);
+            if (cleaned) {
+              const level: 1 | 2 = underlineMatch[1][0] === "=" ? 1 : 2;
+              headings.push({
+                index: headings.length,
+                level,
+                text: cleaned,
+                line: prevLineNum,
+              });
+              consumedAsSpecial = true;
+            }
+          }
+        }
+      }
+    }
+
+    if (!activeFenceChar && !inMathBlock && !consumedAsSpecial && lineEnd > pos) {
+      // Check cheaply whether line has any non-whitespace character before marking Setext-eligible.
+      let hasNonWs = false;
+      for (let i = pos; i < lineEnd; i += 1) {
+        const c = markdown.charCodeAt(i);
+        if (c !== 32 && c !== 9) {
+          hasNonWs = true;
+          break;
+        }
+      }
+      prevEligibleForSetext = hasNonWs;
+      prevStart = pos;
+      prevEnd = lineEnd;
+      prevLineNum = lineNum;
+    } else {
+      prevEligibleForSetext = false;
     }
 
     if (nl === -1) break;

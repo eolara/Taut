@@ -233,6 +233,20 @@ function tryEscapeTrailingMarkOnArrowRight(view: EditorView): boolean {
   return true;
 }
 
+function countGraphemes(text: string): number {
+  if (!text) return 0;
+  if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    let count = 0;
+    for (const _ of segmenter.segment(text)) {
+      count += 1;
+      if (count > 1) return count;
+    }
+    return count;
+  }
+  return Array.from(text).length;
+}
+
 function tryCleanLastCharMarkOnBackspace(view: EditorView): boolean {
   const { state } = view;
   const { selection } = state;
@@ -242,13 +256,19 @@ function tryCleanLastCharMarkOnBackspace(view: EditorView): boolean {
   if (spans.length === 0) return false;
 
   const cursorPos = selection.$from.pos;
-  // If cursor is right after the final remaining character of the innermost revealed mark,
-  // delete that character AND clear storedMarks so no ghost mark lingers behind.
+  // If cursor is right after the final remaining grapheme (including multi-code-unit Emoji)
+  // of the innermost revealed mark, delete that grapheme AND remove that mark from storedMarks
+  // so no ghost mark lingers behind while preserving any outer enclosing marks.
   const innermost = spans[spans.length - 1];
-  if (innermost && innermost.to - innermost.from === 1 && cursorPos === innermost.to) {
-    const tr = state.tr.delete(innermost.from, innermost.to).setStoredMarks([]);
-    view.dispatch(tr.scrollIntoView());
-    return true;
+  if (innermost && cursorPos === innermost.to) {
+    const spanText = state.doc.textBetween(innermost.from, innermost.to);
+    if (countGraphemes(spanText) === 1) {
+      const activeMarks = state.storedMarks ?? selection.$from.marks();
+      const remainingMarks = activeMarks.filter((m) => m.type.name !== innermost.markName);
+      const tr = state.tr.delete(innermost.from, innermost.to).setStoredMarks(remainingMarks);
+      view.dispatch(tr.scrollIntoView());
+      return true;
+    }
   }
   return false;
 }

@@ -207,6 +207,17 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
       }
     };
 
+    const cancelEdit = (exitEdge?: "before" | "after") => {
+      if (!editing) return;
+      editing = false;
+      input.value = String(currentNode.attrs.value ?? "");
+      editBox.style.display = "none";
+      preview.style.display = "";
+      if (exitEdge) {
+        exitToEditorAt(exitEdge);
+      }
+    };
+
     const commitEdit = (exitEdge?: "before" | "after") => {
       if (!editing) return;
       editing = false;
@@ -215,13 +226,23 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
       preview.style.display = "";
 
       const pos = getPos();
-      if (typeof pos === "number" && nextVal !== String(currentNode.attrs.value ?? "")) {
-        view.dispatch(
-          view.state.tr.setNodeMarkup(pos, undefined, {
-            ...currentNode.attrs,
-            value: nextVal,
-          }),
-        );
+      if (typeof pos === "number") {
+        if (nextVal.trim().length === 0) {
+          // Delete empty inline math nodes instead of serializing broken empty `$$`.
+          view.dispatch(view.state.tr.delete(pos, pos + currentNode.nodeSize));
+          if (exitEdge) {
+            view.focus();
+          }
+          return;
+        }
+        if (nextVal !== String(currentNode.attrs.value ?? "")) {
+          view.dispatch(
+            view.state.tr.setNodeMarkup(pos, undefined, {
+              ...currentNode.attrs,
+              value: nextVal,
+            }),
+          );
+        }
       }
       if (exitEdge) {
         exitToEditorAt(exitEdge);
@@ -242,9 +263,12 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
     input.addEventListener("input", syncInputSize);
     input.addEventListener("blur", () => commitEdit());
     input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === "Escape") {
+      if (e.key === "Enter") {
         e.preventDefault();
         commitEdit("after");
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        cancelEdit("after");
       } else if (
         e.key === "ArrowLeft" &&
         !e.shiftKey &&

@@ -951,7 +951,7 @@ test.describe("Taut core editor E2E regressions", () => {
     const badgeContent = await heading.evaluate(
       (el) => window.getComputedStyle(el, "::before").content,
     );
-    expect(badgeContent).toBe('"h1"');
+    expect(badgeContent).toMatch(/^"h1"( \/ "")?$/);
 
     // 3. Switch to Lapis theme, change Body Font / Code Font / Line Height, enable Minimalist Titlebar
     await page.keyboard.press("Control+,");

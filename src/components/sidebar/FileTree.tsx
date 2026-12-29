@@ -50,6 +50,13 @@ const ARTICLE_ROW_HEIGHT = 68;
 const OVERSCAN = 8;
 const DRAG_AUTO_EXPAND_MS = 450;
 
+function isSameOrDescendantPath(candidatePath: string, ancestorPath: string): boolean {
+  const normCand = normalizePathForCompare(candidatePath).replace(/\/+$/, "");
+  const normAnc = normalizePathForCompare(ancestorPath).replace(/\/+$/, "");
+  if (!normCand || !normAnc) return false;
+  return normCand === normAnc || normCand.startsWith(`${normAnc}/`);
+}
+
 interface ContextMenuState {
   x: number;
   y: number;
@@ -547,7 +554,10 @@ export function FileTree() {
       )}
 
       {errorMessage && (
-        <div className="border-b bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700">
+        <div
+          className="border-b bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-600 dark:text-red-400"
+          style={{ borderColor: "var(--taut-border)" }}
+        >
           {errorMessage}
         </div>
       )}
@@ -632,13 +642,13 @@ export function FileTree() {
           setContextMenu({ x: e.clientX, y: e.clientY, node: null });
         }}
         onDragOver={(e) => {
-          if (!draggedPath || isArticlesView) return;
+          if (!draggedPath || isArticlesView || e.target !== e.currentTarget) return;
           e.preventDefault();
           clearHoverExpandTimer();
           setDropTargetPath(rootPath);
         }}
         onDrop={(e) => {
-          if (isArticlesView) return;
+          if (isArticlesView || e.target !== e.currentTarget) return;
           e.preventDefault();
           void handleDropOnFolder(rootPath);
         }}
@@ -735,9 +745,14 @@ export function FileTree() {
                     setDropTargetPath(null);
                   }}
                   onDragOver={(e) => {
-                    if (!draggedPath || !row.node.isDir) return;
-                    e.preventDefault();
+                    if (!draggedPath) return;
                     e.stopPropagation();
+                    if (!row.node.isDir || isSameOrDescendantPath(row.node.path, draggedPath)) {
+                      clearHoverExpandTimer();
+                      setDropTargetPath(null);
+                      return;
+                    }
+                    e.preventDefault();
                     setDropTargetPath(row.node.path);
                     if (!row.isExpanded && hoverExpandTargetRef.current !== row.node.path) {
                       clearHoverExpandTimer();
@@ -749,9 +764,18 @@ export function FileTree() {
                     }
                   }}
                   onDrop={(e) => {
-                    if (!row.node.isDir) return;
-                    e.preventDefault();
                     e.stopPropagation();
+                    clearHoverExpandTimer();
+                    if (
+                      !draggedPath ||
+                      !row.node.isDir ||
+                      isSameOrDescendantPath(row.node.path, draggedPath)
+                    ) {
+                      setDraggedPath(null);
+                      setDropTargetPath(null);
+                      return;
+                    }
+                    e.preventDefault();
                     void handleDropOnFolder(row.node.path);
                   }}
                   onClick={() => void handleSelectFile(row.node)}

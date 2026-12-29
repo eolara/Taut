@@ -621,25 +621,43 @@ export function compilePdfMarginBoxContent(
   const trimmed = template.trim();
   if (!trimmed) return "";
 
-  const expanded = trimmed.replace(/\{title\}/gi, meta.title).replace(/\{date\}/gi, meta.date);
-
   const parts: string[] = [];
-  const tokenRe = /\{(page|pages)\}/gi;
+  let literalBuf = "";
+  const flushLiteral = () => {
+    if (literalBuf.length > 0) {
+      parts.push(`"${escapeCssContentString(literalBuf)}"`);
+      literalBuf = "";
+    }
+  };
+
+  // Single-pass scan so a document title containing `{page}` or `{date}` is never re-expanded.
+  const tokenRe = /\{(title|date|page|pages)\}/gi;
   let lastIndex = 0;
-  let match: RegExpExecArray | null = tokenRe.exec(expanded);
+  let match: RegExpExecArray | null = tokenRe.exec(trimmed);
 
   while (match !== null) {
     if (match.index > lastIndex) {
-      parts.push(`"${escapeCssContentString(expanded.slice(lastIndex, match.index))}"`);
+      literalBuf += trimmed.slice(lastIndex, match.index);
     }
     const token = match[1].toLowerCase();
-    parts.push(token === "page" ? "counter(page)" : "counter(pages)");
+    if (token === "title") {
+      literalBuf += meta.title;
+    } else if (token === "date") {
+      literalBuf += meta.date;
+    } else if (token === "page") {
+      flushLiteral();
+      parts.push("counter(page)");
+    } else if (token === "pages") {
+      flushLiteral();
+      parts.push("counter(pages)");
+    }
     lastIndex = match.index + match[0].length;
-    match = tokenRe.exec(expanded);
+    match = tokenRe.exec(trimmed);
   }
-  if (lastIndex < expanded.length) {
-    parts.push(`"${escapeCssContentString(expanded.slice(lastIndex))}"`);
+  if (lastIndex < trimmed.length) {
+    literalBuf += trimmed.slice(lastIndex);
   }
+  flushLiteral();
 
   return parts.join(" ");
 }
@@ -727,7 +745,7 @@ export function collectPdfOutlineItems(preset: PdfExportPreset): PdfOutlineItem[
   const printableHeightPx = (printableHeightMm / 25.4) * 96;
   const editorTop = proseMirror.getBoundingClientRect().top;
 
-  let extraH1Breaks = 0;
+  let sectionStartPage = 0;
   let seenH1 = false;
   let lastForcedBreakOffsetPx = 0;
 
@@ -740,7 +758,9 @@ export function collectPdfOutlineItems(preset: PdfExportPreset): PdfOutlineItem[
 
       if (level === 1) {
         if (seenH1 && preset.pageBreakBeforeH1) {
-          extraH1Breaks += 1;
+          const prevSectionPx = Math.max(0, rawOffsetPx - lastForcedBreakOffsetPx);
+          const prevPages = Math.floor(prevSectionPx / printableHeightPx) + 1;
+          sectionStartPage += prevPages;
           lastForcedBreakOffsetPx = rawOffsetPx;
         }
         seenH1 = true;
@@ -748,7 +768,7 @@ export function collectPdfOutlineItems(preset: PdfExportPreset): PdfOutlineItem[
 
       const relOffset = Math.max(0, rawOffsetPx - lastForcedBreakOffsetPx);
       const localPage = Math.floor(relOffset / printableHeightPx);
-      const pageIndex = Math.max(0, extraH1Breaks + localPage);
+      const pageIndex = Math.max(0, sectionStartPage + localPage);
       const yRatio = Math.max(
         0,
         Math.min(0.95, (relOffset % printableHeightPx) / printableHeightPx),

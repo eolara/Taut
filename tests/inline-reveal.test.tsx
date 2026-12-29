@@ -176,4 +176,68 @@ describe("Module 4: IME-safe inline live-preview syntax reveal", () => {
       root.remove();
     }
   });
+
+  it("cleans single-Emoji marks on Backspace without ghost bold, cancels inline math on Escape, and deletes empty inline math on blur", async () => {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: "**😀**\n\nFormula $a+b$ end.\n",
+      getAssetToken: () => null,
+      getPlatform: () => "web",
+    });
+
+    try {
+      // 1. Place caret right after the single Emoji inside **😀** and trigger Backspace via handleKeyDown
+      editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        let emojiEndPos = 1;
+        view.state.doc.descendants((node, pos) => {
+          if (node.isText && node.text === "😀") {
+            emojiEndPos = pos + node.nodeSize;
+            return false;
+          }
+          return true;
+        });
+        view.dispatch(
+          view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(emojiEndPos))),
+        );
+        const keyEvent = new KeyboardEvent("keydown", {
+          key: "Backspace",
+          bubbles: true,
+          cancelable: true,
+        });
+        view.dom.dispatchEvent(keyEvent);
+        // Stored marks must be empty so typing plain text does not inherit ghost `strong`
+        expect(view.state.storedMarks).toEqual([]);
+      });
+
+      // 2. Inline math Escape discards uncommitted edit
+      const mathPreview = root.querySelector(".taut-math-inline-preview") as HTMLElement;
+      const mathInput = root.querySelector(".taut-math-inline-input") as HTMLInputElement;
+      expect(mathPreview).toBeTruthy();
+      expect(mathInput).toBeTruthy();
+
+      mathPreview.click();
+      expect(mathInput.value).toBe("a+b");
+      mathInput.value = "a+b+c";
+      mathInput.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+      expect(editor.action(getMarkdown())).toContain("$a+b$");
+      expect(editor.action(getMarkdown())).not.toContain("a+b+c");
+
+      // 3. Clearing inline math and blurring deletes the node instead of serializing broken `$$`
+      mathPreview.click();
+      mathInput.value = "   ";
+      mathInput.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
+      const mdAfterEmptyBlur = editor.action(getMarkdown());
+      expect(mdAfterEmptyBlur).not.toContain("$$");
+      expect(root.querySelectorAll(".taut-math-inline").length).toBe(0);
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
+  });
 });
