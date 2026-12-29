@@ -209,6 +209,9 @@ export const en = {
   "settings.compactTitlebarLabel": "Minimalist Titlebar",
   "settings.compactTitlebarDesc":
     "Collapse the menu bar into a compact corner button for a distraction-free canvas.",
+  "settings.inlineRevealLabel": "Inline Syntax Reveal",
+  "settings.inlineRevealDesc":
+    "Subtly display Markdown delimiters (** / * / ` / == / ~~) when the caret enters formatted text.",
   "settings.bodyFontLabel": "Body Font",
   "settings.codeFontLabel": "Code Font",
   "settings.lineHeightLabel": "Line Height",

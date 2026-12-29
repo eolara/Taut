@@ -20,6 +20,7 @@ import { highlightPlugins } from "./highlightPlugin";
 import { createImageProxyPlugin } from "./imageNodeView";
 import { createImagePastePlugin } from "./imagePastePlugin";
 import { imeSafePlugin } from "./imeSafeRules";
+import { inlineRevealPlugin } from "./inlineRevealPlugin";
 import { mathPlugins } from "./mathPlugin";
 import { createRawHtmlViewPlugin } from "./rawHtmlView";
 import { searchHighlightPlugin } from "./searchHighlightPlugin";
@@ -132,6 +133,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     .use(editorErgonomicsPlugin)
     .use(smartPastePlugin)
     .use(imeSafePlugin)
+    .use(inlineRevealPlugin)
     .use(
       createRawHtmlViewPlugin({
         getAssetToken: options.getAssetToken,

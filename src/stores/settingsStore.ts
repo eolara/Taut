@@ -146,6 +146,7 @@ interface SettingsStoreState extends SyncedSettingsPayload {
   setEditorFontFamily: (fontFamily: string) => Promise<void>;
   setEditorMonoFamily: (monoFamily: string) => Promise<void>;
   setCompactTitlebar: (enabled: boolean) => Promise<void>;
+  setInlineSyntaxReveal: (enabled: boolean) => Promise<void>;
   setPandocPath: (path: string) => Promise<void>;
   setAutoCheckUpdates: (enabled: boolean) => Promise<void>;
   setSkippedUpdateVersion: (version: string | null) => Promise<void>;
@@ -335,6 +336,13 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
     },
 
     setCompactTitlebar: (compactTitlebar) => updateSynced({ compactTitlebar }),
+
+    setInlineSyntaxReveal: async (inlineSyntaxReveal) => {
+      await updateSynced({ inlineSyntaxReveal });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("taut:inline-reveal-refresh"));
+      }
+    },
 
     setPandocPath: (pandocPath) => updateSynced({ pandocPath }),
     setAutoCheckUpdates: (autoCheckUpdates) => updateSynced({ autoCheckUpdates }),

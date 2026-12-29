@@ -192,6 +192,7 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
   const initialValueRef = useRef(value);
   const lastEmittedValueRef = useRef(value);
   const initialScrollRatioRef = useRef(initialScrollRatio);
+  const initialSpellcheckRef = useRef(spellcheck);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -297,7 +298,9 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
         sourceSearchHighlightField,
         EditorView.lineWrapping,
         spellcheckCompRef.current.of(
-          EditorView.contentAttributes.of({ spellcheck: spellcheck ? "true" : "false" }),
+          EditorView.contentAttributes.of({
+            spellcheck: initialSpellcheckRef.current ? "true" : "false",
+          }),
         ),
         markdown(),
         syntaxHighlighting(tautMarkdownHighlight),

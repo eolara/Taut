@@ -31,6 +31,7 @@ export interface SyncedSettingsPayload {
   editorFontFamily: string;
   editorMonoFamily: string;
   compactTitlebar: boolean;
+  inlineSyntaxReveal: boolean;
   pandocPath: string;
   autoCheckUpdates: boolean;
   skippedUpdateVersion: string | null;
@@ -294,6 +295,14 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
     localKey: "taut.compactTitlebar",
     storeKey: "compactTitlebar",
     defaultValue: false,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: identity,
+  },
+  inlineSyntaxReveal: {
+    localKey: "taut.inlineSyntaxReveal",
+    storeKey: "inlineSyntaxReveal",
+    defaultValue: true,
     parse: parseBoolean,
     toLocalString: String,
     toStoreValue: identity,

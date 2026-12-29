@@ -122,6 +122,7 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
   const editorFontFamily = useSettingsStore((s) => s.editorFontFamily);
   const editorMonoFamily = useSettingsStore((s) => s.editorMonoFamily);
   const compactTitlebar = useSettingsStore((s) => s.compactTitlebar);
+  const inlineSyntaxReveal = useSettingsStore((s) => s.inlineSyntaxReveal);
   const setThemeId = useSettingsStore((s) => s.setThemeId);
   const setEditorFontSize = useSettingsStore((s) => s.setEditorFontSize);
   const setEditorMaxWidth = useSettingsStore((s) => s.setEditorMaxWidth);
@@ -129,6 +130,7 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
   const setEditorFontFamily = useSettingsStore((s) => s.setEditorFontFamily);
   const setEditorMonoFamily = useSettingsStore((s) => s.setEditorMonoFamily);
   const setCompactTitlebar = useSettingsStore((s) => s.setCompactTitlebar);
+  const setInlineSyntaxReveal = useSettingsStore((s) => s.setInlineSyntaxReveal);
   const { t } = useI18n();
   const isMac = platform === "macos";
 
@@ -287,6 +289,36 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
             />
             <span className="w-12 text-right font-mono text-xs opacity-75">{editorMaxWidth}px</span>
           </div>
+        </div>
+
+        <div className="flex items-start justify-between gap-4 pt-1">
+          <div className="space-y-0.5">
+            <label htmlFor="taut-inline-reveal-toggle" className="text-xs font-medium">
+              {t("settings.inlineRevealLabel")}
+            </label>
+            <p className="text-[11px] leading-relaxed" style={{ color: "var(--taut-text-muted)" }}>
+              {t("settings.inlineRevealDesc")}
+            </p>
+          </div>
+          <button
+            id="taut-inline-reveal-toggle"
+            type="button"
+            role="switch"
+            aria-checked={inlineSyntaxReveal}
+            onClick={() => void setInlineSyntaxReveal(!inlineSyntaxReveal)}
+            style={{
+              backgroundColor: inlineSyntaxReveal
+                ? "var(--taut-accent)"
+                : "rgba(148, 163, 184, 0.55)",
+            }}
+            className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+          >
+            <span
+              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                inlineSyntaxReveal ? "translate-x-4.5" : "translate-x-1"
+              }`}
+            />
+          </button>
         </div>
 
         {!isMac && (

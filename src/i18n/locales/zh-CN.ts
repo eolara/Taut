@@ -206,6 +206,9 @@ export const zhCN: TranslationMessages = {
   "settings.themeGroupDark": "深色主题",
   "settings.compactTitlebarLabel": "一体化极简顶栏",
   "settings.compactTitlebarDesc": "将菜单栏收纳为左上角精简图标按钮，释放更纯净的写作留白。",
+  "settings.inlineRevealLabel": "行内语法原地展开",
+  "settings.inlineRevealDesc":
+    "光标进入加粗、斜体、行内代码、高亮、删除线或链接时，原地淡入淡灰 Markdown 定界符。",
   "settings.bodyFontLabel": "正文字体",
   "settings.codeFontLabel": "代码字体",
   "settings.lineHeightLabel": "行高",

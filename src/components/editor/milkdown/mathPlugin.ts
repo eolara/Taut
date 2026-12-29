@@ -2,6 +2,7 @@ import { nodeViewCtx, SchemaReady } from "@milkdown/kit/core";
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
 import { InputRule } from "@milkdown/kit/prose/inputrules";
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
+import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView, NodeView, NodeViewConstructor } from "@milkdown/kit/prose/view";
 import { $inputRule, $node } from "@milkdown/kit/utils";
 import { translate } from "@/i18n";
@@ -13,6 +14,7 @@ import {
   deleteBlockNode,
   setCopyButtonState,
 } from "./blockNodeUtils";
+import { ENTER_INLINE_MATH_EVENT } from "./inlineRevealPlugin";
 import { renderMathToHtml } from "./katexLoader";
 import { isLikelyCurrencyProse, isSafeInlineMathExpression, remarkMathPlugin } from "./mathSyntax";
 
@@ -128,15 +130,36 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
     const preview = document.createElement("span");
     preview.className = "taut-math-inline-preview";
 
+    const editBox = document.createElement("span");
+    editBox.className = "taut-math-inline-editor";
+    editBox.style.display = "none";
+
+    const openDollar = document.createElement("span");
+    openDollar.className = "taut-math-inline-delim taut-no-print";
+    openDollar.textContent = "$";
+
     const input = document.createElement("input");
     input.type = "text";
+    input.spellcheck = false;
     input.className = "taut-math-inline-input";
-    input.style.display = "none";
+
+    const closeDollar = document.createElement("span");
+    closeDollar.className = "taut-math-inline-delim taut-no-print";
+    closeDollar.textContent = "$";
+
+    editBox.appendChild(openDollar);
+    editBox.appendChild(input);
+    editBox.appendChild(closeDollar);
 
     wrapper.appendChild(preview);
-    wrapper.appendChild(input);
+    wrapper.appendChild(editBox);
 
     let renderToken = 0;
+
+    const syncInputSize = () => {
+      const len = Math.max(4, Math.min(48, input.value.length + 1));
+      input.style.width = `${len}ch`;
+    };
 
     const renderPreview = (expr: string) => {
       wrapper.dataset.value = expr;
@@ -153,11 +176,41 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
       });
     };
 
-    const commitEdit = () => {
+    const exitToEditorAt = (edge: "before" | "after") => {
+      const pos = getPos();
+      if (typeof pos === "number") {
+        const target = edge === "before" ? pos : pos + currentNode.nodeSize;
+        const safePos = Math.max(0, Math.min(target, view.state.doc.content.size));
+        view.dispatch(
+          view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(safePos))),
+        );
+      }
+      view.focus();
+    };
+
+    const enterEdit = (edge: "select" | "start" | "end") => {
+      if (editing) return;
+      editing = true;
+      input.value = String(currentNode.attrs.value ?? "");
+      syncInputSize();
+      preview.style.display = "none";
+      editBox.style.display = "inline-flex";
+      input.focus();
+      if (edge === "select") {
+        input.select();
+      } else if (edge === "start") {
+        input.setSelectionRange(0, 0);
+      } else {
+        const end = input.value.length;
+        input.setSelectionRange(end, end);
+      }
+    };
+
+    const commitEdit = (exitEdge?: "before" | "after") => {
       if (!editing) return;
       editing = false;
       const nextVal = input.value;
-      input.style.display = "none";
+      editBox.style.display = "none";
       preview.style.display = "";
 
       const pos = getPos();
@@ -169,25 +222,54 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
           }),
         );
       }
+      if (exitEdge) {
+        exitToEditorAt(exitEdge);
+      }
     };
 
     preview.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      editing = true;
-      input.value = String(currentNode.attrs.value ?? "");
-      preview.style.display = "none";
-      input.style.display = "inline-block";
-      input.focus();
-      input.select();
+      enterEdit("select");
     });
 
-    input.addEventListener("blur", commitEdit);
+    wrapper.addEventListener(ENTER_INLINE_MATH_EVENT, (e) => {
+      const edge = (e as CustomEvent<{ edge?: "start" | "end" }>).detail?.edge ?? "start";
+      enterEdit(edge);
+    });
+
+    input.addEventListener("input", syncInputSize);
+    input.addEventListener("blur", () => commitEdit());
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === "Escape") {
         e.preventDefault();
-        commitEdit();
-        view.focus();
+        commitEdit("after");
+      } else if (
+        e.key === "ArrowLeft" &&
+        !e.shiftKey &&
+        input.selectionStart === 0 &&
+        input.selectionEnd === 0
+      ) {
+        e.preventDefault();
+        commitEdit("before");
+      } else if (
+        e.key === "ArrowRight" &&
+        !e.shiftKey &&
+        input.selectionStart === input.value.length &&
+        input.selectionEnd === input.value.length
+      ) {
+        e.preventDefault();
+        commitEdit("after");
+      } else if (e.key === "Backspace" && input.value.length === 0) {
+        e.preventDefault();
+        editing = false;
+        editBox.style.display = "none";
+        preview.style.display = "";
+        const pos = getPos();
+        if (typeof pos === "number") {
+          view.dispatch(view.state.tr.delete(pos, pos + currentNode.nodeSize));
+          view.focus();
+        }
       }
     });
 

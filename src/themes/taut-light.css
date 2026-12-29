@@ -1086,3 +1086,39 @@
 .taut-editor .ProseMirror .taut-image-frame.taut-image-resizing .taut-image-resize-badge {
   display: inline-block;
 }
+
+/* Typora-style Inline Live-Preview Syntax Delimiters (zero-mutation widget decorations) */
+.taut-editor .ProseMirror .taut-inline-syntax,
+.taut-editor .ProseMirror .taut-math-inline-delim {
+  font-family: var(--taut-user-font-mono, var(--taut-font-mono));
+  font-size: 0.86em;
+  font-weight: 400;
+  font-style: normal;
+  text-decoration: none;
+  color: var(--taut-text-muted);
+  opacity: 0.55;
+  letter-spacing: -0.02em;
+  user-select: none;
+  pointer-events: none;
+}
+
+.taut-editor .ProseMirror .taut-math-inline-editor {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background-color: var(--taut-code-bg);
+  outline: 1px solid color-mix(in srgb, var(--taut-accent) 45%, transparent);
+}
+
+.taut-editor .ProseMirror .taut-math-inline-editor .taut-math-inline-input {
+  border: none;
+  background: transparent;
+  padding: 0 1px;
+  min-width: 3ch;
+  font-family: var(--taut-user-font-mono, var(--taut-font-mono));
+  font-size: 0.9em;
+  color: var(--taut-text);
+  outline: none;
+}

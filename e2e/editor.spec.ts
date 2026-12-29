@@ -1076,4 +1076,69 @@ test.describe("Taut core editor E2E regressions", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("18. Inline syntax reveal shows delimiters on caret entry, escapes trailing inline code with ArrowRight, and slides into inline math via keyboard", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    const md = "Hello **bold** and $E=mc^2$ end `code`\n";
+    await page.keyboard.press("Control+/");
+    const cm = page.locator(".cm-content");
+    await expect(cm).toBeVisible();
+    await cm.click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText(md);
+    await page.keyboard.press("Control+/");
+
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toBeVisible();
+
+    // 1. Clicking inside **bold** reveals ** delimiters tightly around "bold" only
+    await editor.locator("strong").first().click();
+    const tokens = editor.locator(".taut-inline-syntax");
+    await expect(tokens).toHaveCount(2);
+    await expect(tokens.first()).toHaveText("**");
+    await expect(tokens.last()).toHaveText("**");
+    await expect(editor.locator("p").first()).toContainText("Hello **bold** and");
+
+    // 2. Clicking inside trailing `code`, pressing End then ArrowRight escapes inlineCode cleanly
+    await editor.locator("code").first().click();
+    await expect(tokens).toHaveCount(2);
+    await expect(tokens.first()).toHaveText("`");
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowRight");
+    await expect(tokens).toHaveCount(0);
+    await page.keyboard.type(" plain");
+    await expect(editor.locator("code").first()).not.toContainText("plain");
+
+    // 3. Inline math opens $...$ inline editor, exits with ArrowRight, and re-enters on ArrowLeft
+    const mathNode = editor.locator(".taut-math-inline").first();
+    await mathNode.locator(".taut-math-inline-preview").click();
+    const mathInput = mathNode.locator(".taut-math-inline-input");
+    await expect(mathInput).toBeVisible();
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowRight");
+    await expect(mathInput).toBeHidden();
+    // Caret now sits immediately to the right of the math node; ArrowLeft slides right back in
+    await page.keyboard.press("ArrowLeft");
+    await expect(mathInput).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(mathInput).toBeHidden();
+
+    // 4. AppearanceTab toggle disables inline syntax reveal reactively
+    await page.keyboard.press("Control+,");
+    const settingsDialog = page.getByRole("dialog", { name: /Preferences|偏好设置/i });
+    await settingsDialog.getByRole("button", { name: /Appearance|外观/i }).click();
+    await settingsDialog.locator("#taut-inline-reveal-toggle").click();
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toBeHidden();
+
+    await editor.locator("strong").first().click();
+    await expect(editor.locator(".taut-inline-syntax")).toHaveCount(0);
+
+    expect(errors).toEqual([]);
+  });
 });
