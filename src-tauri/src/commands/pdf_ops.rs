@@ -1211,5 +1211,35 @@ mod tests {
             info_dict.get(b"Creator").unwrap().as_str().unwrap(),
             b"Taut"
         );
+
+        // Verify file-based best-effort post-processing injects bookmarks on disk and leaves corrupt files untouched
+        let dir = tempdir().expect("tempdir");
+        let valid_file = dir.path().join("valid.pdf");
+        fs::write(&valid_file, &base_bytes).expect("write valid pdf");
+        let geo = PdfExportOptions {
+            output_path: valid_file.to_string_lossy().to_string(),
+            paper_size: PdfPaperSize::A4,
+            orientation: PdfOrientation::Portrait,
+            margin_preset: PdfMarginPreset::Default,
+            print_background: true,
+            show_header_footer: false,
+            header_title: Some("Taut 技术白皮书".to_string()),
+            use_css_header_footer: false,
+            include_bookmarks: true,
+            outline_items: items,
+        }
+        .resolve_geometry();
+        post_process_pdf_file_best_effort(&valid_file, &geo);
+        let reloaded = Document::load(&valid_file).expect("reload post-processed file");
+        assert!(reloaded
+            .catalog()
+            .expect("catalog")
+            .get(b"Outlines")
+            .is_ok());
+
+        let corrupt_file = dir.path().join("corrupt.pdf");
+        fs::write(&corrupt_file, b"not-a-valid-pdf").expect("write corrupt");
+        post_process_pdf_file_best_effort(&corrupt_file, &geo);
+        assert_eq!(fs::read(&corrupt_file).expect("read"), b"not-a-valid-pdf");
     }
 }
