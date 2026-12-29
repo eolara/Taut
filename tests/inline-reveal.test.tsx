@@ -129,6 +129,8 @@ describe("Module 4: IME-safe inline live-preview syntax reveal", () => {
       expect(
         Array.from(root.querySelectorAll(".taut-inline-syntax")).map((el) => el.textContent),
       ).toEqual(["`", "`"]);
+      // Inline code natively disables browser spellcheck to prevent false red squiggles.
+      expect(root.querySelector(".ProseMirror code")?.getAttribute("spellcheck")).toBe("false");
 
       moveTo("Taut");
       expect(

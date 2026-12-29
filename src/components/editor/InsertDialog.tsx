@@ -304,8 +304,11 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
           </button>
           <button
             type="submit"
-            style={{ backgroundColor: "var(--taut-accent)" }}
-            className="h-7 rounded-md px-3 font-medium text-white hover:opacity-90"
+            style={{
+              backgroundColor: "var(--taut-accent)",
+              color: "var(--taut-accent-fg, #ffffff)",
+            }}
+            className="h-7 rounded-md px-3 font-medium hover:opacity-90"
           >
             {t("insert.confirm")}
           </button>

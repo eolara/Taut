@@ -459,6 +459,7 @@ export async function createEmbeddedCodeMirror(options: {
     state: EditorState.create({
       doc: options.initialCode,
       extensions: [
+        EditorView.contentAttributes.of({ spellcheck: "false" }),
         history(),
         drawSelection(),
         searchHighlightField,

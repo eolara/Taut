@@ -126,6 +126,7 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
     wrapper.className = "taut-math-inline";
     wrapper.dataset.type = "math_inline";
     wrapper.contentEditable = "false";
+    wrapper.setAttribute("spellcheck", "false");
 
     const preview = document.createElement("span");
     preview.className = "taut-math-inline-preview";
@@ -314,6 +315,7 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
     wrapper.dataset.editing = String(editing);
     wrapper.dataset.copied = "false";
     wrapper.contentEditable = "false";
+    wrapper.setAttribute("spellcheck", "false");
 
     // Floating borderless hover/editing controls (Edit/Preview + Copy)
     const header = document.createElement("div");

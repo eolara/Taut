@@ -92,6 +92,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     const onSaveImageRef = useRef(onSaveImage);
     const onChangeRef = useRef(onChange);
     const onReadyRef = useRef(onReady);
+    const spellcheckRef = useRef(spellcheck);
     const initialContentRef = useRef(initialContent);
     const docFilePath = useEditorStore((s) => s.filePath);
 
@@ -101,7 +102,8 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       onSaveImageRef.current = onSaveImage;
       onChangeRef.current = onChange;
       onReadyRef.current = onReady;
-    }, [assetToken, platform, onSaveImage, onChange, onReady]);
+      spellcheckRef.current = spellcheck;
+    }, [assetToken, platform, onSaveImage, onChange, onReady, spellcheck]);
 
     const floating = useFloatingToolbars({
       containerRef,
@@ -271,6 +273,10 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         }
         instance = editor;
         editorInstanceRef.current = editor;
+        const mountedPm = root.querySelector<HTMLElement>(".ProseMirror");
+        if (mountedPm) {
+          mountedPm.setAttribute("spellcheck", spellcheckRef.current ? "true" : "false");
+        }
         const serializeDirectly = () => {
           if (cancelled || !hydrated || !instance) return;
           const view = instance.ctx.get(editorViewCtx);

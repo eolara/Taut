@@ -60,6 +60,7 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     wrapper.dataset.language = currentLang;
     wrapper.dataset.copied = "false";
     wrapper.contentEditable = "false";
+    wrapper.setAttribute("spellcheck", "false");
 
     // Embedded CodeMirror host + fallback pre while lazy CM6 loads
     const editorHost = document.createElement("div");

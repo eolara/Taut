@@ -466,8 +466,11 @@ export function PdfExportModal() {
               type="button"
               disabled={exporting}
               onClick={() => void handleExportPdf()}
-              style={{ backgroundColor: "var(--taut-accent)" }}
-              className="flex h-8 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+              style={{
+                backgroundColor: "var(--taut-accent)",
+                color: "var(--taut-accent-fg, #ffffff)",
+              }}
+              className="flex h-8 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               {exporting ? (
                 <>

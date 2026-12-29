@@ -7,7 +7,7 @@ import {
 } from "@milkdown/kit/core";
 import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
-import { codeBlockSchema, commonmark } from "@milkdown/kit/preset/commonmark";
+import { codeBlockSchema, commonmark, inlineCodeAttr } from "@milkdown/kit/preset/commonmark";
 import { gfm, taskCheckboxPlugin } from "@milkdown/kit/preset/gfm";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type { Platform } from "@/services/asset-url";
@@ -99,6 +99,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
       ctx.set(rootCtx, options.root);
       ctx.set(defaultValueCtx, options.defaultValue);
       ctx.set(preserveSourceCtx, true);
+      ctx.set(inlineCodeAttr.key, () => ({ spellcheck: "false" }));
       ctx.set(remarkStringifyOptionsCtx, {
         bullet: "-",
         emphasis: "*",

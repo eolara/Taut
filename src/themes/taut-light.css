@@ -8,6 +8,7 @@
   --taut-text-muted: #656d76;
   --taut-heading: #111827;
   --taut-accent: #2563eb;
+  --taut-accent-fg: #ffffff;
   --taut-code-bg: #f3f5f8;
   --taut-highlight-bg: #fef08a;
   --taut-frontmatter-bg: #f8fafc;
@@ -1100,6 +1101,7 @@
   letter-spacing: -0.02em;
   user-select: none;
   pointer-events: none;
+  white-space: nowrap;
 }
 
 .taut-editor .ProseMirror .taut-math-inline-editor {
