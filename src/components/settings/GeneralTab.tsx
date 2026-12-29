@@ -1,4 +1,12 @@
-import { ArrowUpCircle, History, Languages, Layers, RefreshCw, Save } from "lucide-react";
+import {
+  ArrowUpCircle,
+  History,
+  Languages,
+  Layers,
+  RefreshCw,
+  Save,
+  SpellCheck,
+} from "lucide-react";
 import type { LocaleSetting } from "@/i18n";
 import { useI18n } from "@/i18n/useI18n";
 import { clearSkippedUpdateVersion, openUpdateDialogAndCheck } from "@/services/updater-actions";
@@ -20,12 +28,14 @@ export function GeneralTab() {
   const autoCheckUpdates = useSettingsStore((s) => s.autoCheckUpdates);
   const restoreLastSession = useSettingsStore((s) => s.restoreLastSession);
   const openFilesInNewTab = useSettingsStore((s) => s.openFilesInNewTab);
+  const spellcheckEnabled = useSettingsStore((s) => s.spellcheckEnabled);
   const skippedUpdateVersion = useSettingsStore((s) => s.skippedUpdateVersion);
   const setAutoSaveEnabled = useSettingsStore((s) => s.setAutoSaveEnabled);
   const setAutoSaveDelayMs = useSettingsStore((s) => s.setAutoSaveDelayMs);
   const setAutoCheckUpdates = useSettingsStore((s) => s.setAutoCheckUpdates);
   const setRestoreLastSession = useSettingsStore((s) => s.setRestoreLastSession);
   const setOpenFilesInNewTab = useSettingsStore((s) => s.setOpenFilesInNewTab);
+  const setSpellcheckEnabled = useSettingsStore((s) => s.setSpellcheckEnabled);
 
   const currentVersion = useUpdaterStore((s) => s.currentVersion);
   const updateStatus = useUpdaterStore((s) => s.status);
@@ -198,6 +208,39 @@ export function GeneralTab() {
           <span
             className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
               openFilesInNewTab ? "translate-x-4.5" : "translate-x-1"
+            }`}
+          />
+        </button>
+      </div>
+
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <label
+            htmlFor="taut-spellcheck-toggle"
+            className="flex items-center gap-1.5 text-sm font-medium"
+          >
+            <SpellCheck className="h-4 w-4 opacity-70" />
+            <span>{t("settings.spellcheckLabel")}</span>
+          </label>
+          <p className="text-xs leading-relaxed" style={{ color: "var(--taut-text-muted)" }}>
+            {t("settings.spellcheckDesc")}
+          </p>
+        </div>
+
+        <button
+          id="taut-spellcheck-toggle"
+          type="button"
+          role="switch"
+          aria-checked={spellcheckEnabled}
+          onClick={() => void setSpellcheckEnabled(!spellcheckEnabled)}
+          style={{
+            backgroundColor: spellcheckEnabled ? "var(--taut-accent)" : "rgba(148, 163, 184, 0.55)",
+          }}
+          className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+        >
+          <span
+            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+              spellcheckEnabled ? "translate-x-4.5" : "translate-x-1"
             }`}
           />
         </button>

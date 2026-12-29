@@ -4,6 +4,7 @@ import { useI18n } from "@/i18n/useI18n";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { OutlineHeading } from "@/utils/outline";
+import type { SectionDropPlacement } from "@/utils/section-reorder";
 import { FileTree } from "./FileTree";
 import { Outline } from "./Outline";
 import { SearchPanel } from "./SearchPanel";
@@ -14,10 +15,20 @@ const MAX_SIDEBAR_WIDTH = 480;
 export interface SidebarProps {
   open: boolean;
   onSelectHeading: (heading: OutlineHeading) => void;
+  onReorderSection?: (
+    sourceIdx: number,
+    targetIdx: number,
+    placement: SectionDropPlacement,
+  ) => void;
   onSelectSearchMatch: (path: string, line: number) => void;
 }
 
-export function Sidebar({ open, onSelectHeading, onSelectSearchMatch }: SidebarProps) {
+export function Sidebar({
+  open,
+  onSelectHeading,
+  onReorderSection,
+  onSelectSearchMatch,
+}: SidebarProps) {
   const activeTab = useWorkspaceStore((s) => s.activeTab);
   const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
   const sidebarWidth = useSettingsStore((s) => s.sidebarWidth);
@@ -110,7 +121,9 @@ export function Sidebar({ open, onSelectHeading, onSelectSearchMatch }: SidebarP
           </div>
 
           {activeTab === "files" && <FileTree />}
-          {activeTab === "outline" && <Outline onSelectHeading={onSelectHeading} />}
+          {activeTab === "outline" && (
+            <Outline onSelectHeading={onSelectHeading} onReorderSection={onReorderSection} />
+          )}
           {activeTab === "search" && <SearchPanel onSelectMatch={onSelectSearchMatch} />}
 
           {/* Draggable width resize handle */}

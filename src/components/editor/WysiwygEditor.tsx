@@ -5,6 +5,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { resolveAssetUrl, resolveSrcset, type Platform } from "@/services/asset-url";
 import { useEditorStore } from "@/stores/editorStore";
 import { registerActiveWysiwygFlusher } from "@/stores/wysiwyg-sync";
+import { reorderProseMirrorSection, type SectionDropPlacement } from "@/utils/section-reorder";
 import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
 import { useFloatingToolbars } from "./hooks/useFloatingToolbars";
 import { useTypewriterScroll } from "./hooks/useTypewriterScroll";
@@ -27,6 +28,11 @@ export interface WysiwygEditorHandle {
   focus: () => void;
   focusDomTarget: (target: Element) => void;
   scrollToHeadingIndex: (index: number) => void;
+  reorderSection: (
+    sourceIdx: number,
+    targetIdx: number,
+    placement: SectionDropPlacement,
+  ) => boolean;
   getHeadingElements: () => HTMLElement[];
   executeCommand: (
     commandId: EditorCommandId,
@@ -48,6 +54,7 @@ export interface WysiwygEditorProps {
   platform: Platform;
   focusMode?: boolean;
   typewriterMode?: boolean;
+  spellcheck?: boolean;
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
   canUploadImageToHost?: boolean;
   uploadingImageToHost?: boolean;
@@ -66,6 +73,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       platform,
       focusMode = false,
       typewriterMode = false,
+      spellcheck = false,
       scrollContainerRef,
       canUploadImageToHost = false,
       uploadingImageToHost = false,
@@ -136,6 +144,20 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           target.scrollIntoView({ behavior: "smooth", block: "start" });
         }
       },
+      reorderSection(sourceIdx, targetIdx, placement) {
+        const editor = editorInstanceRef.current;
+        if (!editor) return false;
+        try {
+          const view = editor.ctx.get(editorViewCtx);
+          const tr = reorderProseMirrorSection(view.state, sourceIdx, targetIdx, placement);
+          if (!tr) return false;
+          view.dispatch(tr);
+          view.focus();
+          return true;
+        } catch {
+          return false;
+        }
+      },
       getHeadingElements() {
         const container = containerRef.current;
         if (!container) return [];
@@ -195,6 +217,26 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         }
       });
     }, [assetToken, platform]);
+
+    // Apply native spellcheck preference to prose while excluding code, math, and Frontmatter.
+    useEffect(() => {
+      const root = containerRef.current;
+      if (!root) return;
+      const syncSpellcheck = () => {
+        const pm = root.querySelector<HTMLElement>(".ProseMirror");
+        if (pm) {
+          pm.setAttribute("spellcheck", spellcheck ? "true" : "false");
+        }
+        root
+          .querySelectorAll<HTMLElement>(
+            "pre, code, .taut-code-block, .taut-math-block, .taut-math-inline, .taut-frontmatter",
+          )
+          .forEach((el) => el.setAttribute("spellcheck", "false"));
+      };
+      syncSpellcheck();
+      const raf = requestAnimationFrame(syncSpellcheck);
+      return () => cancelAnimationFrame(raf);
+    }, [spellcheck]);
 
     useEffect(() => {
       const root = containerRef.current;
@@ -293,6 +335,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       <>
         <div
           ref={containerRef}
+          spellCheck={spellcheck}
           className={`taut-editor mx-auto w-full px-8 py-10 ${focusMode ? "taut-focus-mode" : ""} ${
             typewriterMode ? "pb-[45vh] pt-[30vh]" : ""
           }`}

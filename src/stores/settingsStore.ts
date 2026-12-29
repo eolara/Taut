@@ -34,6 +34,8 @@ import {
   SETTING_KEYS,
   writeLocalSettings,
   writeTauriStoreSettings,
+  type FileListSort,
+  type FileListViewMode,
   type SettingKey,
   type SyncedSettingsPayload,
 } from "./settings-schema";
@@ -133,6 +135,9 @@ interface SettingsStoreState extends SyncedSettingsPayload {
   commitSidebarWidth: (width: number) => Promise<void>;
   setSidebarOpen: (open: boolean) => Promise<void>;
   toggleSidebarOpen: () => Promise<void>;
+  setFileListViewMode: (mode: FileListViewMode) => Promise<void>;
+  setFileListSort: (sort: FileListSort) => Promise<void>;
+  setSpellcheckEnabled: (enabled: boolean) => Promise<void>;
   setThemeId: (themeId: string) => Promise<void>;
   setImageSaveStrategy: (strategy: ImageSaveStrategy) => Promise<void>;
   setEditorFontSize: (fontSize: number) => Promise<void>;
@@ -251,6 +256,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
 
     setSidebarOpen: (sidebarOpen) => updateSynced({ sidebarOpen }),
     toggleSidebarOpen: () => get().setSidebarOpen(!get().sidebarOpen),
+    setFileListViewMode: (fileListViewMode) => updateSynced({ fileListViewMode }),
+    setFileListSort: (fileListSort) => updateSynced({ fileListSort }),
+    setSpellcheckEnabled: (spellcheckEnabled) => updateSynced({ spellcheckEnabled }),
 
     setThemeId: async (rawThemeId) => {
       const themeId = normalizeThemeId(rawThemeId);

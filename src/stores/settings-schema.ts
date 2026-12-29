@@ -11,12 +11,18 @@ import type {
 
 export const ALLOWED_AUTOSAVE_DELAYS = [1000, 1500, 3000, 5000] as const;
 
+export type FileListViewMode = "tree" | "articles";
+export type FileListSort = "mtime" | "name";
+
 export interface SyncedSettingsPayload {
   localeSetting: LocaleSetting;
   autoSaveEnabled: boolean;
   autoSaveDelayMs: number;
   sidebarWidth: number;
   sidebarOpen: boolean;
+  fileListViewMode: FileListViewMode;
+  fileListSort: FileListSort;
+  spellcheckEnabled: boolean;
   themeId: string;
   imageSaveStrategy: ImageSaveStrategy;
   editorFontSize: number;
@@ -210,6 +216,30 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
     parse: parseBoolean,
     toLocalString: String,
     toStoreValue: (v) => v,
+  },
+  fileListViewMode: {
+    localKey: "taut.fileListViewMode",
+    storeKey: "fileListViewMode",
+    defaultValue: "tree",
+    parse: (raw) => (raw === "tree" || raw === "articles" ? raw : undefined),
+    toLocalString: identity,
+    toStoreValue: identity,
+  },
+  fileListSort: {
+    localKey: "taut.fileListSort",
+    storeKey: "fileListSort",
+    defaultValue: "mtime",
+    parse: (raw) => (raw === "mtime" || raw === "name" ? raw : undefined),
+    toLocalString: identity,
+    toStoreValue: identity,
+  },
+  spellcheckEnabled: {
+    localKey: "taut.spellcheckEnabled",
+    storeKey: "spellcheckEnabled",
+    defaultValue: false,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: identity,
   },
   themeId: {
     localKey: "taut.themeId",

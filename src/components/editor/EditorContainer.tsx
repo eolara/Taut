@@ -19,6 +19,7 @@ import { isLargeDocument, useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { extractHeadingsFromMarkdown, type OutlineHeading } from "@/utils/outline";
+import { reorderMarkdownSection, type SectionDropPlacement } from "@/utils/section-reorder";
 import {
   findTextMatches,
   replaceMatchedFragment,
@@ -42,6 +43,7 @@ const LazySourceEditor = lazy(() => import("./SourceEditor"));
 
 export interface EditorContainerHandle {
   scrollToHeading: (heading: OutlineHeading) => void;
+  reorderSection: (sourceIdx: number, targetIdx: number, placement: SectionDropPlacement) => void;
   jumpToLine: (line: number) => void;
   openFind: () => void;
   openReplace: () => void;
@@ -69,6 +71,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const showNotice = useEditorStore((s) => s.showNotice);
 
     const imageHostProvider = useSettingsStore((s) => s.imageHostProvider);
+    const spellcheckEnabled = useSettingsStore((s) => s.spellcheckEnabled);
 
     const headings = useWorkspaceStore((s) => s.headings);
     const setHeadings = useWorkspaceStore((s) => s.setHeadings);
@@ -303,6 +306,17 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
           wysiwygRef.current?.scrollToHeadingIndex(heading.index);
         } else {
           sourceRef.current?.scrollToLine(heading.line);
+        }
+      },
+      reorderSection(sourceIdx: number, targetIdx: number, placement: SectionDropPlacement) {
+        if (useEditorStore.getState().mode === "wysiwyg") {
+          wysiwygRef.current?.reorderSection(sourceIdx, targetIdx, placement);
+          return;
+        }
+        const currentMd = useEditorStore.getState().content;
+        const nextMd = reorderMarkdownSection(currentMd, sourceIdx, targetIdx, placement);
+        if (nextMd !== null && nextMd !== currentMd) {
+          sourceRef.current?.replaceDocumentText(nextMd);
         }
       },
       jumpToLine(line: number) {
@@ -624,6 +638,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
               platform={platform}
               focusMode={focusMode}
               typewriterMode={typewriterMode}
+              spellcheck={spellcheckEnabled}
               scrollContainerRef={wysiwygScrollRef}
               canUploadImageToHost={imageHostProvider !== "none" && Boolean(filePath)}
               uploadingImageToHost={uploadingImageToHost}
@@ -656,6 +671,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
                 value={content}
                 initialScrollRatio={lastScrollRatioRef.current}
                 typewriterMode={typewriterMode}
+                spellcheck={spellcheckEnabled}
                 onChange={handleEditorContentChange}
                 onTopVisibleLineChange={handleSourceTopLineChange}
                 onReady={handleEditorReady}

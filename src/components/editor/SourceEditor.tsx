@@ -1,7 +1,13 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { EditorState, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
+import {
+  Compartment,
+  EditorState,
+  RangeSetBuilder,
+  StateEffect,
+  StateField,
+} from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -84,6 +90,7 @@ export interface SourceEditorHandle {
     options?: { scrollToActive?: boolean },
   ) => void;
   applyTextChanges: (changes: Array<{ from: number; to: number; insert: string }>) => void;
+  replaceDocumentText: (nextText: string) => void;
   getScrollRatio: () => number;
   setScrollRatio: (ratio: number) => void;
   executeCommand: (
@@ -98,6 +105,7 @@ export interface SourceEditorProps {
   value: string;
   initialScrollRatio?: number;
   typewriterMode?: boolean;
+  spellcheck?: boolean;
   onChange: (markdown: string, tabId: string) => void;
   onTopVisibleLineChange?: (line: number) => void;
   onReady?: () => void;
@@ -166,6 +174,7 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
     value,
     initialScrollRatio = 0,
     typewriterMode = false,
+    spellcheck = false,
     onChange,
     onTopVisibleLineChange,
     onReady,
@@ -174,6 +183,7 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
 ) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const spellcheckCompRef = useRef(new Compartment());
   const boundTabIdRef = useRef(tabId ?? "");
   const onChangeRef = useRef(onChange);
   const onTopVisibleLineRef = useRef(onTopVisibleLineChange);
@@ -236,6 +246,13 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
       if (!view || changes.length === 0) return;
       view.dispatch({ changes });
     },
+    replaceDocumentText(nextText: string) {
+      const view = viewRef.current;
+      if (!view) return;
+      const currentLen = view.state.doc.length;
+      view.dispatch({ changes: { from: 0, to: currentLen, insert: nextText } });
+      view.focus();
+    },
     getScrollRatio() {
       const scroller = viewRef.current?.scrollDOM;
       if (!scroller) return 0;
@@ -279,6 +296,9 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
         highlightActiveLine(),
         sourceSearchHighlightField,
         EditorView.lineWrapping,
+        spellcheckCompRef.current.of(
+          EditorView.contentAttributes.of({ spellcheck: spellcheck ? "true" : "false" }),
+        ),
         markdown(),
         syntaxHighlighting(tautMarkdownHighlight),
         tautCmTheme,
@@ -363,6 +383,17 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
       viewRef.current = null;
     };
   }, []);
+
+  // Keep spellcheck attribute synchronized reactively when toggled in Preferences.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: spellcheckCompRef.current.reconfigure(
+        EditorView.contentAttributes.of({ spellcheck: spellcheck ? "true" : "false" }),
+      ),
+    });
+  }, [spellcheck]);
 
   // Keep external reloads (e.g. Open / Reload after external edit) synced into CodeMirror
   // while skipping O(N) doc.toString() checks during normal typing.

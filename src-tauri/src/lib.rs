@@ -165,6 +165,7 @@ pub fn run() {
             commands::workspace_ops::pick_open_workspace_dialog,
             commands::workspace_ops::open_workspace,
             commands::workspace_ops::refresh_workspace_tree,
+            commands::workspace_ops::list_workspace_articles,
             commands::workspace_ops::watch_standalone_file,
             commands::workspace_ops::sync_watched_files,
             commands::workspace_ops::create_file,

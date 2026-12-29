@@ -2,6 +2,7 @@ use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -25,6 +26,20 @@ const IGNORED_NAMES: &[&str] = &[
 
 const MAX_TREE_DEPTH: usize = 32;
 const MAX_TREE_NODES: usize = 20_000;
+const MAX_ARTICLES: usize = 2_000;
+const ARTICLE_HEAD_READ_BYTES: u64 = 2_048;
+const MAX_EXCERPT_CHARS: usize = 110;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceArticleMeta {
+    pub path: String,
+    pub relative_path: String,
+    pub file_name: String,
+    pub title: String,
+    pub excerpt: String,
+    pub mtime_ms: u64,
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -595,6 +610,258 @@ pub async fn reveal_in_explorer(
         .map_err(|e| format!("Failed to reveal item in file manager: {e}"))
 }
 
+fn strip_inline_markdown_for_excerpt(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let chars: Vec<char> = line.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        // Strip Markdown images `![alt](url)`
+        if chars[i] == '!' && i + 1 < chars.len() && chars[i + 1] == '[' {
+            if let Some(close_bracket) = chars[i + 2..].iter().position(|&c| c == ']') {
+                let after_bracket = i + 2 + close_bracket + 1;
+                if after_bracket < chars.len() && chars[after_bracket] == '(' {
+                    if let Some(close_paren) =
+                        chars[after_bracket + 1..].iter().position(|&c| c == ')')
+                    {
+                        i = after_bracket + 1 + close_paren + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        // Unwrap Markdown links `[label](url)` -> `label`
+        if chars[i] == '[' {
+            if let Some(close_bracket) = chars[i + 1..].iter().position(|&c| c == ']') {
+                let after_bracket = i + 1 + close_bracket + 1;
+                if after_bracket < chars.len() && chars[after_bracket] == '(' {
+                    if let Some(close_paren) =
+                        chars[after_bracket + 1..].iter().position(|&c| c == ')')
+                    {
+                        for &ch in &chars[i + 1..i + 1 + close_bracket] {
+                            out.push(ch);
+                        }
+                        i = after_bracket + 1 + close_paren + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        // Skip inline HTML tags `<...>`
+        if chars[i] == '<' {
+            if let Some(close_angle) = chars[i + 1..].iter().position(|&c| c == '>') {
+                i = i + 1 + close_angle + 1;
+                continue;
+            }
+        }
+        let ch = chars[i];
+        if !matches!(ch, '*' | '_' | '`' | '~' | '=') {
+            out.push(ch);
+        }
+        i += 1;
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn extract_article_title_and_excerpt(head_text: &str, file_name: &str) -> (String, String) {
+    let cleaned = head_text
+        .trim_start_matches('\u{feff}')
+        .replace("\r\n", "\n");
+    let lines: Vec<&str> = cleaned.lines().collect();
+
+    let mut idx = 0usize;
+    let mut frontmatter_title: Option<String> = None;
+
+    if lines.first().is_some_and(|l| l.trim() == "---") {
+        idx = 1;
+        while idx < lines.len() {
+            let trimmed = lines[idx].trim();
+            if trimmed == "---" || trimmed == "..." {
+                idx += 1;
+                break;
+            }
+            if frontmatter_title.is_none() {
+                if let Some(rest) = trimmed
+                    .strip_prefix("title:")
+                    .or_else(|| trimmed.strip_prefix("Title:"))
+                {
+                    let val = rest.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+                    if !val.is_empty() {
+                        frontmatter_title = Some(val.to_string());
+                    }
+                }
+            }
+            idx += 1;
+        }
+    }
+
+    let mut heading_title: Option<String> = None;
+    let mut excerpt_parts: Vec<String> = Vec::new();
+    let mut excerpt_len = 0usize;
+    let mut in_fence = false;
+
+    for raw_line in &lines[idx..] {
+        let trimmed = raw_line.trim();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence || trimmed.is_empty() {
+            continue;
+        }
+        // Skip callout markers, horizontal rules, and table separator rows
+        if trimmed.starts_with("> [!")
+            || trimmed.chars().all(|c| matches!(c, '-' | '*' | '_' | ' '))
+            || (trimmed.starts_with('|') && trimmed.contains("---"))
+        {
+            continue;
+        }
+        if let Some(after_hashes) = trimmed.strip_prefix('#') {
+            let text = after_hashes.trim_start_matches('#').trim();
+            if heading_title.is_none() && !text.is_empty() {
+                heading_title = Some(strip_inline_markdown_for_excerpt(text));
+                continue;
+            }
+        }
+
+        let without_prefix = trimmed.trim_start_matches(['>', '-', '+', '*', ' ']).trim();
+        let plain = strip_inline_markdown_for_excerpt(without_prefix);
+        if !plain.is_empty() {
+            excerpt_len += plain.chars().count() + 1;
+            excerpt_parts.push(plain);
+            if excerpt_len >= MAX_EXCERPT_CHARS + 16 {
+                break;
+            }
+        }
+    }
+
+    let fallback_title = Path::new(file_name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(file_name)
+        .to_string();
+    let title = frontmatter_title
+        .or(heading_title)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(fallback_title);
+
+    let full_excerpt = excerpt_parts.join(" ");
+    let excerpt: String = if full_excerpt.chars().count() > MAX_EXCERPT_CHARS {
+        let truncated: String = full_excerpt.chars().take(MAX_EXCERPT_CHARS).collect();
+        format!("{}…", truncated.trim_end())
+    } else {
+        full_excerpt
+    };
+
+    (title, excerpt)
+}
+
+fn read_head_utf8(path: &Path) -> String {
+    let Ok(file) = fs::File::open(path) else {
+        return String::new();
+    };
+    let mut buf = Vec::with_capacity(ARTICLE_HEAD_READ_BYTES as usize);
+    if file
+        .take(ARTICLE_HEAD_READ_BYTES)
+        .read_to_end(&mut buf)
+        .is_err()
+    {
+        return String::new();
+    }
+    // Trim any incomplete trailing UTF-8 sequence caused by the 2 KB byte cap.
+    while !buf.is_empty() && std::str::from_utf8(&buf).is_err() {
+        if let Err(err) = std::str::from_utf8(&buf) {
+            if err.error_len().is_none() {
+                buf.truncate(err.valid_up_to());
+                break;
+            }
+            return String::from_utf8_lossy(&buf).into_owned();
+        }
+    }
+    String::from_utf8(buf).unwrap_or_default()
+}
+
+fn collect_articles_recursive(
+    root: &Path,
+    dir: &Path,
+    depth: usize,
+    out: &mut Vec<WorkspaceArticleMeta>,
+) {
+    if depth >= MAX_TREE_DEPTH || out.len() >= MAX_ARTICLES {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if out.len() >= MAX_ARTICLES {
+            break;
+        }
+        let Some(entry_name) = entry.file_name().to_str().map(ToOwned::to_owned) else {
+            continue;
+        };
+        if should_skip_entry_name(&entry_name) {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() {
+            continue;
+        }
+        let child_path = dir.join(&entry_name);
+        if file_type.is_dir() {
+            collect_articles_recursive(root, &child_path, depth + 1, out);
+        } else if file_type.is_file() && is_supported_note_file(&child_path) {
+            let head = read_head_utf8(&child_path);
+            let (title, excerpt) = extract_article_title_and_excerpt(&head, &entry_name);
+            let relative_path = child_path
+                .strip_prefix(root)
+                .unwrap_or(&child_path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.push(WorkspaceArticleMeta {
+                path: child_path.to_string_lossy().to_string(),
+                relative_path,
+                file_name: entry_name,
+                title,
+                excerpt,
+                mtime_ms: file_mtime_ms(&child_path),
+            });
+        }
+    }
+}
+
+pub fn list_workspace_articles_inner(dir: &Path) -> Result<Vec<WorkspaceArticleMeta>, String> {
+    let canonical = dir
+        .canonicalize()
+        .map_err(|e| format!("Failed to canonicalize workspace directory: {e}"))?;
+    if !canonical.is_dir() {
+        return Err("Workspace path is not a directory".to_string());
+    }
+    let mut articles = Vec::new();
+    collect_articles_recursive(&canonical, &canonical, 0, &mut articles);
+    articles.sort_by(|a, b| {
+        b.mtime_ms
+            .cmp(&a.mtime_ms)
+            .then_with(|| a.file_name.to_lowercase().cmp(&b.file_name.to_lowercase()))
+    });
+    Ok(articles)
+}
+
+#[tauri::command]
+pub async fn list_workspace_articles(
+    state: State<'_, AppState>,
+    root: String,
+) -> Result<Vec<WorkspaceArticleMeta>, String> {
+    let root_path = PathBuf::from(root);
+    if !state.is_path_authorized(&root_path) {
+        return Err("Access denied: workspace root is outside authorized scope".to_string());
+    }
+    tokio::task::spawn_blocking(move || list_workspace_articles_inner(&root_path))
+        .await
+        .map_err(|e| format!("Workspace article scan failed: {e}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -689,5 +956,41 @@ mod tests {
             elapsed.as_secs() < 5,
             "1000-file scan took too long: {elapsed:?}"
         );
+    }
+
+    #[test]
+    fn extracts_article_metadata_titles_excerpts_and_handles_utf8_boundary() {
+        let dir = tempdir().expect("create tempdir");
+        fs::create_dir_all(dir.path().join("notes")).expect("notes dir");
+        fs::write(
+            dir.path().join("notes/frontmatter.md"),
+            "---\ntitle: \"架构设计笔记\"\n---\n\n> [!TIP]\n> 提示\n\n这是**核心**摘要，包含 [链接](https://example.com) 与 `code`。\n",
+        )
+        .expect("write fm doc");
+        fs::write(
+            dir.path().join("guide.md"),
+            "# Quick Start\n\nFirst paragraph explaining Taut.\n",
+        )
+        .expect("write guide");
+
+        let articles = list_workspace_articles_inner(dir.path()).expect("list articles");
+        assert_eq!(articles.len(), 2);
+
+        let fm = articles
+            .iter()
+            .find(|a| a.file_name == "frontmatter.md")
+            .expect("fm article");
+        assert_eq!(fm.title, "架构设计笔记");
+        assert_eq!(fm.relative_path, "notes/frontmatter.md");
+        assert!(fm.excerpt.contains("核心"));
+        assert!(fm.excerpt.contains("链接"));
+        assert!(!fm.excerpt.contains("https://example.com"));
+
+        let guide = articles
+            .iter()
+            .find(|a| a.file_name == "guide.md")
+            .expect("guide article");
+        assert_eq!(guide.title, "Quick Start");
+        assert!(guide.excerpt.contains("First paragraph"));
     }
 }

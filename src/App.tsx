@@ -118,6 +118,9 @@ export function App() {
         <Sidebar
           open={sidebarOpen}
           onSelectHeading={(heading) => editorRef.current?.scrollToHeading(heading)}
+          onReorderSection={(src, tgt, placement) =>
+            editorRef.current?.reorderSection(src, tgt, placement)
+          }
           onSelectSearchMatch={(matchPath, line) => void handleSelectSearchMatch(matchPath, line)}
         />
         <EditorErrorBoundary>
