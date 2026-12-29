@@ -1,6 +1,7 @@
 mod commands;
 mod error;
 mod menu;
+mod migration;
 mod protocol;
 mod state;
 mod sync_ext;
@@ -134,6 +135,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build());
 
     let app = builder
+        .plugin(migration::init())
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_filter(|label| label == "main")
