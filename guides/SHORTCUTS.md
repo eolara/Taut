@@ -30,6 +30,7 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 | :---------------------------------- | :----------------------------------- | :-------------------------- |
 | Undo / Redo                         | `Ctrl + Z` / `Ctrl + Y`              | `⌘ + Z` / `⌘ + Shift + Z`   |
 | Cut / Copy / Paste                  | `Ctrl + X` / `Ctrl + C` / `Ctrl + V` | `⌘ + X` / `⌘ + C` / `⌘ + V` |
+| Paste as Plain Text (Unformatted)   | `Ctrl + Shift + V`                   | `⌘ + Shift + V`             |
 | Copy as Markdown                    | `Ctrl + Shift + C`                   | `⌘ + Shift + C`             |
 | Copy as Rich Text                   | Edit Menu / Right-Click              | Edit Menu / Right-Click     |
 | Select All                          | `Ctrl + A`                           | `⌘ + A`                     |
@@ -42,37 +43,41 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 
 ## Paragraph
 
-| Action                            | Windows / Linux              | macOS                        |
-| :-------------------------------- | :--------------------------- | :--------------------------- |
-| Heading 1 – 6                     | `Ctrl + 1` … `Ctrl + 6`      | `⌘ + 1` … `⌘ + 6`            |
-| Paragraph (Plain Text)            | `Ctrl + 0`                   | `⌘ + 0`                      |
-| Increase / Decrease Heading Level | `Ctrl + =` / `Ctrl + -`      | `⌘ + =` / `⌘ + -`            |
-| Insert Table                      | `Ctrl + T`                   | `⌘ + T`                      |
-| Table Next / Prev Cell (auto-row) | `Tab` / `Shift + Tab`        | `Tab` / `Shift + Tab`        |
-| Code Fences (Code Block)          | `Ctrl + Shift + K`           | `⌘ + Shift + K`              |
-| Math Block (`$$ ... $$`)          | `Ctrl + Shift + M`           | `⌘ + Shift + M`              |
-| Mermaid Diagram                   | Paragraph Menu / Right-Click | Paragraph Menu / Right-Click |
-| Quote (Blockquote)                | `Ctrl + Shift + Q`           | `⌘ + Shift + Q`              |
-| Callout (`> [!NOTE]`)             | Paragraph Menu / Right-Click | Paragraph Menu / Right-Click |
-| Table of Contents (`[TOC]`)       | Paragraph Menu / Right-Click | Paragraph Menu / Right-Click |
-| Ordered List                      | `Ctrl + Shift + [`           | `⌘ + Shift + [`              |
-| Unordered List                    | `Ctrl + Shift + ]`           | `⌘ + Shift + ]`              |
-| Task List                         | `Ctrl + Shift + X`           | `⌘ + Shift + X`              |
-| Horizontal Line                   | Paragraph Menu / Right-Click | Paragraph Menu / Right-Click |
+| Action                            | Windows / Linux               | macOS                        |
+| :-------------------------------- | :---------------------------- | :--------------------------- |
+| Heading 1 – 6                     | `Ctrl + 1` … `Ctrl + 6`       | `⌘ + 1` … `⌘ + 6`            |
+| Paragraph (Plain Text)            | `Ctrl + 0`                    | `⌘ + 0`                      |
+| Increase / Decrease Heading Level | `Ctrl + =` / `Ctrl + -`       | `⌘ + =` / `⌘ + -`            |
+| Insert Table                      | `Ctrl + T`                    | `⌘ + T`                      |
+| Table Next / Prev Cell (auto-row) | `Tab` / `Shift + Tab`         | `Tab` / `Shift + Tab`        |
+| Insert Table Row Below            | `Ctrl + Enter`                | `⌘ + Enter`                  |
+| Delete Current Table Row          | `Ctrl + Shift + Backspace`    | `⌘ + Shift + Backspace`      |
+| Move Table Row / Column           | `Alt + Shift + ↑ / ↓ / ← / →` | `⌥ + Shift + ↑ / ↓ / ← / →`  |
+| Code Fences (Code Block)          | `Ctrl + Shift + K`            | `⌘ + Shift + K`              |
+| Math Block (`$$ ... $$`)          | `Ctrl + Shift + M`            | `⌘ + Shift + M`              |
+| Mermaid Diagram                   | Paragraph Menu / Right-Click  | Paragraph Menu / Right-Click |
+| Quote (Blockquote)                | `Ctrl + Shift + Q`            | `⌘ + Shift + Q`              |
+| Callout (`> [!NOTE]`)             | Paragraph Menu / Right-Click  | Paragraph Menu / Right-Click |
+| Table of Contents (`[TOC]`)       | Paragraph Menu / Right-Click  | Paragraph Menu / Right-Click |
+| Ordered List                      | `Ctrl + Shift + [`            | `⌘ + Shift + [`              |
+| Unordered List                    | `Ctrl + Shift + ]`            | `⌘ + Shift + ]`              |
+| Task List                         | `Ctrl + Shift + X`            | `⌘ + Shift + X`              |
+| Horizontal Line                   | Paragraph Menu / Right-Click  | Paragraph Menu / Right-Click |
 
 ## Format
 
-| Action                 | Windows / Linux       | macOS                 |
-| :--------------------- | :-------------------- | :-------------------- |
-| Strong (Bold)          | `Ctrl + B`            | `⌘ + B`               |
-| Emphasis (Italic)      | `Ctrl + I`            | `⌘ + I`               |
-| Strike (Strikethrough) | `Alt + Shift + 5`     | `⌥ + Shift + 5`       |
-| Highlight (`==text==`) | Format Menu / Context | Format Menu / Context |
-| Inline Code            | ``Ctrl + Shift + ` `` | ``⌘ + Shift + ` ``    |
-| Inline Math (`$...$`)  | Format Menu           | Format Menu           |
-| Insert Hyperlink       | `Ctrl + K`            | `⌘ + K`               |
-| Insert Image           | `Ctrl + Shift + I`    | `⌘ + Shift + I`       |
-| Clear Format           | `Ctrl + \`            | `⌘ + \`               |
+| Action                        | Windows / Linux                | macOS                          |
+| :---------------------------- | :----------------------------- | :----------------------------- |
+| Strong (Bold)                 | `Ctrl + B`                     | `⌘ + B`                        |
+| Emphasis (Italic)             | `Ctrl + I`                     | `⌘ + I`                        |
+| Strike (Strikethrough)        | `Alt + Shift + 5`              | `⌥ + Shift + 5`                |
+| Highlight (`==text==`)        | Format Menu / Context          | Format Menu / Context          |
+| Inline Code                   | ``Ctrl + Shift + ` ``          | ``⌘ + Shift + ` ``             |
+| Inline Math (`$...$`)         | Format Menu / `←` `→` slide-in | Format Menu / `←` `→` slide-in |
+| Escape Trailing Inline Format | `→` at end of bold / code      | `→` at end of bold / code      |
+| Insert Hyperlink              | `Ctrl + K`                     | `⌘ + K`                        |
+| Insert Image                  | `Ctrl + Shift + I`             | `⌘ + Shift + I`                |
+| Clear Format                  | `Ctrl + \`                     | `⌘ + \`                        |
 
 ## View & Modes
 
