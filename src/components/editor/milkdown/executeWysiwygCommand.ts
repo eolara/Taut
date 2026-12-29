@@ -48,6 +48,7 @@ import { moveActiveBlockInView } from "./ergonomicsPlugin";
 import { toggleHighlightCommand } from "./highlightPlugin";
 import { mathBlockSchema, mathInlineSchema } from "./mathPlugin";
 import { trySmartPasteUrlOnSelection } from "./smartPastePlugin";
+import { moveTableColumn, moveTableRow } from "./tableUtils";
 import { insertTocBlock } from "./tocPlugin";
 
 const DEFAULT_MERMAID_TEMPLATE = "graph TD\n  A[Start] --> B[End]";
@@ -395,12 +396,20 @@ export async function executeWysiwygCommand(
         return addRowBefore(view.state, view.dispatch);
       case "table.addRowAfter":
         return addRowAfter(view.state, view.dispatch);
+      case "table.moveRowUp":
+        return moveTableRow(-1)(view.state, view.dispatch);
+      case "table.moveRowDown":
+        return moveTableRow(1)(view.state, view.dispatch);
       case "table.deleteRow":
         return deleteRow(view.state, view.dispatch);
       case "table.addColBefore":
         return addColumnBefore(view.state, view.dispatch);
       case "table.addColAfter":
         return addColumnAfter(view.state, view.dispatch);
+      case "table.moveColLeft":
+        return moveTableColumn(-1)(view.state, view.dispatch);
+      case "table.moveColRight":
+        return moveTableColumn(1)(view.state, view.dispatch);
       case "table.deleteCol":
         return deleteColumn(view.state, view.dispatch);
       case "table.alignLeft":

@@ -1063,6 +1063,17 @@ test.describe("Taut core editor E2E regressions", () => {
     await ctxMenu.getByRole("menuitem", { name: /Insert column right|在右侧插入列/i }).click();
     await expect(table.locator("th")).toHaveCount(4);
 
+    // Ctrl+Enter inside a table appends a new row below immediately
+    await firstBodyCell.click();
+    await page.keyboard.press("Control+Enter");
+    await expect(table.locator("tr")).toHaveCount(4);
+
+    // Alt+Shift+ArrowRight swaps column 0 with column 1 cleanly
+    const secondColBefore = await table.locator("th").nth(1).innerText();
+    await firstBodyCell.click();
+    await page.keyboard.press("Alt+Shift+ArrowRight");
+    await expect(table.locator("th").nth(0)).toHaveText(secondColBefore);
+
     expect(errors).toEqual([]);
   });
 });

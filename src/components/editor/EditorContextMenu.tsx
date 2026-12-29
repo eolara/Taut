@@ -2,9 +2,13 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  ArrowDown,
   ArrowDownToLine,
+  ArrowLeft,
   ArrowLeftToLine,
+  ArrowRight,
   ArrowRightToLine,
+  ArrowUp,
   ArrowUpToLine,
   Bold,
   Code,
@@ -239,6 +243,55 @@ export function EditorContextMenu({
             <ArrowRightToLine className="h-3.5 w-3.5 opacity-70" />
             {t("table.addColAfter")}
           </button>
+
+          {/* Compact Typora-style inline row/column reorder strip */}
+          <div className="flex items-center justify-between px-3 py-1">
+            <span className="text-[11px]" style={{ color: "var(--taut-text-muted)" }}>
+              {t("table.moveLabel")}
+            </span>
+            <div className="flex items-center gap-0.5">
+              {(
+                [
+                  {
+                    cmd: "table.moveRowUp" as const,
+                    icon: ArrowUp,
+                    label: t("table.moveRowUp"),
+                  },
+                  {
+                    cmd: "table.moveRowDown" as const,
+                    icon: ArrowDown,
+                    label: t("table.moveRowDown"),
+                  },
+                  {
+                    cmd: "table.moveColLeft" as const,
+                    icon: ArrowLeft,
+                    label: t("table.moveColLeft"),
+                  },
+                  {
+                    cmd: "table.moveColRight" as const,
+                    icon: ArrowRight,
+                    label: t("table.moveColRight"),
+                  },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.cmd}
+                    type="button"
+                    role="menuitem"
+                    aria-label={item.label}
+                    title={item.label}
+                    onMouseDown={preventFocusSteal}
+                    onClick={() => run(item.cmd)}
+                    className="taut-hover flex h-6 w-6 items-center justify-center rounded"
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Compact Typora-style inline alignment row */}
           <div className="flex items-center justify-between px-3 py-1">

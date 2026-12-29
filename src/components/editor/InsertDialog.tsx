@@ -16,6 +16,7 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
   const { t } = useI18n();
   const [rows, setRows] = useState(3);
   const [cols, setCols] = useState(3);
+  const [hoverGrid, setHoverGrid] = useState<{ r: number; c: number } | null>(null);
   const [linkText, setLinkText] = useState("");
   const [linkUrl, setLinkUrl] = useState("https://");
   const [imageSrc, setImageSrc] = useState("");
@@ -27,6 +28,7 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
     if (kind === "table") {
       setRows(3);
       setCols(3);
+      setHoverGrid(null);
     } else if (kind === "link") {
       setLinkText(initialText);
       setLinkUrl("https://");
@@ -92,11 +94,12 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-[380px] max-w-[92vw] overflow-hidden rounded-xl border shadow-2xl"
+        className="taut-animate-modal w-[380px] max-w-[92vw] overflow-hidden rounded-xl border"
         style={{
           backgroundColor: "var(--taut-bg)",
           borderColor: "var(--taut-border)",
           color: "var(--taut-text)",
+          boxShadow: "var(--taut-shadow-modal)",
         }}
       >
         <div
@@ -117,40 +120,98 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
 
         <div className="space-y-3 p-4 text-xs">
           {kind === "table" && (
-            <div className="grid grid-cols-2 gap-3">
-              <label className="space-y-1">
-                <span className="block opacity-75">{t("insert.rows")}</span>
-                <input
-                  ref={firstInputRef}
-                  type="number"
-                  min={2}
-                  max={20}
-                  value={rows}
-                  onChange={(e) => setRows(Number(e.target.value))}
+            <div className="space-y-3">
+              {/* Typora-style interactive visual table size picker (up to 6x8 via hover, larger via inputs below) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span style={{ color: "var(--taut-text-muted)" }}>
+                    {t("insert.tableGridHint")}
+                  </span>
+                  <span className="font-mono font-medium" style={{ color: "var(--taut-accent)" }}>
+                    {hoverGrid
+                      ? `${Math.max(2, hoverGrid.r)} × ${hoverGrid.c}`
+                      : `${rows} × ${cols}`}
+                  </span>
+                </div>
+                <div
+                  data-testid="table-size-grid"
+                  onMouseLeave={() => setHoverGrid(null)}
+                  className="grid grid-cols-8 gap-1 rounded-lg border p-2"
                   style={{
-                    backgroundColor: "var(--taut-bg)",
+                    backgroundColor: "var(--taut-bg-subtle)",
                     borderColor: "var(--taut-border)",
-                    color: "var(--taut-text)",
                   }}
-                  className="h-8 w-full rounded-md border px-2.5 outline-none"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="block opacity-75">{t("insert.cols")}</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={12}
-                  value={cols}
-                  onChange={(e) => setCols(Number(e.target.value))}
-                  style={{
-                    backgroundColor: "var(--taut-bg)",
-                    borderColor: "var(--taut-border)",
-                    color: "var(--taut-text)",
-                  }}
-                  className="h-8 w-full rounded-md border px-2.5 outline-none"
-                />
-              </label>
+                >
+                  {Array.from({ length: 6 }, (_, rIdx) =>
+                    Array.from({ length: 8 }, (__, cIdx) => {
+                      const r = rIdx + 1;
+                      const c = cIdx + 1;
+                      const activeR = hoverGrid ? Math.max(2, hoverGrid.r) : rows;
+                      const activeC = hoverGrid ? hoverGrid.c : cols;
+                      const selected = r <= activeR && c <= activeC;
+                      return (
+                        <button
+                          key={`${r}-${c}`}
+                          type="button"
+                          data-grid-cell={`${r}x${c}`}
+                          aria-label={`${Math.max(2, r)} × ${c}`}
+                          onMouseEnter={() => setHoverGrid({ r, c })}
+                          onFocus={() => setHoverGrid({ r, c })}
+                          onClick={() =>
+                            onConfirm("table", {
+                              rows: Math.max(2, r),
+                              cols: c,
+                            })
+                          }
+                          style={{
+                            borderColor: selected ? "var(--taut-accent)" : "var(--taut-border)",
+                            backgroundColor: selected
+                              ? "color-mix(in srgb, var(--taut-accent) 22%, transparent)"
+                              : "var(--taut-bg)",
+                          }}
+                          className="h-5 w-full rounded-[3px] border transition-colors"
+                        />
+                      );
+                    }),
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="space-y-1">
+                  <span className="block opacity-75">{t("insert.rows")}</span>
+                  <input
+                    ref={firstInputRef}
+                    type="number"
+                    min={2}
+                    max={20}
+                    value={rows}
+                    onChange={(e) => setRows(Number(e.target.value))}
+                    style={{
+                      backgroundColor: "var(--taut-bg)",
+                      borderColor: "var(--taut-border)",
+                      color: "var(--taut-text)",
+                    }}
+                    className="h-8 w-full rounded-md border px-2.5 outline-none"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block opacity-75">{t("insert.cols")}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={12}
+                    value={cols}
+                    onChange={(e) => setCols(Number(e.target.value))}
+                    style={{
+                      backgroundColor: "var(--taut-bg)",
+                      borderColor: "var(--taut-border)",
+                      color: "var(--taut-text)",
+                    }}
+                    className="h-8 w-full rounded-md border px-2.5 outline-none"
+                  />
+                </label>
+              </div>
             </div>
           )}
 

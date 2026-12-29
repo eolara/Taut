@@ -1,0 +1,210 @@
+import { Fragment, type Node as ProseMirrorNode, type Schema } from "@milkdown/kit/prose/model";
+import {
+  type Command,
+  type EditorState,
+  TextSelection,
+  type Transaction,
+} from "@milkdown/kit/prose/state";
+import {
+  addRowAfter,
+  deleteRow,
+  findTable,
+  isInTable,
+  selectionCell,
+  TableMap,
+} from "@milkdown/kit/prose/tables";
+
+interface ActiveTableCellContext {
+  tableNode: ProseMirrorNode;
+  tablePos: number;
+  tableStart: number;
+  row: number;
+  col: number;
+  rowCount: number;
+  colCount: number;
+}
+
+function resolveActiveTableCell(state: EditorState): ActiveTableCellContext | null {
+  if (!isInTable(state)) return null;
+  const table = findTable(state.selection.$from);
+  if (!table) return null;
+
+  let $cell;
+  try {
+    $cell = selectionCell(state);
+  } catch {
+    return null;
+  }
+
+  const map = TableMap.get(table.node);
+  const rect = map.findCell($cell.pos - table.start);
+  return {
+    tableNode: table.node,
+    tablePos: table.pos,
+    tableStart: table.start,
+    row: rect.top,
+    col: rect.left,
+    rowCount: map.height,
+    colCount: map.width,
+  };
+}
+
+function selectCellInTable(tr: Transaction, tablePos: number, row: number, col: number): void {
+  const tableNode = tr.doc.nodeAt(tablePos);
+  if (!tableNode || tableNode.type.name !== "table") return;
+  const map = TableMap.get(tableNode);
+  const safeRow = Math.max(0, Math.min(row, map.height - 1));
+  const safeCol = Math.max(0, Math.min(col, map.width - 1));
+  const cellOffset = map.map[safeRow * map.width + safeCol];
+  if (typeof cellOffset !== "number") return;
+  const targetPos = tablePos + 1 + cellOffset + 1;
+  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(targetPos, tr.doc.content.size))));
+}
+
+/**
+ * Typora-style `Mod+Enter` inside a table:
+ * inserts a new row directly below the active row and focuses its first cell
+ * in a single undoable transaction.
+ */
+export const insertTableRowBelowAndFocus: Command = (state, dispatch) => {
+  const ctx = resolveActiveTableCell(state);
+  if (!ctx) return false;
+
+  let capturedTr: Transaction | null = null;
+  const added = addRowAfter(state, (tr) => {
+    capturedTr = tr;
+  });
+  if (!added || !capturedTr) return false;
+
+  const tr: Transaction = capturedTr;
+  selectCellInTable(tr, ctx.tablePos, ctx.row + 1, 0);
+  dispatch?.(tr.scrollIntoView());
+  return true;
+};
+
+/**
+ * Typora-style `Shift+Mod+Backspace` inside a table:
+ * deletes the active body row cleanly while refusing to destroy the table header row
+ * if it is the only row remaining.
+ */
+export const deleteTableRowSafely: Command = (state, dispatch) => {
+  const ctx = resolveActiveTableCell(state);
+  if (!ctx) return false;
+  if (ctx.rowCount <= 1) return false;
+  // Preserve the GFM header row when deleting via row shortcut.
+  if (ctx.row === 0) return false;
+  return deleteRow(state, dispatch);
+};
+
+/**
+ * Swaps the active body row with the adjacent body row above (`-1`) or below (`1`)
+ * in a single undoable transaction while keeping the header row pinned at index 0.
+ */
+export function moveTableRow(direction: -1 | 1): Command {
+  return (state, dispatch) => {
+    const ctx = resolveActiveTableCell(state);
+    if (!ctx) return false;
+
+    // Row 0 is the GFM `table_header_row`; only body rows (`1..rowCount-1`) can reorder.
+    const targetRow = ctx.row + direction;
+    if (ctx.row < 1 || targetRow < 1 || targetRow >= ctx.tableNode.childCount) {
+      return false;
+    }
+
+    const rows: ProseMirrorNode[] = [];
+    for (let i = 0; i < ctx.tableNode.childCount; i += 1) {
+      rows.push(ctx.tableNode.child(i));
+    }
+    const temp = rows[ctx.row];
+    rows[ctx.row] = rows[targetRow];
+    rows[targetRow] = temp;
+
+    const nextTable = ctx.tableNode.type.create(ctx.tableNode.attrs, Fragment.fromArray(rows));
+    const tr = state.tr.replaceWith(ctx.tablePos, ctx.tablePos + ctx.tableNode.nodeSize, nextTable);
+    selectCellInTable(tr, ctx.tablePos, targetRow, ctx.col);
+    dispatch?.(tr.scrollIntoView());
+    return true;
+  };
+}
+
+/**
+ * Swaps the active column with the adjacent column to the left (`-1`) or right (`1`)
+ * across both the header row and all body rows in one undoable transaction,
+ * preserving cell alignment attributes and inline formatting.
+ */
+export function moveTableColumn(direction: -1 | 1): Command {
+  return (state, dispatch) => {
+    const ctx = resolveActiveTableCell(state);
+    if (!ctx) return false;
+
+    const targetCol = ctx.col + direction;
+    if (targetCol < 0 || targetCol >= ctx.colCount) {
+      return false;
+    }
+
+    const nextRows: ProseMirrorNode[] = [];
+    for (let r = 0; r < ctx.tableNode.childCount; r += 1) {
+      const rowNode = ctx.tableNode.child(r);
+      if (rowNode.childCount !== ctx.colCount) {
+        // Bail cleanly if table has merged/ragged cells.
+        return false;
+      }
+      const cells: ProseMirrorNode[] = [];
+      for (let c = 0; c < rowNode.childCount; c += 1) {
+        cells.push(rowNode.child(c));
+      }
+      const temp = cells[ctx.col];
+      cells[ctx.col] = cells[targetCol];
+      cells[targetCol] = temp;
+      nextRows.push(rowNode.type.create(rowNode.attrs, Fragment.fromArray(cells)));
+    }
+
+    const nextTable = ctx.tableNode.type.create(ctx.tableNode.attrs, Fragment.fromArray(nextRows));
+    const tr = state.tr.replaceWith(ctx.tablePos, ctx.tablePos + ctx.tableNode.nodeSize, nextTable);
+    selectCellInTable(tr, ctx.tablePos, ctx.row, targetCol);
+    dispatch?.(tr.scrollIntoView());
+    return true;
+  };
+}
+
+/**
+ * Builds a schema-valid Milkdown GFM ProseMirror `table` node from a normalized
+ * rectangular 2D string matrix (row 0 becomes `table_header_row` + `table_header`).
+ */
+export function buildProseMirrorTableFromGrid(
+  schema: Schema,
+  grid: readonly (readonly string[])[],
+): ProseMirrorNode | null {
+  if (grid.length < 2) return null;
+  const colCount = grid[0]?.length ?? 0;
+  if (colCount < 1) return null;
+
+  const { table, table_header_row, table_row, table_header, table_cell, paragraph } = schema.nodes;
+  if (!table || !table_row || !table_cell || !paragraph) {
+    return null;
+  }
+
+  const headerRowType = table_header_row ?? table_row;
+  const headerCellType = table_header ?? table_cell;
+
+  const rowNodes: ProseMirrorNode[] = [];
+  for (let r = 0; r < grid.length; r += 1) {
+    const isHeader = r === 0;
+    const cellType = isHeader ? headerCellType : table_cell;
+    const rowType = isHeader ? headerRowType : table_row;
+    const cells: ProseMirrorNode[] = [];
+
+    for (let c = 0; c < colCount; c += 1) {
+      const rawText = (grid[r]?.[c] ?? "").trim();
+      const para = rawText
+        ? paragraph.create(null, schema.text(rawText))
+        : paragraph.createAndFill();
+      const cell = cellType.createAndFill(null, para ? [para] : undefined);
+      if (!cell) return null;
+      cells.push(cell);
+    }
+    rowNodes.push(rowType.create(null, Fragment.fromArray(cells)));
+  }
+
+  return table.create(null, Fragment.fromArray(rowNodes));
+}

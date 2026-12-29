@@ -16,6 +16,12 @@ import {
   TableMap,
 } from "@milkdown/kit/prose/tables";
 import type { EditorView } from "@milkdown/kit/prose/view";
+import {
+  deleteTableRowSafely,
+  insertTableRowBelowAndFocus,
+  moveTableColumn,
+  moveTableRow,
+} from "./tableUtils";
 
 /**
  * Moves the active list item (within its parent list) or top-level document block
@@ -161,6 +167,12 @@ export const editorErgonomicsPlugin: MilkdownPlugin = (ctx) => async () => {
   const ergKeymap = keymap({
     Tab: handleTableTabNext,
     "Shift-Tab": handleTableTabPrev,
+    "Mod-Enter": insertTableRowBelowAndFocus,
+    "Shift-Mod-Backspace": deleteTableRowSafely,
+    "Alt-Shift-ArrowUp": moveTableRow(-1),
+    "Alt-Shift-ArrowDown": moveTableRow(1),
+    "Alt-Shift-ArrowLeft": moveTableColumn(-1),
+    "Alt-Shift-ArrowRight": moveTableColumn(1),
     "Alt-ArrowUp": moveActiveBlockCommand(-1),
     "Alt-ArrowDown": moveActiveBlockCommand(1),
   });
