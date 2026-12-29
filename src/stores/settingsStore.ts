@@ -1,6 +1,14 @@
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { LazyStore } from "@tauri-apps/plugin-store";
 import { create } from "zustand";
+import {
+  getDefaultShortcutTemplate,
+  isShortcutCustomizable,
+  normalizeShortcutTemplate,
+  UNBOUND_SHORTCUT,
+  type ShortcutId,
+  type ShortcutOverrides,
+} from "@/constants/shortcuts";
 import { resolveLocale, type Locale, type LocaleSetting } from "@/i18n";
 import {
   isTauriRuntime,
@@ -122,6 +130,13 @@ interface SettingsStoreState extends SyncedSettingsPayload {
       >
     >,
   ) => Promise<void>;
+  setShortcutOverride: (
+    id: ShortcutId,
+    binding: string | null,
+    options?: { isMac?: boolean; replaceConflictId?: ShortcutId | null },
+  ) => Promise<void>;
+  resetShortcutOverride: (id: ShortcutId) => Promise<void>;
+  resetAllShortcuts: () => Promise<void>;
   applyExternalSettings: (payload: Partial<SyncedSettingsPayload>) => void;
   openSettings: (tab?: SettingsTab) => void;
   setSettingsTab: (tab: SettingsTab) => void;
@@ -237,6 +252,47 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
       return updateSynced(syncedPatch);
     },
     updateImageHostSettings: (patch) => updateSynced(patch),
+    setShortcutOverride: (id, binding, options) => {
+      if (!isShortcutCustomizable(id)) {
+        return Promise.resolve();
+      }
+      const next: ShortcutOverrides = { ...get().shortcutOverrides };
+      const isMac = options?.isMac ?? false;
+      const defaultNorm = normalizeShortcutTemplate(getDefaultShortcutTemplate(id, isMac));
+
+      if (binding === null) {
+        delete next[id];
+      } else if (binding === UNBOUND_SHORTCUT) {
+        next[id] = UNBOUND_SHORTCUT;
+      } else {
+        const normalized = normalizeShortcutTemplate(binding);
+        if (!normalized) {
+          return Promise.resolve();
+        }
+        if (normalized === defaultNorm) {
+          delete next[id];
+        } else {
+          next[id] = normalized;
+        }
+      }
+
+      const conflictId = options?.replaceConflictId;
+      if (conflictId && conflictId !== id && isShortcutCustomizable(conflictId)) {
+        next[conflictId] = UNBOUND_SHORTCUT;
+      }
+
+      return updateSynced({ shortcutOverrides: next });
+    },
+    resetShortcutOverride: (id) => {
+      const current = get().shortcutOverrides;
+      if (!(id in current)) {
+        return Promise.resolve();
+      }
+      const next: ShortcutOverrides = { ...current };
+      delete next[id];
+      return updateSynced({ shortcutOverrides: next });
+    },
+    resetAllShortcuts: () => updateSynced({ shortcutOverrides: {} }),
 
     applyExternalSettings: (payload) => {
       const merged = mergeSettingsPatch(snapshotSynced(get()), payload);

@@ -17,7 +17,6 @@ import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from 
 import {
   executeSourceCommand,
   getSourceSelectedText,
-  moveSelectedSourceLines,
   trySmartPasteUrlInSource,
 } from "./source-commands";
 
@@ -279,19 +278,7 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
         markdown(),
         syntaxHighlighting(tautMarkdownHighlight),
         tautCmTheme,
-        keymap.of([
-          {
-            key: "Alt-ArrowUp",
-            run: (v) => moveSelectedSourceLines(v, -1),
-          },
-          {
-            key: "Alt-ArrowDown",
-            run: (v) => moveSelectedSourceLines(v, 1),
-          },
-          indentWithTab,
-          ...SAFE_SOURCE_DEFAULT_KEYMAP,
-          ...historyKeymap,
-        ]),
+        keymap.of([indentWithTab, ...SAFE_SOURCE_DEFAULT_KEYMAP, ...historyKeymap]),
         EditorView.domEventHandlers({
           paste(event, cmView) {
             const plain = event.clipboardData?.getData("text/plain") ?? "";

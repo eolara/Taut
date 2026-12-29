@@ -55,6 +55,7 @@ export function PdfExportModal() {
   const showHeaderFooter = useSettingsStore((s) => s.pdfShowHeaderFooter);
   const forceLightPaper = useSettingsStore((s) => s.pdfForceLightPaper);
   const updatePdfPreset = useSettingsStore((s) => s.updatePdfPreset);
+  const shortcutOverrides = useSettingsStore((s) => s.shortcutOverrides);
 
   const platform = useEditorStore((s) => s.platform);
   const showNotice = useEditorStore((s) => s.showNotice);
@@ -96,6 +97,7 @@ export function PdfExportModal() {
 
   const activePaper = PAPER_OPTIONS.find((p) => p.value === paperSize) ?? PAPER_OPTIONS[0];
   const isMac = platform === "macos";
+  const printShortcut = formatShortcut("exportPdf", isMac, shortcutOverrides);
 
   const handleExportPdf = async () => {
     if (exporting) return;
@@ -334,7 +336,9 @@ export function PdfExportModal() {
           >
             <Printer className="h-3.5 w-3.5" />
             <span>
-              {t("export.pdfSystemPrint")} ({formatShortcut("exportPdf", isMac)})
+              {printShortcut
+                ? `${t("export.pdfSystemPrint")} (${printShortcut})`
+                : t("export.pdfSystemPrint")}
             </span>
           </button>
 

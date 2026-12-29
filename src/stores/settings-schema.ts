@@ -1,4 +1,5 @@
 import type { LazyStore } from "@tauri-apps/plugin-store";
+import { sanitizeShortcutOverrides, type ShortcutOverrides } from "@/constants/shortcuts";
 import { isValidLocaleSetting, type LocaleSetting } from "@/i18n";
 import type {
   ImageHostProvider,
@@ -45,6 +46,7 @@ export interface SyncedSettingsPayload {
   githubBranch: string;
   githubPathTemplate: string;
   githubCustomDomain: string;
+  shortcutOverrides: ShortcutOverrides;
 }
 
 export type SettingKey = keyof SyncedSettingsPayload;
@@ -138,6 +140,24 @@ function parseOptionalTrimmedString(raw: unknown): string | null | undefined {
   if (typeof raw === "string") {
     const trimmed = raw.trim();
     return trimmed.length > 0 ? trimmed : null;
+  }
+  return undefined;
+}
+
+function parseShortcutOverrides(raw: unknown): ShortcutOverrides | undefined {
+  if (typeof raw === "string") {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return sanitizeShortcutOverrides(parsed);
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  }
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    return sanitizeShortcutOverrides(raw);
   }
   return undefined;
 }
@@ -334,6 +354,14 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
   githubBranch: stringFieldSpec("githubBranch", "main"),
   githubPathTemplate: stringFieldSpec("githubPathTemplate", "images/{year}/{month}/{hash}.{ext}"),
   githubCustomDomain: stringFieldSpec("githubCustomDomain", ""),
+  shortcutOverrides: {
+    localKey: "taut.shortcutOverrides",
+    storeKey: "shortcutOverrides",
+    defaultValue: {},
+    parse: parseShortcutOverrides,
+    toLocalString: (v) => JSON.stringify(v),
+    toStoreValue: identity,
+  },
 };
 
 export const SETTING_KEYS = Object.keys(SETTING_SPECS) as SettingKey[];

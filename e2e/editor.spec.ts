@@ -786,4 +786,100 @@ test.describe("Taut core editor E2E regressions", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("15. Custom shortcuts record, detect & replace conflicts, sync menus, execute live, persist, and reset", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    await page.keyboard.press("Control+,");
+    const settingsDialog = page.getByRole("dialog", { name: /Preferences|偏好设置/i });
+    await expect(settingsDialog).toBeVisible();
+    await settingsDialog.getByRole("button", { name: /Shortcuts|快捷键/i }).click();
+
+    const resetAllBtn = settingsDialog.getByTestId("shortcuts-reset-all");
+    await expect(resetAllBtn).toBeDisabled();
+
+    // 1. Esc cancels active recording WITHOUT closing Preferences modal
+    const boldBtn = settingsDialog.locator('[data-shortcut-id="bold"]');
+    await boldBtn.scrollIntoViewIfNeeded();
+    await expect(boldBtn).toHaveText("Ctrl+B");
+    await boldBtn.click();
+    await expect(boldBtn).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await expect(boldBtn).toHaveAttribute("aria-pressed", "false");
+    await expect(settingsDialog).toBeVisible();
+
+    // 2. System-reserved conflict (Ctrl+C) shows warning without Replace action
+    await boldBtn.click();
+    await page.keyboard.press("Control+c");
+    const conflictBanner = settingsDialog.getByTestId("shortcut-conflict-banner");
+    await expect(conflictBanner).toBeVisible();
+    await expect(settingsDialog.getByTestId("shortcut-conflict-replace")).toHaveCount(0);
+    await settingsDialog.getByTestId("shortcut-conflict-cancel").click();
+    await expect(conflictBanner).toBeHidden();
+
+    // 3. Rebind Bold -> Ctrl+Alt+B, verify menu sync and live execution in editor
+    await boldBtn.click();
+    await page.keyboard.press("Control+Alt+b");
+    await expect(boldBtn).toHaveText("Ctrl+Alt+B");
+    await expect(settingsDialog.locator('[data-shortcut-reset="bold"]')).toBeVisible();
+    await expect(resetAllBtn).toBeEnabled();
+
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toBeHidden();
+
+    // Titlebar Format menu reflects updated Ctrl+Alt+B immediately
+    const formatMenuBtn = page.getByRole("menuitem", { name: /^(Format|格式)$/i });
+    await formatMenuBtn.click();
+    const boldMenuItem = page.getByRole("menuitem", { name: /Strong|加粗/i });
+    await expect(boldMenuItem).toContainText("Ctrl+Alt+B");
+    await page.keyboard.press("Escape");
+
+    // In Source Mode, displaced default Ctrl+B does nothing, while new Ctrl+Alt+B bolds selection
+    await page.keyboard.press("Control+/");
+    const cmContent = page.locator(".cm-content");
+    await expect(cmContent).toBeVisible();
+    await cmContent.click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText("customkey");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Control+b");
+    await expect(cmContent).toHaveText("customkey");
+    await page.keyboard.press("Control+Alt+b");
+    await expect(cmContent).toHaveText("**customkey**");
+
+    await page.keyboard.press("Control+/");
+    await expect(page.locator(".ProseMirror strong")).toContainText("customkey");
+
+    // 4. Reload verifies persistence, conflict Replace unbinds previous owner, and Reset All restores defaults
+    await page.reload();
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+    await page.keyboard.press("Control+,");
+    await expect(settingsDialog).toBeVisible();
+    await settingsDialog.getByRole("button", { name: /Shortcuts|快捷键/i }).click();
+
+    await expect(settingsDialog.locator('[data-shortcut-id="bold"]')).toHaveText("Ctrl+Alt+B");
+
+    const italicBtn = settingsDialog.locator('[data-shortcut-id="italic"]');
+    await italicBtn.scrollIntoViewIfNeeded();
+    await italicBtn.click();
+    await page.keyboard.press("Control+Alt+b");
+    await expect(settingsDialog.getByTestId("shortcut-conflict-banner")).toBeVisible();
+    await settingsDialog.getByTestId("shortcut-conflict-replace").click();
+
+    await expect(italicBtn).toHaveText("Ctrl+Alt+B");
+    await expect(settingsDialog.locator('[data-shortcut-id="bold"]')).toHaveText(/Unset|未绑定/i);
+
+    await settingsDialog.getByTestId("shortcuts-reset-all").click();
+    await expect(settingsDialog.locator('[data-shortcut-id="bold"]')).toHaveText("Ctrl+B");
+    await expect(settingsDialog.locator('[data-shortcut-id="italic"]')).toHaveText("Ctrl+I");
+    await expect(settingsDialog.getByTestId("shortcuts-reset-all")).toBeDisabled();
+
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toBeHidden();
+    expect(errors).toEqual([]);
+  });
 });

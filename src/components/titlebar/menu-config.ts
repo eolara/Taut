@@ -1,5 +1,5 @@
 import type { EditorCommandId } from "@/components/editor/editor-commands";
-import { formatShortcut } from "@/constants/shortcuts";
+import { formatShortcut, type ShortcutOverrides } from "@/constants/shortcuts";
 import type { Locale, TranslationKey } from "@/i18n";
 import {
   createNewDocumentWithGuard,
@@ -51,6 +51,7 @@ export interface BuildMenuGroupsParams {
   t: TranslateFn;
   locale: Locale;
   isMac: boolean;
+  shortcutOverrides?: ShortcutOverrides;
   sidebarOpen: boolean;
   mode: EditorMode;
   focusMode: boolean;
@@ -79,6 +80,7 @@ export function buildMenuGroups(params: BuildMenuGroupsParams): MenuGroup[] {
     t,
     locale,
     isMac,
+    shortcutOverrides,
     sidebarOpen,
     mode,
     focusMode,
@@ -102,7 +104,8 @@ export function buildMenuGroups(params: BuildMenuGroupsParams): MenuGroup[] {
     onToggleTypewriterMode,
   } = params;
 
-  const sc = (id: Parameters<typeof formatShortcut>[0]) => formatShortcut(id, isMac);
+  const sc = (id: Parameters<typeof formatShortcut>[0]) =>
+    formatShortcut(id, isMac, shortcutOverrides) || undefined;
 
   return [
     {

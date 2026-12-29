@@ -26,7 +26,9 @@ import {
   Workflow,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { formatShortcut, type ShortcutId } from "@/constants/shortcuts";
 import { useI18n } from "@/i18n/useI18n";
+import { useSettingsStore } from "@/stores/settingsStore";
 import type { EditorCommandId } from "./editor-commands";
 import { BLOCK_COPY_EVENT, BLOCK_DELETE_EVENT } from "./milkdown/blockNodeUtils";
 
@@ -58,6 +60,9 @@ export function EditorContextMenu({
   onExecute,
 }: EditorContextMenuProps) {
   const { t } = useI18n();
+  const shortcutOverrides = useSettingsStore((s) => s.shortcutOverrides);
+  const isMac = modKey === "⌘";
+  const sc = (id: ShortcutId) => formatShortcut(id, isMac, shortcutOverrides);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [coords, setCoords] = useState<{ left: number; top: number; maxHeight: number }>({
     left: VIEWPORT_MARGIN,
@@ -224,7 +229,7 @@ export function EditorContextMenu({
           <Scissors className="h-3.5 w-3.5 opacity-70" />
           {t("menu.cut")}
         </span>
-        <span className="opacity-50">{modKey}+X</span>
+        <span className="opacity-50">{sc("cut")}</span>
       </button>
       <button
         type="button"
@@ -237,7 +242,7 @@ export function EditorContextMenu({
           <Copy className="h-3.5 w-3.5 opacity-70" />
           {t("menu.copy")}
         </span>
-        <span className="opacity-50">{modKey}+C</span>
+        <span className="opacity-50">{sc("copy")}</span>
       </button>
       <button
         type="button"
@@ -247,7 +252,7 @@ export function EditorContextMenu({
         className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="pl-5">{t("menu.copyAsMarkdown")}</span>
-        <span className="opacity-50">{modKey}+Shift+C</span>
+        {sc("copyAsMarkdown") && <span className="opacity-50">{sc("copyAsMarkdown")}</span>}
       </button>
       <button
         type="button"
@@ -266,7 +271,7 @@ export function EditorContextMenu({
         className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="pl-5">{t("menu.paste")}</span>
-        <span className="opacity-50">{modKey}+V</span>
+        <span className="opacity-50">{sc("paste")}</span>
       </button>
 
       <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
@@ -366,7 +371,7 @@ export function EditorContextMenu({
           <Quote className="h-3.5 w-3.5 opacity-70" />
           {t("menu.blockquote")}
         </span>
-        <span className="opacity-50">{modKey}+Shift+Q</span>
+        {sc("blockquote") && <span className="opacity-50">{sc("blockquote")}</span>}
       </button>
       <button
         type="button"
@@ -403,7 +408,7 @@ export function EditorContextMenu({
           <List className="h-3.5 w-3.5 opacity-70" />
           {t("menu.bulletList")}
         </span>
-        <span className="opacity-50">{modKey}+Shift+]</span>
+        {sc("bulletList") && <span className="opacity-50">{sc("bulletList")}</span>}
       </button>
       <button
         type="button"
@@ -416,7 +421,7 @@ export function EditorContextMenu({
           <ListOrdered className="h-3.5 w-3.5 opacity-70" />
           {t("menu.orderedList")}
         </span>
-        <span className="opacity-50">{modKey}+Shift+[</span>
+        {sc("orderedList") && <span className="opacity-50">{sc("orderedList")}</span>}
       </button>
       <button
         type="button"
@@ -429,7 +434,7 @@ export function EditorContextMenu({
           <ListChecks className="h-3.5 w-3.5 opacity-70" />
           {t("menu.taskList")}
         </span>
-        <span className="opacity-50">{modKey}+Shift+X</span>
+        {sc("taskList") && <span className="opacity-50">{sc("taskList")}</span>}
       </button>
 
       <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
@@ -445,7 +450,7 @@ export function EditorContextMenu({
           <Table className="h-3.5 w-3.5 opacity-70" />
           {t("menu.insertTable")}
         </span>
-        <span className="opacity-50">{modKey}+T</span>
+        {sc("insertTable") && <span className="opacity-50">{sc("insertTable")}</span>}
       </button>
       <button
         type="button"
@@ -458,7 +463,7 @@ export function EditorContextMenu({
           <Code2 className="h-3.5 w-3.5 opacity-70" />
           {t("menu.codeBlock")}
         </span>
-        <span className="opacity-50">{modKey}+Shift+K</span>
+        {sc("codeBlock") && <span className="opacity-50">{sc("codeBlock")}</span>}
       </button>
       <button
         type="button"
@@ -471,7 +476,7 @@ export function EditorContextMenu({
           <Sigma className="h-3.5 w-3.5 opacity-70" />
           {t("menu.mathBlock")}
         </span>
-        <span className="opacity-50">{modKey}+Shift+M</span>
+        {sc("mathBlock") && <span className="opacity-50">{sc("mathBlock")}</span>}
       </button>
       <button
         type="button"
@@ -496,7 +501,7 @@ export function EditorContextMenu({
           <Image className="h-3.5 w-3.5 opacity-70" />
           {t("menu.image")}
         </span>
-        <span className="opacity-50">{modKey}+Shift+I</span>
+        {sc("image") && <span className="opacity-50">{sc("image")}</span>}
       </button>
       <button
         type="button"

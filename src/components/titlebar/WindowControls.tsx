@@ -2,6 +2,7 @@ import { AlignCenterVertical, Code2, Copy, Focus, Minus, Square, X } from "lucid
 import { formatShortcut } from "@/constants/shortcuts";
 import { useI18n } from "@/i18n/useI18n";
 import type { EditorMode } from "@/stores/editorStore";
+import { useSettingsStore } from "@/stores/settingsStore";
 
 export interface WindowControlsProps {
   isMac: boolean;
@@ -31,7 +32,9 @@ export function WindowControls({
   onClose,
 }: WindowControlsProps) {
   const { t } = useI18n();
-  const sourceShortcut = formatShortcut("sourceMode", isMac);
+  const shortcutOverrides = useSettingsStore((s) => s.shortcutOverrides);
+  const sourceShortcut =
+    formatShortcut("sourceMode", isMac, shortcutOverrides) || t("shortcuts.unset");
 
   return (
     <div className="flex h-full shrink-0 items-center">

@@ -47,6 +47,7 @@ export function Titlebar({
   const openAbout = useSettingsStore((s) => s.openAbout);
   const openQuickOpen = useSettingsStore((s) => s.openQuickOpen);
   const openPdfExport = useSettingsStore((s) => s.openPdfExport);
+  const shortcutOverrides = useSettingsStore((s) => s.shortcutOverrides);
   const refreshRecent = useRecentStore((s) => s.refreshRecent);
 
   const { t, locale } = useI18n();
@@ -178,6 +179,7 @@ export function Titlebar({
     t,
     locale,
     isMac,
+    shortcutOverrides,
     sidebarOpen,
     mode,
     focusMode,
@@ -201,8 +203,10 @@ export function Titlebar({
     onToggleTypewriterMode: toggleTypewriterMode,
   });
 
-  const sidebarShortcut = formatShortcut("showSidebar", isMac);
-  const newWindowShortcut = formatShortcut("newWindow", isMac);
+  const sidebarShortcut =
+    formatShortcut("showSidebar", isMac, shortcutOverrides) || t("shortcuts.unset");
+  const newWindowShortcut =
+    formatShortcut("newWindow", isMac, shortcutOverrides) || t("shortcuts.unset");
 
   return (
     <header

@@ -1,6 +1,14 @@
 import { useEffect, type RefObject } from "react";
 import type { EditorCommandId } from "@/components/editor/editor-commands";
 import type { EditorContainerHandle } from "@/components/editor/EditorContainer";
+import {
+  findShortcutConflict,
+  getDefaultShortcutTemplate,
+  getEffectiveShortcutTemplate,
+  matchShortcutEvent,
+  type ShortcutId,
+  type ShortcutOverrides,
+} from "@/constants/shortcuts";
 import type { TranslationKey } from "@/i18n";
 import {
   closeTabWithGuard,
@@ -27,66 +35,113 @@ export function isInputControlFocused(target: EventTarget | null): boolean {
   return Boolean(target.closest('[role="dialog"], .taut-code-block .cm-content'));
 }
 
-const MOD_PLAIN_CODE_COMMANDS: Readonly<Record<string, EditorCommandId>> = {
-  Digit1: "paragraph.heading1",
-  Digit2: "paragraph.heading2",
-  Digit3: "paragraph.heading3",
-  Digit4: "paragraph.heading4",
-  Digit5: "paragraph.heading5",
-  Digit6: "paragraph.heading6",
-  Digit0: "paragraph.paragraph",
-  Equal: "paragraph.upgradeHeading",
-  Minus: "paragraph.downgradeHeading",
-  Backslash: "format.clearFormat",
+const APP_SHORTCUT_IDS: readonly ShortcutId[] = [
+  "sourceMode",
+  "preferences",
+  "searchWorkspace",
+  "find",
+  "replace",
+  "exportPdf",
+  "showSidebar",
+  "newWindow",
+  "newDocument",
+  "openFolder",
+  "open",
+  "quickOpen",
+  "closeTab",
+  "reopenClosedTab",
+  "nextTab",
+  "saveAs",
+  "save",
+];
+
+const EDITOR_SHORTCUT_COMMANDS: Readonly<Partial<Record<ShortcutId, EditorCommandId>>> = {
+  copyAsMarkdown: "edit.copyAsMarkdown",
+  moveBlockUp: "edit.moveBlockUp",
+  moveBlockDown: "edit.moveBlockDown",
+  heading1: "paragraph.heading1",
+  heading2: "paragraph.heading2",
+  heading3: "paragraph.heading3",
+  heading4: "paragraph.heading4",
+  heading5: "paragraph.heading5",
+  heading6: "paragraph.heading6",
+  paragraph: "paragraph.paragraph",
+  upgradeHeading: "paragraph.upgradeHeading",
+  downgradeHeading: "paragraph.downgradeHeading",
+  insertTable: "paragraph.table",
+  codeBlock: "paragraph.codeBlock",
+  mathBlock: "paragraph.mathBlock",
+  blockquote: "paragraph.blockquote",
+  orderedList: "paragraph.orderedList",
+  bulletList: "paragraph.bulletList",
+  taskList: "paragraph.taskList",
+  bold: "format.bold",
+  italic: "format.italic",
+  strikethrough: "format.strikethrough",
+  inlineCode: "format.inlineCode",
+  link: "format.link",
+  image: "format.image",
+  clearFormat: "format.clearFormat",
 };
 
-const MOD_PLAIN_KEY_COMMANDS: Readonly<Record<string, EditorCommandId>> = {
-  t: "paragraph.table",
-  b: "format.bold",
-  i: "format.italic",
-  k: "format.link",
-};
-
-const MOD_SHIFT_CODE_COMMANDS: Readonly<Record<string, EditorCommandId>> = {
-  BracketLeft: "paragraph.orderedList",
-  BracketRight: "paragraph.bulletList",
-  Backquote: "format.inlineCode",
-};
-
-const MOD_SHIFT_KEY_COMMANDS: Readonly<Record<string, EditorCommandId>> = {
-  c: "edit.copyAsMarkdown",
-  k: "paragraph.codeBlock",
-  m: "paragraph.mathBlock",
-  q: "paragraph.blockquote",
-  x: "paragraph.taskList",
-  i: "format.image",
-};
+const EDITOR_SHORTCUT_ENTRIES = Object.entries(EDITOR_SHORTCUT_COMMANDS) as Array<
+  [ShortcutId, EditorCommandId]
+>;
 
 /**
- * Resolves editor formatting/paragraph keyboard shortcuts (excluding app-level file/view shortcuts).
+ * Resolves app-level keyboard shortcuts (file, tabs, search, print, view, preferences)
+ * against the active user `shortcutOverrides`.
  */
-export function matchEditorCommandShortcut(event: KeyboardEvent): EditorCommandId | null {
-  const mod = event.ctrlKey || event.metaKey;
-  const key = event.key.toLowerCase();
-  const code = event.code;
-
-  if (!mod && event.altKey && event.shiftKey && code === "Digit5") {
-    return "format.strikethrough";
+export function matchAppShortcut(
+  event: KeyboardEvent,
+  overrides?: ShortcutOverrides,
+  isMac = false,
+): ShortcutId | null {
+  for (const id of APP_SHORTCUT_IDS) {
+    const template = getEffectiveShortcutTemplate(id, isMac, overrides);
+    if (template && matchShortcutEvent(event, template)) {
+      return id;
+    }
   }
+  return null;
+}
 
-  if (!mod && event.altKey && !event.shiftKey && (code === "ArrowUp" || code === "ArrowDown")) {
-    return code === "ArrowUp" ? "edit.moveBlockUp" : "edit.moveBlockDown";
+/**
+ * Resolves editor formatting/paragraph keyboard shortcuts (excluding app-level file/view shortcuts),
+ * honoring any user `shortcutOverrides`.
+ */
+export function matchEditorCommandShortcut(
+  event: KeyboardEvent,
+  overrides?: ShortcutOverrides,
+  isMac = false,
+): EditorCommandId | null {
+  for (const [id, commandId] of EDITOR_SHORTCUT_ENTRIES) {
+    const template = getEffectiveShortcutTemplate(id, isMac, overrides);
+    if (template && matchShortcutEvent(event, template)) {
+      return commandId;
+    }
   }
+  return null;
+}
 
-  if (!mod || event.altKey) {
-    return null;
+/**
+ * Returns true if the event hits the default binding of an editor shortcut that the user
+ * has explicitly overridden or cleared, so Milkdown/CodeMirror built-in keymaps don't fire it.
+ */
+function isDisplacedDefaultEditorShortcut(
+  event: KeyboardEvent,
+  overrides: ShortcutOverrides,
+  isMac: boolean,
+): boolean {
+  for (const [id] of EDITOR_SHORTCUT_ENTRIES) {
+    if (!(id in overrides)) continue;
+    const defaultTemplate = getDefaultShortcutTemplate(id, isMac);
+    const effectiveTemplate = getEffectiveShortcutTemplate(id, isMac, overrides);
+    if (effectiveTemplate !== defaultTemplate && matchShortcutEvent(event, defaultTemplate)) {
+      return true;
+    }
   }
-
-  if (!event.shiftKey) {
-    return MOD_PLAIN_CODE_COMMANDS[code] ?? MOD_PLAIN_KEY_COMMANDS[key] ?? null;
-  }
-
-  return MOD_SHIFT_CODE_COMMANDS[code] ?? MOD_SHIFT_KEY_COMMANDS[key] ?? null;
+  return false;
 }
 
 export interface UseGlobalShortcutsParams {
@@ -96,7 +151,8 @@ export interface UseGlobalShortcutsParams {
 }
 
 /**
- * Registers application-wide keyboard shortcuts (file, tabs, search, view, paragraph & format).
+ * Registers application-wide keyboard shortcuts (file, tabs, search, view, paragraph & format)
+ * in the capture phase so user-rebound bindings override ProseMirror/CodeMirror default keymaps.
  */
 export function useGlobalShortcuts({
   editorRef,
@@ -112,135 +168,159 @@ export function useGlobalShortcuts({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing) return;
 
-      const mod = event.ctrlKey || event.metaKey;
-      const key = event.key.toLowerCase();
-      const code = event.code;
-      const tr = translateRef.current;
-
       // Block all global document/tab/view shortcuts while a modal dialog is open so
-      // pressing Ctrl+N, Ctrl+/, Ctrl+W, Ctrl+Tab, etc. never mutates background tabs.
+      // pressing Ctrl+N, Ctrl+/, Ctrl+W, Ctrl+Tab, etc. never mutates background tabs
+      // or interferes with shortcut recording inside SettingsModal.
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
         return;
       }
 
-      // Non-mod editor shortcuts (Alt+Shift+5, Alt+Up/Down)
-      if (!mod) {
-        if (event.defaultPrevented || isInputControlFocused(event.target)) return;
-        const editorCmd = matchEditorCommandShortcut(event);
+      const overrides = useSettingsStore.getState().shortcutOverrides;
+      const isMac = useEditorStore.getState().platform === "macos";
+      const tr = translateRef.current;
+
+      const appShortcut = matchAppShortcut(event, overrides, isMac);
+      if (appShortcut) {
+        switch (appShortcut) {
+          case "sourceMode":
+            event.preventDefault();
+            event.stopPropagation();
+            toggleMode();
+            return;
+          case "preferences":
+            event.preventDefault();
+            event.stopPropagation();
+            toggleSettings();
+            return;
+          case "searchWorkspace":
+            event.preventDefault();
+            event.stopPropagation();
+            onOpenWorkspaceSearch();
+            return;
+          case "find":
+            event.preventDefault();
+            event.stopPropagation();
+            editorRef.current?.openFind();
+            return;
+          case "replace":
+            event.preventDefault();
+            event.stopPropagation();
+            editorRef.current?.openReplace();
+            return;
+          case "exportPdf":
+            event.preventDefault();
+            event.stopPropagation();
+            void exportPrintToPdf();
+            return;
+          case "showSidebar":
+            event.preventDefault();
+            event.stopPropagation();
+            void toggleSidebarOpen();
+            return;
+          case "newWindow":
+            event.preventDefault();
+            event.stopPropagation();
+            void openNewWindow();
+            return;
+          case "newDocument":
+            event.preventDefault();
+            event.stopPropagation();
+            void createNewDocumentWithGuard(tr);
+            return;
+          case "openFolder":
+            event.preventDefault();
+            event.stopPropagation();
+            void openWorkspaceWithDialog(tr);
+            return;
+          case "open":
+            event.preventDefault();
+            event.stopPropagation();
+            void openDocumentWithGuard(tr);
+            return;
+          case "quickOpen":
+            event.preventDefault();
+            event.stopPropagation();
+            toggleQuickOpen();
+            return;
+          case "closeTab": {
+            const state = useEditorStore.getState();
+            if (state.tabs.length > 1) {
+              event.preventDefault();
+              event.stopPropagation();
+              void closeTabWithGuard(state.activeTabId, tr);
+              return;
+            }
+            break;
+          }
+          case "reopenClosedTab":
+            event.preventDefault();
+            event.stopPropagation();
+            void reopenLastClosedTab(tr);
+            return;
+          case "nextTab": {
+            const state = useEditorStore.getState();
+            if (state.tabs.length > 1) {
+              event.preventDefault();
+              event.stopPropagation();
+              state.cycleTab(1);
+              return;
+            }
+            break;
+          }
+          case "saveAs":
+            event.preventDefault();
+            event.stopPropagation();
+            void saveDocumentAs(tr);
+            return;
+          case "save":
+            event.preventDefault();
+            event.stopPropagation();
+            void saveCurrentDocument(tr);
+            return;
+          default:
+            break;
+        }
+      }
+
+      // Skip editor formatting/paragraph shortcuts while typing in inputs, dialogs, or embedded code blocks.
+      if (!isInputControlFocused(event.target)) {
+        const editorCmd = matchEditorCommandShortcut(event, overrides, isMac);
         if (editorCmd) {
           event.preventDefault();
+          event.stopPropagation();
           void editorRef.current?.executeCommand(editorCmd);
-        }
-        return;
-      }
-
-      // Application-level file, search, tab, print & view shortcuts
-      if (key === "/") {
-        event.preventDefault();
-        toggleMode();
-        return;
-      }
-      if (key === ",") {
-        event.preventDefault();
-        toggleSettings();
-        return;
-      }
-      if (event.shiftKey && key === "f") {
-        event.preventDefault();
-        onOpenWorkspaceSearch();
-        return;
-      }
-      if (!event.shiftKey && key === "f") {
-        event.preventDefault();
-        editorRef.current?.openFind();
-        return;
-      }
-      if (!event.shiftKey && key === "h") {
-        event.preventDefault();
-        editorRef.current?.openReplace();
-        return;
-      }
-      if (!event.shiftKey && key === "p") {
-        event.preventDefault();
-        void exportPrintToPdf();
-        return;
-      }
-      if (event.shiftKey && key === "l") {
-        event.preventDefault();
-        void toggleSidebarOpen();
-        return;
-      }
-      if (event.shiftKey && key === "n") {
-        event.preventDefault();
-        void openNewWindow();
-        return;
-      }
-      if (!event.shiftKey && key === "n") {
-        event.preventDefault();
-        void createNewDocumentWithGuard(tr);
-        return;
-      }
-      if (event.shiftKey && key === "o") {
-        event.preventDefault();
-        void openWorkspaceWithDialog(tr);
-        return;
-      }
-      if (!event.shiftKey && key === "o") {
-        event.preventDefault();
-        void openDocumentWithGuard(tr);
-        return;
-      }
-      if (!event.shiftKey && !event.altKey && key === "e") {
-        event.preventDefault();
-        toggleQuickOpen();
-        return;
-      }
-      if (!event.shiftKey && !event.altKey && key === "w") {
-        const state = useEditorStore.getState();
-        if (state.tabs.length > 1) {
-          event.preventDefault();
-          void closeTabWithGuard(state.activeTabId, tr);
           return;
         }
       }
-      if (event.shiftKey && !event.altKey && key === "t") {
-        event.preventDefault();
-        void reopenLastClosedTab(tr);
-        return;
-      }
-      if (code === "Tab" && !event.altKey) {
+
+      // Preserve Ctrl+Shift+Tab / Cmd+Shift+Tab reverse tab cycling when nextTab keeps its default
+      // and no other shortcut claims {mod}+Shift+Tab.
+      if (
+        getEffectiveShortcutTemplate("nextTab", isMac, overrides) === "{mod}+Tab" &&
+        matchShortcutEvent(event, "{mod}+Shift+Tab") &&
+        !findShortcutConflict("nextTab", "{mod}+Shift+Tab", isMac, overrides)
+      ) {
         const state = useEditorStore.getState();
         if (state.tabs.length > 1) {
           event.preventDefault();
-          state.cycleTab(event.shiftKey ? -1 : 1);
+          event.stopPropagation();
+          state.cycleTab(-1);
           return;
         }
       }
-      if (event.shiftKey && key === "s") {
-        event.preventDefault();
-        void saveDocumentAs(tr);
-        return;
-      }
-      if (!event.shiftKey && key === "s") {
-        event.preventDefault();
-        void saveCurrentDocument(tr);
-        return;
-      }
 
-      // Skip editor formatting/paragraph shortcuts while typing in inputs, modals, or dialogs
-      if (isInputControlFocused(event.target)) {
-        return;
-      }
-
-      const editorCmd = matchEditorCommandShortcut(event);
-      if (editorCmd) {
+      // Prevent ProseMirror / CodeMirror built-in keymaps from firing a displaced default shortcut.
+      if (
+        !isInputControlFocused(event.target) &&
+        isDisplacedDefaultEditorShortcut(event, overrides, isMac)
+      ) {
         event.preventDefault();
-        void editorRef.current?.executeCommand(editorCmd);
+        event.stopPropagation();
       }
     };
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
   }, [
     editorRef,
     onOpenWorkspaceSearch,
