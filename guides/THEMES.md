@@ -72,14 +72,15 @@ Custom themes are injected on top of the base layout styles. Override any subset
 
 ### Code Syntax Highlighting (CodeMirror 6)
 
-| Variable             | Token Group                       | Default (`taut-light`) |
-| :------------------- | :-------------------------------- | :--------------------- |
-| `--taut-syn-keyword` | Keywords, control flow, operators | `#cf222e`              |
-| `--taut-syn-fn`      | Function and method names         | `#8250df`              |
-| `--taut-syn-const`   | Numbers, booleans, constants      | `#0550ae`              |
-| `--taut-syn-type`    | Types, classes, interfaces        | `#0550ae`              |
-| `--taut-syn-string`  | String literals                   | `#0a3069`              |
-| `--taut-syn-comment` | Comments                          | `#6e7781`              |
+| Variable             | Token Group                                             | Default (`taut-light`) |
+| :------------------- | :------------------------------------------------------ | :--------------------- |
+| `--taut-syn-keyword` | Keywords, control flow, operators, diff deletions       | `#cf222e`              |
+| `--taut-syn-prop`    | YAML/JSON/CSS keys, HTML/XML tag names, diff insertions | `#116329`              |
+| `--taut-syn-fn`      | Functions, methods, macros, labels, decorators          | `#8250df`              |
+| `--taut-syn-const`   | Numbers, booleans, null, HTML attributes, constants     | `#0550ae`              |
+| `--taut-syn-type`    | Types, classes, interfaces                              | `#0550ae`              |
+| `--taut-syn-string`  | String literals                                         | `#0a3069`              |
+| `--taut-syn-comment` | Comments                                                | `#6e7781`              |
 
 > **Tip for Dark Themes**: Include `color-scheme: dark;` inside `:root` so native scrollbars and form controls match your palette.
 

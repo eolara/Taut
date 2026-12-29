@@ -1,5 +1,10 @@
+import { HighlightStyle } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 import { describe, expect, it } from "vitest";
-import { normalizeLanguageAlias } from "@/components/editor/milkdown/cmCodeBlockLoader";
+import {
+  createCodeBlockHighlightStyle,
+  normalizeLanguageAlias,
+} from "@/components/editor/milkdown/cmCodeBlockLoader";
 import { inferImageExtension } from "@/components/editor/milkdown/imagePastePlugin";
 import { applyActiveTheme, BUILTIN_THEMES } from "@/services/theme-manager";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -43,6 +48,36 @@ describe("Phase 3 writing enhancements (image paste, themes, language aliases)",
     await useSettingsStore.getState().setThemeId("taut-light");
     expect(useSettingsStore.getState().themeId).toBe("github");
     expect(document.documentElement.dataset.theme).toBe("github");
+  });
+
+  it("highlights YAML/JSON keys, booleans, HTML tags/attrs, Rust macros, and Diff markers", () => {
+    const style = createCodeBlockHighlightStyle(HighlightStyle, tags);
+
+    // YAML keys (definition(propertyName)) and JSON/CSS keys (propertyName)
+    expect(style.style([tags.definition(tags.propertyName)])).toBeTruthy();
+    expect(style.style([tags.propertyName])).toBeTruthy();
+    // Booleans, null, numbers, and HTML/Shell attribute names
+    expect(style.style([tags.bool])).toBeTruthy();
+    expect(style.style([tags.null])).toBeTruthy();
+    expect(style.style([tags.attributeName])).toBeTruthy();
+    // HTML tag names, Rust macros/attributes, YAML block header, Diff markers
+    expect(style.style([tags.tagName])).toBeTruthy();
+    expect(style.style([tags.macroName])).toBeTruthy();
+    expect(style.style([tags.meta])).toBeTruthy();
+    expect(style.style([tags.special(tags.string)])).toBeTruthy();
+    expect(style.style([tags.inserted])).toBeTruthy();
+    expect(style.style([tags.deleted])).toBeTruthy();
+
+    // Distinct semantic categories get distinct highlight classes (not collapsed into plain text)
+    const propClass = style.style([tags.definition(tags.propertyName)]);
+    const boolClass = style.style([tags.bool]);
+    const stringClass = style.style([tags.string]);
+    const varClass = style.style([tags.variableName]);
+    expect(propClass).not.toBe(varClass);
+    expect(boolClass).not.toBe(varClass);
+    expect(propClass).not.toBe(boolClass);
+    expect(propClass).not.toBe(stringClass);
+    expect(style.style([tags.inserted])).not.toBe(style.style([tags.deleted]));
   });
 
   it("persists image save strategy preference in settingsStore", async () => {

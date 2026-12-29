@@ -13,6 +13,7 @@
   --taut-frontmatter-border: #d0d7de;
   --taut-blockquote-border: #d0d7de;
   --taut-syn-keyword: #cf222e;
+  --taut-syn-prop: #116329;
   --taut-syn-fn: #8250df;
   --taut-syn-const: #0550ae;
   --taut-syn-type: #0550ae;
@@ -54,7 +55,7 @@
   font-weight: 600;
 }
 
-[data-theme="github"] .taut-editor .ProseMirror blockquote {
+[data-theme="github"] .taut-editor .ProseMirror blockquote:not([data-callout]) {
   border-left-width: 0.25em;
   color: #59636e;
 }

@@ -110,7 +110,11 @@ const tautMarkdownHighlight = HighlightStyle.define([
   { tag: tags.strikethrough, textDecoration: "line-through", opacity: "0.7" },
   { tag: tags.link, color: "var(--taut-accent)", textDecoration: "underline" },
   { tag: tags.url, color: "var(--taut-accent)" },
-  { tag: tags.monospace, color: "#0f766e", backgroundColor: "var(--taut-code-bg)" },
+  {
+    tag: tags.monospace,
+    color: "var(--taut-syn-prop, var(--taut-accent))",
+    backgroundColor: "var(--taut-code-bg)",
+  },
   { tag: tags.quote, color: "var(--taut-text-muted)", fontStyle: "italic" },
   { tag: tags.meta, color: "var(--taut-text-muted)" },
   { tag: tags.processingInstruction, color: "var(--taut-text-muted)" },

@@ -276,6 +276,101 @@ export async function loadCodeMirrorLanguage(language: string): Promise<Extensio
   }
 }
 
+/**
+ * Builds the theme-aware CodeMirror 6 HighlightStyle covering keys/properties,
+ * booleans/nulls/atoms, HTML/XML tags & attributes, functions/macros/decorators,
+ * diff hunks, and punctuation across all 28+ supported languages.
+ */
+export function createCodeBlockHighlightStyle(
+  HighlightStyle: typeof import("@codemirror/language").HighlightStyle,
+  tags: typeof import("@lezer/highlight").tags,
+) {
+  return HighlightStyle.define([
+    {
+      tag: [
+        tags.keyword,
+        tags.operator,
+        tags.operatorKeyword,
+        tags.controlKeyword,
+        tags.definitionKeyword,
+        tags.moduleKeyword,
+        tags.modifier,
+        tags.self,
+        tags.deleted,
+        tags.special(tags.string),
+      ],
+      color: "var(--taut-syn-keyword, #cf222e)",
+    },
+    {
+      tag: [tags.propertyName, tags.definition(tags.propertyName), tags.tagName, tags.inserted],
+      color: "var(--taut-syn-prop, var(--taut-syn-type, #116329))",
+    },
+    {
+      tag: [
+        tags.function(tags.variableName),
+        tags.function(tags.propertyName),
+        tags.function(tags.definition(tags.variableName)),
+        tags.macroName,
+        tags.labelName,
+        tags.meta,
+        tags.annotation,
+      ],
+      color: "var(--taut-syn-fn, #8250df)",
+    },
+    {
+      tag: [
+        tags.bool,
+        tags.null,
+        tags.atom,
+        tags.number,
+        tags.integer,
+        tags.float,
+        tags.unit,
+        tags.color,
+        tags.attributeName,
+        tags.constant(tags.name),
+        tags.standard(tags.name),
+        tags.escape,
+      ],
+      color: "var(--taut-syn-const, #0550ae)",
+    },
+    {
+      tag: [tags.typeName, tags.className, tags.namespace],
+      color: "var(--taut-syn-type, #0550ae)",
+    },
+    {
+      tag: [
+        tags.string,
+        tags.docString,
+        tags.attributeValue,
+        tags.character,
+        tags.regexp,
+        tags.url,
+      ],
+      color: "var(--taut-syn-string, #0a3069)",
+    },
+    {
+      tag: [tags.comment, tags.lineComment, tags.blockComment, tags.docComment],
+      color: "var(--taut-syn-comment, #6e7781)",
+      fontStyle: "italic",
+    },
+    {
+      tag: [tags.punctuation, tags.separator, tags.bracket, tags.angleBracket],
+      color: "var(--taut-text-muted, #656d76)",
+    },
+    {
+      tag: tags.heading,
+      color: "var(--taut-syn-const, #0550ae)",
+      fontWeight: "600",
+    },
+    { tag: tags.strong, fontWeight: "700" },
+    { tag: tags.emphasis, fontStyle: "italic" },
+    { tag: tags.strikethrough, textDecoration: "line-through" },
+    { tag: tags.link, color: "var(--taut-accent)", textDecoration: "underline" },
+    { tag: tags.variableName, color: "var(--taut-text)" },
+  ]);
+}
+
 export async function createEmbeddedCodeMirror(options: {
   parent: HTMLElement;
   initialCode: string;
@@ -336,22 +431,7 @@ export async function createEmbeddedCodeMirror(options: {
     provide: (field) => EditorView.decorations.from(field),
   });
 
-  const highlight = HighlightStyle.define([
-    { tag: tags.keyword, color: "var(--taut-syn-keyword, #cf222e)" },
-    { tag: [tags.name, tags.deleted, tags.character, tags.macroName], color: "var(--taut-text)" },
-    {
-      tag: [tags.function(tags.variableName), tags.labelName],
-      color: "var(--taut-syn-fn, #8250df)",
-    },
-    {
-      tag: [tags.color, tags.constant(tags.name), tags.standard(tags.name)],
-      color: "var(--taut-syn-const, #0550ae)",
-    },
-    { tag: [tags.typeName, tags.className, tags.number], color: "var(--taut-syn-type, #0550ae)" },
-    { tag: [tags.string, tags.inserted], color: "var(--taut-syn-string, #0a3069)" },
-    { tag: tags.comment, color: "var(--taut-syn-comment, #6e7781)", fontStyle: "italic" },
-    { tag: tags.operator, color: "var(--taut-syn-keyword, #cf222e)" },
-  ]);
+  const highlight = createCodeBlockHighlightStyle(HighlightStyle, tags);
 
   const theme = EditorView.theme({
     "&": {
