@@ -14,6 +14,7 @@ import {
   type PdfMarginPreset,
   type PdfPaperSize,
 } from "@/services/tauri-api";
+import { isDarkBuiltinThemeId } from "@/services/theme-manager";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { flushActiveWysiwygEditor } from "@/stores/wysiwyg-sync";
@@ -610,7 +611,7 @@ function applyTemporaryPdfRenderState(
 ): () => void {
   const root = document.documentElement;
   const prevTheme = root.dataset.theme;
-  const switchedDarkToLight = preset.forceLightPaper && prevTheme === "taut-dark";
+  const switchedDarkToLight = preset.forceLightPaper && isDarkBuiltinThemeId(prevTheme);
 
   if (options.hideAppChrome) {
     root.classList.add("taut-exporting-pdf");

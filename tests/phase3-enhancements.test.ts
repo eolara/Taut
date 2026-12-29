@@ -23,8 +23,15 @@ describe("Phase 3 writing enhancements (image paste, themes, language aliases)",
     expect(normalizeLanguageAlias("Mermaid")).toBe("mermaid");
   });
 
-  it("ships 3 built-in themes and switches document data-theme cleanly", async () => {
-    expect(BUILTIN_THEMES.map((t) => t.id)).toEqual(["taut-light", "taut-dark", "newsprint"]);
+  it("ships built-in themes and switches document data-theme cleanly", async () => {
+    expect(BUILTIN_THEMES.map((t) => t.id)).toEqual([
+      "taut-light",
+      "github",
+      "academic",
+      "newsprint",
+      "taut-dark",
+      "nord",
+    ]);
 
     await applyActiveTheme("taut-dark");
     expect(document.documentElement.dataset.theme).toBe("taut-dark");

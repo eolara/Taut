@@ -1,21 +1,115 @@
 import { Check, FolderOpen, RefreshCw } from "lucide-react";
+import type { TranslationKey } from "@/i18n";
 import { useI18n } from "@/i18n/useI18n";
 import { openThemesDir, type UserThemeMeta } from "@/services/tauri-api";
-import { BUILTIN_THEMES, type BuiltinThemeId } from "@/services/theme-manager";
+import {
+  BUILTIN_THEMES,
+  type BuiltinThemeId,
+  type BuiltinThemeOption,
+} from "@/services/theme-manager";
 import { useSettingsStore } from "@/stores/settingsStore";
 
-const BUILTIN_THEME_LABELS: Record<
-  BuiltinThemeId,
-  "theme.tautLight" | "theme.tautDark" | "theme.newsprint"
-> = {
+const BUILTIN_THEME_LABELS: Record<BuiltinThemeId, TranslationKey> = {
   "taut-light": "theme.tautLight",
-  "taut-dark": "theme.tautDark",
+  github: "theme.github",
+  academic: "theme.academic",
   newsprint: "theme.newsprint",
+  "taut-dark": "theme.tautDark",
+  nord: "theme.nord",
 };
+
+const LIGHT_THEMES = BUILTIN_THEMES.filter((item) => item.group === "light");
+const DARK_THEMES = BUILTIN_THEMES.filter((item) => item.group === "dark");
 
 export interface AppearanceTabProps {
   userThemes: UserThemeMeta[];
   onRefreshThemes: () => void;
+}
+
+function ThemePreviewCard({
+  item,
+  label,
+  active,
+  onSelect,
+}: {
+  item: BuiltinThemeOption;
+  label: string;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      data-theme-card={item.id}
+      onClick={onSelect}
+      style={{
+        borderColor: active ? "var(--taut-accent)" : "var(--taut-border)",
+        backgroundColor: "var(--taut-bg-subtle)",
+      }}
+      className="group flex flex-col overflow-hidden rounded-lg border-2 text-left transition-all hover:brightness-[0.99]"
+    >
+      {/* Mini typography + code block swatch */}
+      <div
+        className="flex h-[74px] w-full flex-col justify-between p-2.5"
+        style={{ backgroundColor: item.previewBg }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className="text-[12px] leading-none font-bold tracking-tight"
+            style={{
+              color: item.previewText,
+              fontFamily: item.previewSerif
+                ? 'Georgia, "Times New Roman", serif'
+                : "var(--taut-font-sans)",
+            }}
+          >
+            Aa
+          </span>
+          <span
+            className="h-1.5 w-8 rounded-full"
+            style={{ backgroundColor: item.previewAccent }}
+          />
+        </div>
+
+        <div className="space-y-1">
+          <div
+            className="h-1.5 w-full rounded-sm opacity-75"
+            style={{ backgroundColor: item.previewText }}
+          />
+          <div
+            className="h-1.5 w-3/4 rounded-sm opacity-45"
+            style={{ backgroundColor: item.previewMuted }}
+          />
+        </div>
+
+        <div
+          className="flex items-center gap-1.5 rounded px-1.5 py-1"
+          style={{
+            backgroundColor: item.previewCodeBg,
+            border: `1px solid ${item.previewBorder}`,
+          }}
+        >
+          <span className="h-1 w-3 rounded-sm" style={{ backgroundColor: item.previewAccent }} />
+          <span
+            className="h-1 w-7 rounded-sm opacity-60"
+            style={{ backgroundColor: item.previewText }}
+          />
+        </div>
+      </div>
+
+      {/* Card footer */}
+      <div
+        className="flex items-center justify-between border-t px-2.5 py-1.5 text-xs font-medium"
+        style={{ borderColor: "var(--taut-border)" }}
+      >
+        <span className="truncate">{label}</span>
+        {active && (
+          <Check className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--taut-accent)" }} />
+        )}
+      </div>
+    </button>
+  );
 }
 
 export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProps) {
@@ -29,53 +123,49 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
 
   return (
     <div className="space-y-5">
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         <div className="text-sm font-medium">{t("settings.themeBuiltinTitle")}</div>
-        <div className="grid grid-cols-3 gap-2.5">
-          {BUILTIN_THEMES.map((item) => {
-            const active = themeId === item.id;
-            return (
-              <button
+
+        {/* Light themes */}
+        <div className="space-y-1.5">
+          <div
+            className="text-[11px] font-medium tracking-wide uppercase"
+            style={{ color: "var(--taut-text-muted)" }}
+          >
+            {t("settings.themeGroupLight")}
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {LIGHT_THEMES.map((item) => (
+              <ThemePreviewCard
                 key={item.id}
-                type="button"
-                onClick={() => void setThemeId(item.id)}
-                style={{
-                  borderColor: active ? "var(--taut-accent)" : "var(--taut-border)",
-                  backgroundColor: "var(--taut-bg-subtle)",
-                }}
-                className="flex flex-col overflow-hidden rounded-lg border-2 text-left transition-all"
-              >
-                <div
-                  className="flex h-12 w-full flex-col justify-between p-2"
-                  style={{ backgroundColor: item.previewBg }}
-                >
-                  <div
-                    className="h-2 w-10 rounded-sm"
-                    style={{ backgroundColor: item.previewAccent }}
-                  />
-                  <div className="space-y-1">
-                    <div
-                      className="h-1.5 w-full rounded-sm opacity-75"
-                      style={{ backgroundColor: item.previewText }}
-                    />
-                    <div
-                      className="h-1.5 w-2/3 rounded-sm opacity-45"
-                      style={{ backgroundColor: item.previewText }}
-                    />
-                  </div>
-                </div>
-                <div className="flex items-center justify-between px-2.5 py-1.5 text-xs font-medium">
-                  <span className="truncate">{t(BUILTIN_THEME_LABELS[item.id])}</span>
-                  {active && (
-                    <Check
-                      className="h-3.5 w-3.5 shrink-0"
-                      style={{ color: "var(--taut-accent)" }}
-                    />
-                  )}
-                </div>
-              </button>
-            );
-          })}
+                item={item}
+                label={t(BUILTIN_THEME_LABELS[item.id])}
+                active={themeId === item.id}
+                onSelect={() => void setThemeId(item.id)}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Dark themes */}
+        <div className="space-y-1.5">
+          <div
+            className="text-[11px] font-medium tracking-wide uppercase"
+            style={{ color: "var(--taut-text-muted)" }}
+          >
+            {t("settings.themeGroupDark")}
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {DARK_THEMES.map((item) => (
+              <ThemePreviewCard
+                key={item.id}
+                item={item}
+                label={t(BUILTIN_THEME_LABELS[item.id])}
+                active={themeId === item.id}
+                onSelect={() => void setThemeId(item.id)}
+              />
+            ))}
+          </div>
         </div>
       </div>
 

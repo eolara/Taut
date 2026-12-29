@@ -1,0 +1,60 @@
+[data-theme="github"] {
+  --taut-bg: #ffffff;
+  --taut-bg-subtle: #f6f8fa;
+  --taut-bg-hover: rgba(208, 215, 222, 0.32);
+  --taut-border: #d0d7de;
+  --taut-text: #1f2328;
+  --taut-text-muted: #656d76;
+  --taut-heading: #1f2328;
+  --taut-accent: #0969da;
+  --taut-code-bg: #f6f8fa;
+  --taut-highlight-bg: #fff8c5;
+  --taut-frontmatter-bg: #f6f8fa;
+  --taut-frontmatter-border: #d0d7de;
+  --taut-blockquote-border: #d0d7de;
+  --taut-syn-keyword: #cf222e;
+  --taut-syn-fn: #8250df;
+  --taut-syn-const: #0550ae;
+  --taut-syn-type: #0550ae;
+  --taut-syn-string: #0a3069;
+  --taut-syn-comment: #6e7781;
+  --taut-search-match-bg: rgba(255, 212, 59, 0.45);
+  --taut-search-match-active-bg: #1f2328;
+  --taut-search-match-active-fg: #ffffff;
+  --taut-search-match-active-ring: rgba(9, 105, 218, 0.85);
+  color-scheme: light;
+}
+
+[data-theme="github"] .taut-editor .ProseMirror {
+  line-height: 1.68;
+}
+
+[data-theme="github"] .taut-editor .ProseMirror h1,
+[data-theme="github"] .taut-editor .ProseMirror h2 {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid #d8dee4;
+}
+
+[data-theme="github"] .taut-editor .ProseMirror code {
+  background-color: rgba(175, 184, 193, 0.22);
+  border-radius: 6px;
+}
+
+[data-theme="github"] .taut-editor .ProseMirror .taut-code-block {
+  border-color: #e5e9ef;
+  border-radius: 6px;
+}
+
+[data-theme="github"] .taut-editor .ProseMirror table tbody tr:nth-child(2n) {
+  background-color: #f6f8fa;
+}
+
+[data-theme="github"] .taut-editor .ProseMirror th {
+  background-color: #ffffff;
+  font-weight: 600;
+}
+
+[data-theme="github"] .taut-editor .ProseMirror blockquote {
+  border-left-width: 0.25em;
+  color: #59636e;
+}

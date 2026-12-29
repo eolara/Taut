@@ -1,3 +1,5 @@
+import { isDarkBuiltinThemeId } from "@/services/theme-manager";
+
 type MermaidApi = typeof import("mermaid").default;
 
 let mermaidPromise: Promise<MermaidApi> | null = null;
@@ -6,7 +8,7 @@ let renderCounter = 0;
 function isDarkActiveTheme(): boolean {
   if (typeof document === "undefined") return false;
   const theme = document.documentElement.dataset.theme ?? "";
-  if (theme === "taut-dark") return true;
+  if (isDarkBuiltinThemeId(theme)) return true;
   if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
     return window.getComputedStyle(document.documentElement).colorScheme === "dark";
   }

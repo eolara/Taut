@@ -1,0 +1,88 @@
+[data-theme="academic"] {
+  --taut-bg: #fcfcfa;
+  --taut-bg-subtle: #f4f3ee;
+  --taut-bg-hover: rgba(30, 41, 59, 0.06);
+  --taut-border: #d6d3cb;
+  --taut-text: #1c1e21;
+  --taut-text-muted: #5a6069;
+  --taut-heading: #111315;
+  --taut-accent: #1e3a8a;
+  --taut-code-bg: #f5f4f0;
+  --taut-highlight-bg: #fef3c7;
+  --taut-frontmatter-bg: #f6f5f0;
+  --taut-frontmatter-border: #cdc9bf;
+  --taut-blockquote-border: #94a3b8;
+  --taut-syn-keyword: #991b1b;
+  --taut-syn-fn: #5b21b6;
+  --taut-syn-const: #1e40af;
+  --taut-syn-type: #1d4ed8;
+  --taut-syn-string: #166534;
+  --taut-syn-comment: #6b7280;
+  --taut-search-match-bg: rgba(251, 191, 36, 0.38);
+  --taut-search-match-active-bg: #1e3a8a;
+  --taut-search-match-active-fg: #ffffff;
+  --taut-search-match-active-ring: rgba(30, 58, 138, 0.85);
+  --taut-font-sans:
+    "Source Serif 4", "Georgia", "Times New Roman", "Songti SC", "STSong", "Noto Serif CJK SC",
+    "SimSun", serif;
+  --taut-editor-max-width: 740px;
+  color-scheme: light;
+}
+
+[data-theme="academic"] .taut-editor .ProseMirror {
+  line-height: 1.82;
+}
+
+[data-theme="academic"] .taut-editor .ProseMirror h1 {
+  text-align: center;
+  font-size: 1.9rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  border-bottom: 1.5px solid var(--taut-heading);
+  padding-bottom: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+[data-theme="academic"] .taut-editor .ProseMirror h2 {
+  font-size: 1.38rem;
+  font-weight: 700;
+  margin-top: 1.7rem;
+}
+
+[data-theme="academic"] .taut-editor .ProseMirror h3 {
+  font-size: 1.15rem;
+  font-weight: 600;
+  margin-top: 1.35rem;
+}
+
+[data-theme="academic"] .taut-editor .ProseMirror blockquote {
+  font-style: italic;
+  border-left: 2.5px solid var(--taut-blockquote-border);
+  padding-left: 1.05rem;
+}
+
+/* Publication-grade booktabs three-line tables (三线表) */
+[data-theme="academic"] .taut-editor .ProseMirror table {
+  border-collapse: collapse;
+  border-top: 2px solid var(--taut-heading);
+  border-bottom: 2px solid var(--taut-heading);
+  margin: 1.25rem 0;
+}
+
+[data-theme="academic"] .taut-editor .ProseMirror th {
+  background-color: transparent;
+  border: none;
+  border-bottom: 1px solid var(--taut-heading);
+  font-weight: 700;
+  padding: 0.52rem 0.75rem;
+}
+
+[data-theme="academic"] .taut-editor .ProseMirror td {
+  border: none;
+  padding: 0.46rem 0.75rem;
+}
+
+[data-theme="academic"] .taut-editor .ProseMirror .taut-code-block {
+  border-color: #dfdcd4;
+  border-radius: 5px;
+}

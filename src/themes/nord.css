@@ -1,0 +1,83 @@
+[data-theme="nord"] {
+  --taut-bg: #2e3440;
+  --taut-bg-subtle: #353c4a;
+  --taut-bg-hover: rgba(216, 222, 233, 0.08);
+  --taut-border: #434c5e;
+  --taut-text: #d8dee9;
+  --taut-text-muted: #9aa5b8;
+  --taut-heading: #eceff4;
+  --taut-accent: #88c0d0;
+  --taut-code-bg: #272c36;
+  --taut-highlight-bg: rgba(235, 203, 139, 0.26);
+  --taut-frontmatter-bg: #292f3a;
+  --taut-frontmatter-border: #434c5e;
+  --taut-blockquote-border: #5e81ac;
+  --taut-syn-keyword: #81a1c1;
+  --taut-syn-fn: #88c0d0;
+  --taut-syn-const: #b48ead;
+  --taut-syn-type: #8fbcbb;
+  --taut-syn-string: #a3be8c;
+  --taut-syn-comment: #7b88a1;
+  --taut-search-match-bg: rgba(235, 203, 139, 0.28);
+  --taut-search-match-active-bg: #eceff4;
+  --taut-search-match-active-fg: #2e3440;
+  --taut-search-match-active-ring: rgba(136, 192, 208, 0.9);
+  color-scheme: dark;
+}
+
+[data-theme="nord"] .taut-editor .ProseMirror blockquote.taut-callout-note {
+  border-left-color: #88c0d0;
+  background-color: rgba(136, 192, 208, 0.12);
+}
+
+[data-theme="nord"] .taut-editor .ProseMirror blockquote.taut-callout-note .taut-callout-title {
+  color: #88c0d0;
+}
+
+[data-theme="nord"] .taut-editor .ProseMirror blockquote.taut-callout-tip {
+  border-left-color: #a3be8c;
+  background-color: rgba(163, 190, 140, 0.12);
+}
+
+[data-theme="nord"] .taut-editor .ProseMirror blockquote.taut-callout-tip .taut-callout-title {
+  color: #a3be8c;
+}
+
+[data-theme="nord"] .taut-editor .ProseMirror blockquote.taut-callout-important {
+  border-left-color: #b48ead;
+  background-color: rgba(180, 142, 173, 0.13);
+}
+
+[data-theme="nord"]
+  .taut-editor
+  .ProseMirror
+  blockquote.taut-callout-important
+  .taut-callout-title {
+  color: #b48ead;
+}
+
+[data-theme="nord"] .taut-editor .ProseMirror blockquote.taut-callout-warning {
+  border-left-color: #ebcb8b;
+  background-color: rgba(235, 203, 139, 0.13);
+}
+
+[data-theme="nord"] .taut-editor .ProseMirror blockquote.taut-callout-warning .taut-callout-title {
+  color: #ebcb8b;
+}
+
+[data-theme="nord"] .taut-editor .ProseMirror blockquote.taut-callout-caution {
+  border-left-color: #bf616a;
+  background-color: rgba(191, 97, 106, 0.15);
+}
+
+[data-theme="nord"] .taut-editor .ProseMirror blockquote.taut-callout-caution .taut-callout-title {
+  color: #d08770;
+}
+
+[data-theme="nord"] .taut-editor .ProseMirror .taut-code-block-icon-btn[data-copied="true"] {
+  color: #a3be8c;
+}
+
+[data-theme="nord"] .taut-editor .ProseMirror .taut-code-block-lang {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+}

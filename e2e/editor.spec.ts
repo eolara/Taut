@@ -729,4 +729,46 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(page.locator(".taut-code-block")).toHaveCount(1);
     expect(errors).toEqual([]);
   });
+
+  test("14. AppearanceTab grouped preview cards switch between GitHub, Academic, and Nord themes and persist across reload", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    await page.keyboard.press("Control+,");
+    const settingsDialog = page.getByRole("dialog", { name: /Preferences|偏好设置/i });
+    await expect(settingsDialog).toBeVisible();
+    await settingsDialog.getByRole("button", { name: /Appearance|外观/i }).click();
+
+    // Switch to GitHub -> Academic -> Nord and verify real lazy-loaded theme CSS variables apply
+    await settingsDialog.locator('[data-theme-card="github"]').click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "github");
+
+    await settingsDialog.locator('[data-theme-card="academic"]').click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "academic");
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor))
+      .toBe("rgb(252, 252, 250)");
+
+    await settingsDialog.locator('[data-theme-card="nord"]').click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "nord");
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor))
+      .toBe("rgb(46, 52, 64)");
+
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toBeHidden();
+
+    // Reload and verify chosen Nord theme persisted cleanly
+    await page.reload();
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "nord");
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor))
+      .toBe("rgb(46, 52, 64)");
+
+    expect(errors).toEqual([]);
+  });
 });
