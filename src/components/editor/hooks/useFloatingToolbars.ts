@@ -51,6 +51,7 @@ export function useFloatingToolbars({
   const [lightboxImage, setLightboxImage] = useState<LightboxImageTarget | null>(null);
   const activeImageElRef = useRef<HTMLImageElement | null>(null);
   const toolbarRafRef = useRef<number | null>(null);
+  const imageRafRef = useRef<number | null>(null);
   const latestLinkKeyRef = useRef<string | null>(null);
   const dismissedLinkKeyRef = useRef<string | null>(null);
 
@@ -241,7 +242,13 @@ export function useFloatingToolbars({
       const view = editor.ctx.get(editorViewCtx);
       updateLinkAtRange(view, range, next);
       view.focus();
-      requestAnimationFrame(() => updateLinkPopover());
+      if (toolbarRafRef.current !== null) {
+        cancelAnimationFrame(toolbarRafRef.current);
+      }
+      toolbarRafRef.current = requestAnimationFrame(() => {
+        toolbarRafRef.current = null;
+        updateLinkPopover();
+      });
     },
     [editorInstanceRef, updateLinkPopover],
   );
@@ -340,7 +347,11 @@ export function useFloatingToolbars({
         }),
       );
       view.focus();
-      requestAnimationFrame(() => {
+      if (imageRafRef.current !== null) {
+        cancelAnimationFrame(imageRafRef.current);
+      }
+      imageRafRef.current = requestAnimationFrame(() => {
+        imageRafRef.current = null;
         const el = activeImageElRef.current;
         if (el && containerRef.current?.contains(el)) {
           openImagePopoverForElement(el);
@@ -375,6 +386,10 @@ export function useFloatingToolbars({
       if (node && node.type.name === "image") {
         deleteBlockNode(view, target.pos, node.nodeSize);
       }
+      if (imageRafRef.current !== null) {
+        cancelAnimationFrame(imageRafRef.current);
+        imageRafRef.current = null;
+      }
       activeImageElRef.current = null;
       setImagePopoverTarget(null);
     },
@@ -401,7 +416,13 @@ export function useFloatingToolbars({
       const editor = editorInstanceRef.current;
       if (!editor) return;
       void executeWysiwygCommand(editor, commandId).then(() => {
-        requestAnimationFrame(updateTableToolbar);
+        if (toolbarRafRef.current !== null) {
+          cancelAnimationFrame(toolbarRafRef.current);
+        }
+        toolbarRafRef.current = requestAnimationFrame(() => {
+          toolbarRafRef.current = null;
+          updateTableToolbar();
+        });
       });
     },
     [editorInstanceRef, updateTableToolbar],
@@ -430,11 +451,19 @@ export function useFloatingToolbars({
     setLinkPopoverState(null);
   }, [getCurrentLinkKey]);
   const closeImagePopover = useCallback(() => {
+    if (imageRafRef.current !== null) {
+      cancelAnimationFrame(imageRafRef.current);
+      imageRafRef.current = null;
+    }
     activeImageElRef.current = null;
     setImagePopoverTarget(null);
   }, []);
 
   const openImageLightboxFromTarget = useCallback((target: ImagePopoverTarget) => {
+    if (imageRafRef.current !== null) {
+      cancelAnimationFrame(imageRafRef.current);
+      imageRafRef.current = null;
+    }
     const resolvedSrc =
       activeImageElRef.current?.currentSrc || activeImageElRef.current?.src || target.src;
     setImagePopoverTarget(null);
@@ -548,6 +577,10 @@ export function useFloatingToolbars({
         cancelAnimationFrame(toolbarRafRef.current);
         toolbarRafRef.current = null;
       }
+      if (imageRafRef.current !== null) {
+        cancelAnimationFrame(imageRafRef.current);
+        imageRafRef.current = null;
+      }
       const activeKey = latestLinkKeyRef.current ?? getCurrentLinkKey();
       if (activeKey) {
         latestLinkKeyRef.current = activeKey;
@@ -575,6 +608,10 @@ export function useFloatingToolbars({
       if (toolbarRafRef.current !== null) {
         cancelAnimationFrame(toolbarRafRef.current);
         toolbarRafRef.current = null;
+      }
+      if (imageRafRef.current !== null) {
+        cancelAnimationFrame(imageRafRef.current);
+        imageRafRef.current = null;
       }
       document.removeEventListener("selectionchange", scheduleUpdate);
       document.removeEventListener("mousedown", handleOutsideMouseDown);

@@ -44,6 +44,7 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     let destroyed = false;
     let mermaidRenderToken = 0;
     let copiedFeedbackActive = false;
+    let copyResetTimer: number | null = null;
     let menuOpen = false;
     let filteredSuggestions: LanguageOption[] = [];
     let activeSuggestionIdx = -1;
@@ -83,10 +84,15 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
 
     const copySelf = () => {
       void navigator.clipboard?.writeText(currentNode.textContent).then(() => {
+        if (destroyed) return;
         copiedFeedbackActive = true;
         wrapper.dataset.copied = "true";
         syncLabels();
-        window.setTimeout(() => {
+        if (copyResetTimer !== null) {
+          window.clearTimeout(copyResetTimer);
+        }
+        copyResetTimer = window.setTimeout(() => {
+          copyResetTimer = null;
           if (!destroyed) {
             copiedFeedbackActive = false;
             wrapper.dataset.copied = "false";
@@ -496,6 +502,10 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       },
       destroy() {
         destroyed = true;
+        if (copyResetTimer !== null) {
+          window.clearTimeout(copyResetTimer);
+          copyResetTimer = null;
+        }
         view.dom.removeEventListener(SEARCH_HIGHLIGHT_CHANGED_EVENT, syncSearchHighlights);
         window.removeEventListener("taut:theme-changed", handleThemeChange);
         unsubLocale();

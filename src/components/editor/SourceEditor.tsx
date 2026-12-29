@@ -264,6 +264,9 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
     const host = hostRef.current;
     if (!host) return;
 
+    let typewriterRafId: number | null = null;
+    let initScrollRafId: number | null = null;
+
     const state = EditorState.create({
       doc: initialValueRef.current,
       extensions: [
@@ -307,7 +310,11 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
           }
           if (typewriterRef.current && (update.selectionSet || update.docChanged)) {
             const head = update.state.selection.main.head;
-            requestAnimationFrame(() => {
+            if (typewriterRafId !== null) {
+              cancelAnimationFrame(typewriterRafId);
+            }
+            typewriterRafId = requestAnimationFrame(() => {
+              typewriterRafId = null;
               const view = viewRef.current;
               if (!view) return;
               const coords = view.coordsAtPos(head);
@@ -341,7 +348,9 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
     scroller.addEventListener("scroll", handleScroll, { passive: true });
 
     if (initialScrollRatioRef.current > 0) {
-      requestAnimationFrame(() => {
+      initScrollRafId = requestAnimationFrame(() => {
+        initScrollRafId = null;
+        if (!viewRef.current) return;
         const maxScroll = scroller.scrollHeight - scroller.clientHeight;
         if (maxScroll > 0) {
           scroller.scrollTop = initialScrollRatioRef.current * maxScroll;
@@ -350,6 +359,14 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
     }
 
     return () => {
+      if (typewriterRafId !== null) {
+        cancelAnimationFrame(typewriterRafId);
+        typewriterRafId = null;
+      }
+      if (initScrollRafId !== null) {
+        cancelAnimationFrame(initScrollRafId);
+        initScrollRafId = null;
+      }
       scroller.removeEventListener("scroll", handleScroll);
       view.destroy();
       viewRef.current = null;

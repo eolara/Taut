@@ -81,6 +81,8 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const sourceRef = useRef<SourceEditorHandle | null>(null);
     const lastScrollRatioRef = useRef(0);
     const prevModeRef = useRef(mode);
+    const imageNoticeTimerRef = useRef<number | null>(null);
+    const jumpRafRef = useRef<number | null>(null);
 
     const [dismissedLargeDocVersion, setDismissedLargeDocVersion] = useState<number | null>(null);
     const [imageNotice, setImageNotice] = useState<string | null>(null);
@@ -213,12 +215,26 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
         if (result.notice) {
           if (result.notice.kind === "info" && !result.src) {
             setImageNotice(result.notice.text);
-            window.setTimeout(() => setImageNotice(null), 4000);
+            if (imageNoticeTimerRef.current !== null) {
+              window.clearTimeout(imageNoticeTimerRef.current);
+            }
+            imageNoticeTimerRef.current = window.setTimeout(() => {
+              imageNoticeTimerRef.current = null;
+              setImageNotice(null);
+            }, 4000);
           } else {
+            if (imageNoticeTimerRef.current !== null) {
+              window.clearTimeout(imageNoticeTimerRef.current);
+              imageNoticeTimerRef.current = null;
+            }
             setImageNotice(null);
             showNotice(result.notice);
           }
         } else {
+          if (imageNoticeTimerRef.current !== null) {
+            window.clearTimeout(imageNoticeTimerRef.current);
+            imageNoticeTimerRef.current = null;
+          }
           setImageNotice(null);
         }
         return result.src;
@@ -277,7 +293,13 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
           sourceRef.current?.scrollToLine(line);
         } else {
           const total = Math.max(1, useEditorStore.getState().lineCount);
-          requestAnimationFrame(() => scrollWysiwygToLineRatio(line, total));
+          if (jumpRafRef.current !== null) {
+            cancelAnimationFrame(jumpRafRef.current);
+          }
+          jumpRafRef.current = requestAnimationFrame(() => {
+            jumpRafRef.current = null;
+            scrollWysiwygToLineRatio(line, total);
+          });
         }
       },
       openFind() {
@@ -309,6 +331,20 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       return () => window.clearTimeout(timer);
     }, [notice, showNotice]);
 
+    // Clean up any pending transient timers or rAF callbacks on unmount
+    useEffect(() => {
+      return () => {
+        if (imageNoticeTimerRef.current !== null) {
+          window.clearTimeout(imageNoticeTimerRef.current);
+          imageNoticeTimerRef.current = null;
+        }
+        if (jumpRafRef.current !== null) {
+          cancelAnimationFrame(jumpRafRef.current);
+          jumpRafRef.current = null;
+        }
+      };
+    }, []);
+
     // Capture & restore approximate scroll ratio when toggling WYSIWYG <-> Source mode
     useEffect(() => {
       if (prevModeRef.current === mode) {
@@ -317,7 +353,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       prevModeRef.current = mode;
 
       if (mode === "wysiwyg") {
-        requestAnimationFrame(() => {
+        const rafId = requestAnimationFrame(() => {
           const scroller = wysiwygScrollRef.current;
           if (!scroller) return;
           const maxScroll = scroller.scrollHeight - scroller.clientHeight;
@@ -325,6 +361,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
             scroller.scrollTop = lastScrollRatioRef.current * maxScroll;
           }
         });
+        return () => cancelAnimationFrame(rafId);
       }
     }, [mode]);
 
@@ -333,12 +370,13 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       const savedRatio = useEditorStore.getState().activeScrollRatio;
       lastScrollRatioRef.current = savedRatio;
       if (mode !== "wysiwyg") return;
-      requestAnimationFrame(() => {
+      const rafId = requestAnimationFrame(() => {
         const scroller = wysiwygScrollRef.current;
         if (!scroller) return;
         const maxScroll = scroller.scrollHeight - scroller.clientHeight;
         scroller.scrollTop = maxScroll > 0 ? savedRatio * maxScroll : 0;
       });
+      return () => cancelAnimationFrame(rafId);
     }, [documentVersion, mode]);
 
     const handleWysiwygScroll = () => {

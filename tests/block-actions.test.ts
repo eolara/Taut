@@ -162,4 +162,24 @@ describe("Code block and Math block deletion & ergonomics", () => {
     expect(root.querySelector(".taut-math-block")).toBeNull();
     expect(editor.action(getMarkdown())).toContain("Before");
   });
+
+  it("cancels pending math-block focus rAF when user presses Escape immediately", async () => {
+    const { root, editor } = await mountEditor("Before\n\n");
+    await executeWysiwygCommand(editor, "paragraph.mathBlock");
+
+    const textarea = root.querySelector<HTMLTextAreaElement>(".taut-math-block-textarea");
+    expect(textarea).not.toBeNull();
+
+    // User immediately cancels editing with Escape before the fallback rAF fires
+    await Promise.resolve();
+    textarea!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    const otherInput = document.createElement("input");
+    document.body.appendChild(otherInput);
+    otherInput.focus();
+
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(document.activeElement).toBe(otherInput);
+  });
 });

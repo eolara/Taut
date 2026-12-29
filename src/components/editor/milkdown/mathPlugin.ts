@@ -219,6 +219,9 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
     let destroyed = false;
     let renderToken = 0;
     let copiedFeedbackActive = false;
+    let copyResetTimer: number | null = null;
+    let focusRafId: number | null = null;
+    let userLeftTextarea = false;
 
     const tr = (key: Parameters<typeof translate>[1]) =>
       translate(useSettingsStore.getState().locale, key);
@@ -256,10 +259,15 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
 
     const copySelf = () => {
       void navigator.clipboard?.writeText(currentNode.textContent).then(() => {
+        if (destroyed) return;
         copiedFeedbackActive = true;
         wrapper.dataset.copied = "true";
         syncLabels();
-        window.setTimeout(() => {
+        if (copyResetTimer !== null) {
+          window.clearTimeout(copyResetTimer);
+        }
+        copyResetTimer = window.setTimeout(() => {
+          copyResetTimer = null;
           if (!destroyed) {
             copiedFeedbackActive = false;
             wrapper.dataset.copied = "false";
@@ -357,6 +365,11 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
     });
 
     textarea.addEventListener("blur", () => {
+      userLeftTextarea = true;
+      if (focusRafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(focusRafId);
+        focusRafId = null;
+      }
       if (textarea.value.trim().length > 0) {
         editing = false;
         syncVisibility();
@@ -366,6 +379,11 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
     textarea.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
+        userLeftTextarea = true;
+        if (focusRafId !== null && typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(focusRafId);
+          focusRafId = null;
+        }
         editing = false;
         syncVisibility();
         view.focus();
@@ -411,14 +429,15 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
 
     if (startedEmpty) {
       const focusTextarea = () => {
-        if (!destroyed && editing && document.contains(textarea)) {
+        if (!destroyed && editing && !userLeftTextarea && document.contains(textarea)) {
           textarea.focus();
         }
       };
       queueMicrotask(focusTextarea);
       if (typeof requestAnimationFrame === "function") {
-        requestAnimationFrame(() => {
-          if (document.activeElement !== textarea) {
+        focusRafId = requestAnimationFrame(() => {
+          focusRafId = null;
+          if (!userLeftTextarea && document.activeElement !== textarea) {
             focusTextarea();
           }
         });
@@ -438,6 +457,14 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
       },
       destroy() {
         destroyed = true;
+        if (copyResetTimer !== null) {
+          window.clearTimeout(copyResetTimer);
+          copyResetTimer = null;
+        }
+        if (focusRafId !== null && typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(focusRafId);
+          focusRafId = null;
+        }
         unsubLocale();
       },
       stopEvent: () => true,

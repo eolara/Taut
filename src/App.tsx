@@ -27,6 +27,16 @@ export function App() {
   const { t, locale } = useI18n();
   const translateRef = useRef(t);
   const editorRef = useRef<EditorContainerHandle | null>(null);
+  const jumpTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (jumpTimerRef.current !== null) {
+        window.clearTimeout(jumpTimerRef.current);
+        jumpTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     translateRef.current = t;
@@ -56,7 +66,11 @@ export function App() {
         if (!loaded) return;
       }
     }
-    window.setTimeout(() => {
+    if (jumpTimerRef.current !== null) {
+      window.clearTimeout(jumpTimerRef.current);
+    }
+    jumpTimerRef.current = window.setTimeout(() => {
+      jumpTimerRef.current = null;
       editorRef.current?.jumpToLine(line);
     }, 80);
   }, []);

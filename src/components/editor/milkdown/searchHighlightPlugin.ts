@@ -291,6 +291,8 @@ export function scrollActiveSearchMatchIntoView(view: EditorView): void {
   });
 }
 
+const pendingSearchScrollRafs = new WeakMap<EditorView, number>();
+
 export function setWysiwygSearchHighlight(
   view: EditorView,
   spec: SearchHighlightQuery | null,
@@ -299,11 +301,17 @@ export function setWysiwygSearchHighlight(
   const tr = view.state.tr.setMeta(searchHighlightPluginKey, spec);
   view.dispatch(tr);
   if (options?.scrollToActive) {
-    requestAnimationFrame(() => {
+    const prevRaf = pendingSearchScrollRafs.get(view);
+    if (prevRaf !== undefined) {
+      cancelAnimationFrame(prevRaf);
+    }
+    const rafId = requestAnimationFrame(() => {
+      pendingSearchScrollRafs.delete(view);
       if (!view.isDestroyed) {
         scrollActiveSearchMatchIntoView(view);
       }
     });
+    pendingSearchScrollRafs.set(view, rafId);
   }
   return getWysiwygSearchSummary(view);
 }

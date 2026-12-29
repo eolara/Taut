@@ -11,7 +11,7 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import {
   confirmDiscardIfDirty,
@@ -94,12 +94,10 @@ export function FileTree() {
     return () => observer.disconnect();
   }, [tree]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (inlineAction) {
-      requestAnimationFrame(() => {
-        inlineInputRef.current?.focus();
-        inlineInputRef.current?.select();
-      });
+      inlineInputRef.current?.focus();
+      inlineInputRef.current?.select();
     }
   }, [inlineAction]);
 
