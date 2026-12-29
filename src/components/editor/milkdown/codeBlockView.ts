@@ -12,20 +12,22 @@ import {
   setCopyButtonState,
 } from "./blockNodeUtils";
 import {
-  CODE_BLOCK_LANGUAGES,
   createEmbeddedCodeMirror,
+  filterCodeBlockLanguages,
   normalizeLanguageAlias,
+  sanitizeCodeLanguageInput,
+  type LanguageOption,
 } from "./cmCodeBlockLoader";
 import { renderMermaidSvg } from "./mermaidLoader";
 import { getSearchMatchesForBlock, SEARCH_HIGHLIGHT_CHANGED_EVENT } from "./searchHighlightPlugin";
 
 /**
  * Registers an enhanced ProseMirror NodeView for fenced `code_block` nodes:
- * - Lazy-loaded CodeMirror 6 embedded editor with on-demand language syntax highlighting
- * - Language dropdown selector, localized copy & delete buttons, and right-click block events
- * - Empty-block Backspace escape so accidentally inserted blocks delete cleanly
- * - Live Mermaid.js diagram rendering (`securityLevel: "strict"`) with click-to-edit toggle
- * - CSS `content-visibility: auto` for smooth scrolling in long technical docs
+ * - Minimalist Typora-style surface: zero permanent top header, overlays hidden at rest
+ * - Top-right borderless copy icon + Mermaid preview toggle on hover/focus
+ * - Bottom-right editable language combobox with live autocomplete (supports arbitrary languages)
+ * - Lazy-loaded CodeMirror 6 embedded editor with on-demand syntax highlighting
+ * - Right-click context menu deletion + empty-block Backspace escape
  */
 export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
   await ctx.wait(SchemaReady);
@@ -36,11 +38,15 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     getPos: () => number | undefined,
   ): NodeView => {
     let currentNode = initialNode;
-    let currentLang = normalizeLanguageAlias(String(initialNode.attrs.language ?? ""));
+    let currentRawLang = sanitizeCodeLanguageInput(String(initialNode.attrs.language ?? ""));
+    let currentLang = normalizeLanguageAlias(currentRawLang);
     let mermaidEditing = initialNode.textContent.trim().length === 0;
     let destroyed = false;
     let mermaidRenderToken = 0;
     let copiedFeedbackActive = false;
+    let menuOpen = false;
+    let filteredSuggestions: LanguageOption[] = [];
+    let activeSuggestionIdx = -1;
 
     let cmHandle: Awaited<ReturnType<typeof createEmbeddedCodeMirror>> | null = null;
     let cmMounting = false;
@@ -104,32 +110,31 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     topOverlay.appendChild(toggleMermaidBtn);
     topOverlay.appendChild(copyBtn);
 
-    // Floating bottom-right language selector (Typora-style: hidden at rest, fades in on hover/focus)
+    // Floating bottom-right Typora-style editable language combobox with autocomplete
     const bottomOverlay = document.createElement("div");
     bottomOverlay.className = "taut-code-block-overlay-bottom taut-no-print";
 
-    const langSelect = document.createElement("select");
-    langSelect.className = "taut-code-block-lang";
+    const langCombo = document.createElement("div");
+    langCombo.className = "taut-code-block-lang-combo";
 
-    let plainOptionEl: HTMLOptionElement | null = null;
-    const knownValues = new Set(CODE_BLOCK_LANGUAGES.map((l) => l.value));
-    for (const option of CODE_BLOCK_LANGUAGES) {
-      const el = document.createElement("option");
-      el.value = option.value;
-      el.textContent = option.value === "" ? tr("block.codeLanguage") : option.label;
-      if (option.value === "") {
-        plainOptionEl = el;
-      }
-      langSelect.appendChild(el);
-    }
-    if (currentLang && !knownValues.has(currentLang)) {
-      const customOpt = document.createElement("option");
-      customOpt.value = currentLang;
-      customOpt.textContent = currentLang;
-      langSelect.appendChild(customOpt);
-    }
-    langSelect.value = currentLang;
-    bottomOverlay.appendChild(langSelect);
+    const langInput = document.createElement("input");
+    langInput.type = "text";
+    langInput.className = "taut-code-block-lang";
+    langInput.spellcheck = false;
+    langInput.autocomplete = "off";
+    langInput.setAttribute("role", "combobox");
+    langInput.setAttribute("aria-autocomplete", "list");
+    langInput.setAttribute("aria-expanded", "false");
+    langInput.value = currentRawLang;
+
+    const langMenu = document.createElement("ul");
+    langMenu.className = "taut-code-block-lang-menu";
+    langMenu.setAttribute("role", "listbox");
+    langMenu.style.display = "none";
+
+    langCombo.appendChild(langInput);
+    langCombo.appendChild(langMenu);
+    bottomOverlay.appendChild(langCombo);
 
     wrapper.appendChild(editorHost);
     wrapper.appendChild(mermaidPreview);
@@ -137,12 +142,11 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     wrapper.appendChild(bottomOverlay);
 
     const syncLabels = () => {
+      const langPlaceholder = tr("block.codeLanguage");
       toggleMermaidBtn.textContent = mermaidEditing ? tr("block.preview") : tr("block.edit");
       setCopyButtonState(copyBtn, copiedFeedbackActive, tr("block.copy"), tr("block.copied"));
-      langSelect.setAttribute("aria-label", tr("block.codeLanguage"));
-      if (plainOptionEl) {
-        plainOptionEl.textContent = tr("block.codeLanguage");
-      }
+      langInput.placeholder = langPlaceholder;
+      langInput.setAttribute("aria-label", langPlaceholder);
     };
 
     const commitCodeToDoc = (nextCode: string) => {
@@ -234,20 +238,176 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       }
     };
 
-    langSelect.addEventListener("change", () => {
-      const nextLang = langSelect.value;
-      const pos = getPos();
-      currentLang = normalizeLanguageAlias(nextLang);
-      if (typeof pos === "number") {
-        view.dispatch(
-          view.state.tr.setNodeMarkup(pos, undefined, {
-            ...currentNode.attrs,
-            language: nextLang,
-          }),
-        );
+    const closeSuggestionMenu = () => {
+      menuOpen = false;
+      activeSuggestionIdx = -1;
+      langMenu.style.display = "none";
+      langInput.setAttribute("aria-expanded", "false");
+    };
+
+    const commitLanguage = (rawValue: string, options?: { focusEditor?: boolean }) => {
+      const sanitized = sanitizeCodeLanguageInput(rawValue);
+      const nextNormalized = normalizeLanguageAlias(sanitized);
+      langInput.value = sanitized;
+
+      if (sanitized !== currentRawLang) {
+        currentRawLang = sanitized;
+        currentLang = nextNormalized;
+        const pos = getPos();
+        if (typeof pos === "number") {
+          view.dispatch(
+            view.state.tr.setNodeMarkup(pos, undefined, {
+              ...currentNode.attrs,
+              language: sanitized,
+            }),
+          );
+        }
+        void cmHandle?.setLanguage(currentLang);
+        syncModeUi();
       }
-      void cmHandle?.setLanguage(currentLang);
-      syncModeUi();
+
+      closeSuggestionMenu();
+      if (options?.focusEditor) {
+        if (cmHandle && editorHost.style.display !== "none") {
+          cmHandle.view.focus();
+        } else {
+          view.focus();
+        }
+      }
+    };
+
+    const renderSuggestionMenu = (query: string) => {
+      filteredSuggestions = filterCodeBlockLanguages(query);
+      if (filteredSuggestions.length === 0) {
+        closeSuggestionMenu();
+        return;
+      }
+
+      if (activeSuggestionIdx >= filteredSuggestions.length) {
+        activeSuggestionIdx = 0;
+      }
+
+      langMenu.textContent = "";
+      filteredSuggestions.forEach((opt, idx) => {
+        const li = document.createElement("li");
+        li.className = "taut-code-block-lang-option";
+        li.setAttribute("role", "option");
+        li.dataset.value = opt.value;
+        li.setAttribute("aria-selected", String(idx === activeSuggestionIdx));
+
+        const labelSpan = document.createElement("span");
+        labelSpan.textContent = opt.label;
+        const codeSpan = document.createElement("span");
+        codeSpan.className = "taut-code-block-lang-option-id";
+        codeSpan.textContent = opt.value;
+
+        li.appendChild(labelSpan);
+        li.appendChild(codeSpan);
+
+        li.addEventListener("mousedown", (e) => {
+          // Keep input from blurring before click commits the chosen language.
+          e.preventDefault();
+        });
+        li.addEventListener("mouseenter", () => {
+          activeSuggestionIdx = idx;
+          updateActiveOptionDom();
+        });
+        li.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          commitLanguage(opt.value, { focusEditor: true });
+        });
+
+        langMenu.appendChild(li);
+      });
+
+      menuOpen = true;
+      langMenu.style.display = "block";
+      langInput.setAttribute("aria-expanded", "true");
+    };
+
+    const updateActiveOptionDom = () => {
+      const items = langMenu.querySelectorAll<HTMLLIElement>(".taut-code-block-lang-option");
+      items.forEach((item, idx) => {
+        const isActive = idx === activeSuggestionIdx;
+        item.setAttribute("aria-selected", String(isActive));
+        if (isActive && typeof item.scrollIntoView === "function") {
+          item.scrollIntoView({ block: "nearest" });
+        }
+      });
+    };
+
+    langInput.addEventListener("focus", () => {
+      langInput.select();
+      activeSuggestionIdx = -1;
+      renderSuggestionMenu(langInput.value);
+    });
+
+    langInput.addEventListener("input", () => {
+      activeSuggestionIdx = -1;
+      renderSuggestionMenu(langInput.value);
+    });
+
+    langInput.addEventListener("keydown", (e) => {
+      if (e.isComposing) return;
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!menuOpen) {
+          renderSuggestionMenu(langInput.value);
+        }
+        if (filteredSuggestions.length > 0) {
+          activeSuggestionIdx = (activeSuggestionIdx + 1) % filteredSuggestions.length;
+          updateActiveOptionDom();
+        }
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!menuOpen) {
+          renderSuggestionMenu(langInput.value);
+        }
+        if (filteredSuggestions.length > 0) {
+          activeSuggestionIdx =
+            activeSuggestionIdx <= 0 ? filteredSuggestions.length - 1 : activeSuggestionIdx - 1;
+          updateActiveOptionDom();
+        }
+      } else if (e.key === "Tab" && menuOpen && filteredSuggestions.length > 0) {
+        const trimmed = langInput.value.trim();
+        if (trimmed.length > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          const chosen =
+            activeSuggestionIdx >= 0
+              ? filteredSuggestions[activeSuggestionIdx]
+              : filteredSuggestions[0];
+          if (chosen) {
+            commitLanguage(chosen.value, { focusEditor: true });
+          }
+        }
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (menuOpen && activeSuggestionIdx >= 0 && filteredSuggestions[activeSuggestionIdx]) {
+          commitLanguage(filteredSuggestions[activeSuggestionIdx].value, { focusEditor: true });
+        } else {
+          commitLanguage(langInput.value, { focusEditor: true });
+        }
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        langInput.value = currentRawLang;
+        closeSuggestionMenu();
+        if (cmHandle && editorHost.style.display !== "none") {
+          cmHandle.view.focus();
+        } else {
+          view.focus();
+        }
+      }
+    });
+
+    langInput.addEventListener("blur", () => {
+      commitLanguage(langInput.value);
     });
 
     toggleMermaidBtn.addEventListener("click", (e) => {
@@ -312,11 +472,15 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
           return false;
         }
         currentNode = updatedNode;
-        const nextLang = normalizeLanguageAlias(String(updatedNode.attrs.language ?? ""));
-        if (nextLang !== currentLang) {
-          currentLang = nextLang;
-          langSelect.value = nextLang;
-          void cmHandle?.setLanguage(nextLang);
+        const nextRaw = sanitizeCodeLanguageInput(String(updatedNode.attrs.language ?? ""));
+        const nextNormalized = normalizeLanguageAlias(nextRaw);
+        if (nextRaw !== currentRawLang || nextNormalized !== currentLang) {
+          currentRawLang = nextRaw;
+          currentLang = nextNormalized;
+          if (document.activeElement !== langInput) {
+            langInput.value = nextRaw;
+          }
+          void cmHandle?.setLanguage(nextNormalized);
           syncModeUi();
         }
         if (cmHandle) {

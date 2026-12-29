@@ -10,45 +10,119 @@ export interface EmbeddedSearchHighlightRange {
 export interface LanguageOption {
   value: string;
   label: string;
+  aliases?: readonly string[];
 }
 
 export const CODE_BLOCK_LANGUAGES: readonly LanguageOption[] = [
-  { value: "", label: "Plain Text" },
-  { value: "typescript", label: "TypeScript" },
-  { value: "javascript", label: "JavaScript" },
-  { value: "rust", label: "Rust" },
-  { value: "python", label: "Python" },
+  { value: "typescript", label: "TypeScript", aliases: ["ts", "tsx"] },
+  { value: "javascript", label: "JavaScript", aliases: ["js", "jsx"] },
+  { value: "rust", label: "Rust", aliases: ["rs"] },
+  { value: "python", label: "Python", aliases: ["py"] },
+  { value: "go", label: "Go", aliases: ["golang"] },
+  { value: "java", label: "Java" },
+  { value: "c", label: "C", aliases: ["h"] },
+  { value: "cpp", label: "C++", aliases: ["c++", "cc", "cxx", "hpp"] },
+  { value: "csharp", label: "C#", aliases: ["cs", "c#"] },
+  { value: "kotlin", label: "Kotlin", aliases: ["kt", "kts"] },
+  { value: "swift", label: "Swift" },
+  { value: "dart", label: "Dart" },
+  { value: "bash", label: "Bash", aliases: ["sh", "shell", "zsh"] },
+  { value: "powershell", label: "PowerShell", aliases: ["ps", "ps1", "pwsh"] },
   { value: "json", label: "JSON" },
-  { value: "html", label: "HTML" },
-  { value: "css", label: "CSS" },
+  { value: "yaml", label: "YAML", aliases: ["yml"] },
+  { value: "toml", label: "TOML" },
   { value: "sql", label: "SQL" },
-  { value: "yaml", label: "YAML" },
-  { value: "markdown", label: "Markdown" },
+  { value: "html", label: "HTML" },
+  { value: "xml", label: "XML", aliases: ["svg"] },
+  { value: "css", label: "CSS" },
+  { value: "markdown", label: "Markdown", aliases: ["md"] },
   { value: "mermaid", label: "Mermaid" },
-  { value: "bash", label: "Bash" },
+  { value: "dockerfile", label: "Dockerfile", aliases: ["docker"] },
+  { value: "nginx", label: "Nginx" },
+  { value: "diff", label: "Diff", aliases: ["patch"] },
+  { value: "ruby", label: "Ruby", aliases: ["rb"] },
+  { value: "lua", label: "Lua" },
+  { value: "ini", label: "INI", aliases: ["properties", "conf"] },
 ] as const;
 
+const LANGUAGE_ALIASES: Record<string, string> = {
+  ts: "typescript",
+  tsx: "typescript",
+  js: "javascript",
+  jsx: "javascript",
+  rs: "rust",
+  py: "python",
+  golang: "go",
+  h: "c",
+  "c++": "cpp",
+  cc: "cpp",
+  cxx: "cpp",
+  hpp: "cpp",
+  cs: "csharp",
+  "c#": "csharp",
+  kt: "kotlin",
+  kts: "kotlin",
+  yml: "yaml",
+  md: "markdown",
+  sh: "bash",
+  shell: "bash",
+  zsh: "bash",
+  ps: "powershell",
+  ps1: "powershell",
+  pwsh: "powershell",
+  docker: "dockerfile",
+  patch: "diff",
+  rb: "ruby",
+  svg: "xml",
+  properties: "ini",
+  conf: "ini",
+};
+
+/**
+ * Sanitizes user-typed fenced code block language identifiers so arbitrary languages
+ * (e.g. `go`, `dockerfile`, `zig`) are preserved verbatim without breaking Markdown fences.
+ */
+export function sanitizeCodeLanguageInput(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/[`~\r\n]+/g, "")
+    .split(/\s+/)[0];
+  return cleaned ?? "";
+}
+
 export function normalizeLanguageAlias(lang: string): string {
-  const lower = lang.trim().toLowerCase();
-  const aliases: Record<string, string> = {
-    ts: "typescript",
-    tsx: "typescript",
-    js: "javascript",
-    jsx: "javascript",
-    rs: "rust",
-    py: "python",
-    yml: "yaml",
-    md: "markdown",
-    sh: "bash",
-    shell: "bash",
-    zsh: "bash",
-  };
-  return aliases[lower] ?? lower;
+  const lower = sanitizeCodeLanguageInput(lang).toLowerCase();
+  return LANGUAGE_ALIASES[lower] ?? lower;
 }
 
 /**
- * Dynamically imports only the requested CodeMirror 6 language grammar so
- * unused language parsers never impact startup bundle size.
+ * Filters built-in language suggestions for the editable code-block language combobox,
+ * ranking exact/prefix matches ahead of substring matches.
+ */
+export function filterCodeBlockLanguages(rawQuery: string): LanguageOption[] {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) {
+    return [...CODE_BLOCK_LANGUAGES];
+  }
+
+  const prefixMatches: LanguageOption[] = [];
+  const substringMatches: LanguageOption[] = [];
+
+  for (const opt of CODE_BLOCK_LANGUAGES) {
+    const terms = [opt.value, opt.label.toLowerCase(), ...(opt.aliases ?? [])];
+    if (terms.some((term) => term.startsWith(query))) {
+      prefixMatches.push(opt);
+    } else if (terms.some((term) => term.includes(query))) {
+      substringMatches.push(opt);
+    }
+  }
+
+  return [...prefixMatches, ...substringMatches];
+}
+
+/**
+ * Dynamically imports only the requested CodeMirror 6 language grammar (or legacy stream mode)
+ * so unused parsers never impact cold-start bundle size, while unknown languages degrade cleanly.
  */
 export async function loadCodeMirrorLanguage(language: string): Promise<Extension[]> {
   const normalized = normalizeLanguageAlias(language);
@@ -92,6 +166,110 @@ export async function loadCodeMirrorLanguage(language: string): Promise<Extensio
     case "markdown": {
       const { markdown } = await import("@codemirror/lang-markdown");
       return [markdown()];
+    }
+    case "bash": {
+      const [{ StreamLanguage }, { shell }] = await Promise.all([
+        import("@codemirror/language"),
+        import("@codemirror/legacy-modes/mode/shell"),
+      ]);
+      return [StreamLanguage.define(shell)];
+    }
+    case "go": {
+      const [{ StreamLanguage }, { go }] = await Promise.all([
+        import("@codemirror/language"),
+        import("@codemirror/legacy-modes/mode/go"),
+      ]);
+      return [StreamLanguage.define(go)];
+    }
+    case "c":
+    case "cpp":
+    case "csharp":
+    case "java":
+    case "kotlin":
+    case "dart": {
+      const [{ StreamLanguage }, clike] = await Promise.all([
+        import("@codemirror/language"),
+        import("@codemirror/legacy-modes/mode/clike"),
+      ]);
+      const modeMap = {
+        c: clike.c,
+        cpp: clike.cpp,
+        csharp: clike.csharp,
+        java: clike.java,
+        kotlin: clike.kotlin,
+        dart: clike.dart,
+      } as const;
+      return [StreamLanguage.define(modeMap[normalized])];
+    }
+    case "dockerfile": {
+      const [{ StreamLanguage }, { dockerFile }] = await Promise.all([
+        import("@codemirror/language"),
+        import("@codemirror/legacy-modes/mode/dockerfile"),
+      ]);
+      return [StreamLanguage.define(dockerFile)];
+    }
+    case "toml": {
+      const [{ StreamLanguage }, { toml }] = await Promise.all([
+        import("@codemirror/language"),
+        import("@codemirror/legacy-modes/mode/toml"),
+      ]);
+      return [StreamLanguage.define(toml)];
+    }
+    case "powershell": {
+      const [{ StreamLanguage }, { powerShell }] = await Promise.all([
+        import("@codemirror/language"),
+        import("@codemirror/legacy-modes/mode/powershell"),
+      ]);
+      return [StreamLanguage.define(powerShell)];
+    }
+    case "diff": {
+      const [{ StreamLanguage }, { diff }] = await Promise.all([
+        import("@codemirror/language"),
+        import("@codemirror/legacy-modes/mode/diff"),
+      ]);
+      return [StreamLanguage.define(diff)];
+    }
+    case "nginx": {
+      const [{ StreamLanguage }, { nginx }] = await Promise.all([
+        import("@codemirror/language"),
+        import("@codemirror/legacy-modes/mode/nginx"),
+      ]);
+      return [StreamLanguage.define(nginx)];
+    }
+    case "ruby": {
+      const [{ StreamLanguage }, { ruby }] = await Promise.all([
+        import("@codemirror/language"),
+        import("@codemirror/legacy-modes/mode/ruby"),
+      ]);
+      return [StreamLanguage.define(ruby)];
+    }
+    case "lua": {
+      const [{ StreamLanguage }, { lua }] = await Promise.all([
+        import("@codemirror/language"),
+        import("@codemirror/legacy-modes/mode/lua"),
+      ]);
+      return [StreamLanguage.define(lua)];
+    }
+    case "swift": {
+      const [{ StreamLanguage }, { swift }] = await Promise.all([
+        import("@codemirror/language"),
+        import("@codemirror/legacy-modes/mode/swift"),
+      ]);
+      return [StreamLanguage.define(swift)];
+    }
+    case "xml": {
+      const [{ StreamLanguage }, { xml }] = await Promise.all([
+        import("@codemirror/language"),
+        import("@codemirror/legacy-modes/mode/xml"),
+      ]);
+      return [StreamLanguage.define(xml)];
+    }
+    case "ini": {
+      const [{ StreamLanguage }, { properties }] = await Promise.all([
+        import("@codemirror/language"),
+        import("@codemirror/legacy-modes/mode/properties"),
+      ]);
+      return [StreamLanguage.define(properties)];
     }
     default:
       return [];

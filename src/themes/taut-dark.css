@@ -93,3 +93,7 @@
 [data-theme="taut-dark"] .taut-editor .ProseMirror .taut-code-block-lang {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
+
+[data-theme="taut-dark"] .taut-editor .ProseMirror .taut-code-block-lang-menu {
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}

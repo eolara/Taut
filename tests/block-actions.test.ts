@@ -2,6 +2,11 @@
 import { getMarkdown } from "@milkdown/kit/utils";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { BLOCK_DELETE_EVENT } from "@/components/editor/milkdown/blockNodeUtils";
+import {
+  filterCodeBlockLanguages,
+  loadCodeMirrorLanguage,
+  sanitizeCodeLanguageInput,
+} from "@/components/editor/milkdown/cmCodeBlockLoader";
 import { createMilkdownEditor } from "@/components/editor/milkdown/createMilkdownEditor";
 import { executeWysiwygCommand } from "@/components/editor/milkdown/executeWysiwygCommand";
 
@@ -78,12 +83,34 @@ describe("Code block and Math block deletion & ergonomics", () => {
     expect(bottomOverlay?.classList.contains("taut-no-print")).toBe(true);
     expect(topOverlay?.querySelector(".taut-code-block-icon-btn")).not.toBeNull();
 
-    // Language switch updates underlying Markdown fence cleanly
-    const langSelect = bottomOverlay?.querySelector<HTMLSelectElement>(".taut-code-block-lang");
-    expect(langSelect?.value).toBe("typescript");
-    langSelect!.value = "rust";
-    langSelect!.dispatchEvent(new Event("change", { bubbles: true }));
+    // Editable Typora-style language combobox preserves raw alias, autocompletes, and accepts arbitrary languages
+    const langInput = bottomOverlay?.querySelector<HTMLInputElement>(".taut-code-block-lang");
+    expect(langInput?.value).toBe("ts");
+
+    langInput!.focus();
+    langInput!.value = "ru";
+    langInput!.dispatchEvent(new Event("input", { bubbles: true }));
+    const rustOption = bottomOverlay?.querySelector<HTMLLIElement>(
+      '.taut-code-block-lang-option[data-value="rust"]',
+    );
+    expect(rustOption).not.toBeNull();
+    rustOption!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     expect(editor.action(getMarkdown())).toContain("```rust");
+
+    // Arbitrary unsupported language (e.g. `zig`) is accepted verbatim and degrades gracefully
+    langInput!.focus();
+    langInput!.value = "zig";
+    langInput!.dispatchEvent(new Event("input", { bubbles: true }));
+    langInput!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    expect(editor.action(getMarkdown())).toContain("```zig");
+
+    expect(sanitizeCodeLanguageInput("  zig ``` extra\n")).toBe("zig");
+    expect(filterCodeBlockLanguages("sh").map((o) => o.value)).toContain("bash");
+    expect((await loadCodeMirrorLanguage("go")).length).toBe(1);
+    expect((await loadCodeMirrorLanguage("bash")).length).toBe(1);
+    expect(await loadCodeMirrorLanguage("zig")).toEqual([]);
 
     // Simulate right-click context menu "Delete Code Block"
     codeBlockEl!.dispatchEvent(new CustomEvent(BLOCK_DELETE_EVENT));

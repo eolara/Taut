@@ -488,7 +488,12 @@
   pointer-events: auto;
 }
 
+.taut-editor .ProseMirror .taut-code-block-lang-combo {
+  position: relative;
+}
+
 .taut-editor .ProseMirror .taut-code-block-lang {
+  width: 112px;
   background-color: var(--taut-bg);
   color: var(--taut-text-muted);
   border: 1px solid var(--taut-border);
@@ -497,17 +502,73 @@
   outline: none;
   padding: 2px 8px;
   min-height: 24px;
+  text-align: center;
   font-size: 11.5px;
   font-family: var(--taut-font-sans);
-  cursor: pointer;
+  cursor: text;
   transition:
     color 120ms ease,
-    border-color 120ms ease;
+    border-color 120ms ease,
+    width 140ms ease;
 }
 
-.taut-editor .ProseMirror .taut-code-block-lang:hover,
-.taut-editor .ProseMirror .taut-code-block-lang:focus {
+.taut-editor .ProseMirror .taut-code-block-lang::placeholder {
+  color: var(--taut-text-muted);
+  opacity: 0.72;
+}
+
+.taut-editor .ProseMirror .taut-code-block-lang:hover {
   color: var(--taut-text);
+}
+
+.taut-editor .ProseMirror .taut-code-block-lang:focus {
+  width: 146px;
+  text-align: left;
+  color: var(--taut-text);
+  border-color: var(--taut-accent);
+}
+
+.taut-editor .ProseMirror .taut-code-block-lang-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  width: 168px;
+  max-height: 184px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  background-color: var(--taut-bg);
+  border: 1px solid var(--taut-border);
+  border-radius: 7px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+  font-family: var(--taut-font-sans);
+}
+
+.taut-editor .ProseMirror .taut-code-block-lang-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--taut-text);
+  cursor: pointer;
+}
+
+.taut-editor .ProseMirror .taut-code-block-lang-option[aria-selected="true"] {
+  background-color: var(--taut-bg-hover);
+  color: var(--taut-accent);
+}
+
+.taut-editor .ProseMirror .taut-code-block-lang-option-id {
+  font-family: var(--taut-font-mono);
+  font-size: 10.5px;
+  color: var(--taut-text-muted);
+  opacity: 0.8;
 }
 
 .taut-editor .ProseMirror .taut-code-block-actions {

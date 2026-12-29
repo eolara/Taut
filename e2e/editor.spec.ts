@@ -706,9 +706,14 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(topOverlay).toHaveCSS("opacity", "1");
     await expect(bottomOverlay).toHaveCSS("opacity", "1");
 
-    // Switch language via bottom-right selector and verify copy feedback
-    const langSelect = bottomOverlay.locator(".taut-code-block-lang");
-    await langSelect.selectOption("rust");
+    // Autocomplete a built-in language via bottom-right editable combobox
+    const langInput = bottomOverlay.locator(".taut-code-block-lang");
+    await langInput.click();
+    await langInput.fill("ru");
+    const rustOption = bottomOverlay.locator('.taut-code-block-lang-option[data-value="rust"]');
+    await expect(rustOption).toBeVisible();
+    await rustOption.click();
+
     await codeBlock.hover();
     const copyBtn = topOverlay.locator(".taut-code-block-icon-btn");
     await copyBtn.click();
@@ -717,6 +722,16 @@ test.describe("Taut core editor E2E regressions", () => {
     // Verify Markdown source updated to ```rust
     await page.keyboard.press("Control+/");
     await expect(page.locator(".cm-content")).toContainText("```rust");
+    await page.keyboard.press("Control+/");
+    await expect(codeBlock).toBeVisible();
+
+    // Also verify arbitrary custom language input (`zig`) is accepted verbatim with zero errors
+    await codeBlock.hover();
+    await langInput.click();
+    await langInput.fill("zig");
+    await langInput.press("Enter");
+    await page.keyboard.press("Control+/");
+    await expect(page.locator(".cm-content")).toContainText("```zig");
     await page.keyboard.press("Control+/");
     await expect(codeBlock).toBeVisible();
 
