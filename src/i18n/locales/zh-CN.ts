@@ -367,6 +367,8 @@ export const zhCN: TranslationMessages = {
   "table.deleteTable": "删除表格",
   "block.edit": "编辑",
   "block.preview": "预览",
+  "table.actionsTrigger": "表格操作",
+  "table.alignmentLabel": "对齐方式",
   "block.copy": "复制",
   "block.copied": "已复制",
   "block.codeLanguage": "代码语言",

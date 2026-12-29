@@ -1,5 +1,6 @@
 import { editorViewCtx, serializerCtx, type Editor } from "@milkdown/kit/core";
 import { listenerCtx } from "@milkdown/kit/plugin/listener";
+import { TextSelection } from "@milkdown/kit/prose/state";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { resolveAssetUrl, resolveSrcset, type Platform } from "@/services/asset-url";
 import { useEditorStore } from "@/stores/editorStore";
@@ -24,6 +25,7 @@ import { TableToolbar } from "./TableToolbar";
 
 export interface WysiwygEditorHandle {
   focus: () => void;
+  focusDomTarget: (target: Element) => void;
   scrollToHeadingIndex: (index: number) => void;
   getHeadingElements: () => HTMLElement[];
   executeCommand: (
@@ -110,6 +112,19 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           editor.ctx.get(editorViewCtx).focus();
         } catch {
           // Editor not yet ready or already destroyed
+        }
+      },
+      focusDomTarget(target: Element) {
+        const editor = editorInstanceRef.current;
+        if (!editor) return;
+        try {
+          const view = editor.ctx.get(editorViewCtx);
+          const pos = view.posAtDOM(target, 0);
+          const $pos = view.state.doc.resolve(pos);
+          view.dispatch(view.state.tr.setSelection(TextSelection.near($pos)));
+          view.focus();
+        } catch {
+          // Ignore targets outside ProseMirror document
         }
       },
       scrollToHeadingIndex(index: number) {
@@ -283,7 +298,12 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           }`}
           style={{ maxWidth: "var(--taut-editor-max-width)" }}
         />
-        <TableToolbar position={floating.tableToolbarPos} onExecute={floating.handleTableAction} />
+        <TableToolbar
+          position={floating.tableToolbarPos}
+          expanded={floating.tableToolbarExpanded}
+          onToggleExpanded={floating.toggleTableToolbarExpanded}
+          onExecute={floating.handleTableAction}
+        />
         <LinkPopover
           state={floating.linkPopoverState}
           onOpenHref={floating.handleOpenLinkHref}

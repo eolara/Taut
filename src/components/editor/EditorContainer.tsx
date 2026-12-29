@@ -190,9 +190,26 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
             element: tocEl,
           };
         } else if (tableEl) {
+          const cellEl = target?.closest<HTMLElement>("td, th") ?? null;
+          if (cellEl) {
+            const sel = window.getSelection();
+            const selInCell =
+              sel && sel.rangeCount > 0 && sel.anchorNode ? cellEl.contains(sel.anchorNode) : false;
+            if (!selInCell) {
+              wysiwygRef.current?.focusDomTarget(cellEl);
+            }
+          }
+          const rawAlign = (
+            cellEl?.style.textAlign ||
+            cellEl?.getAttribute("align") ||
+            "left"
+          ).toLowerCase();
+          const tableAlign =
+            rawAlign === "center" || rawAlign === "right" ? rawAlign : ("left" as const);
           blockTarget = {
             kind: "table",
             element: tableEl,
+            tableAlign,
           };
         }
       }

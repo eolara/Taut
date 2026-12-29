@@ -46,9 +46,11 @@ export function useFloatingToolbars({
   scrollContainerRef,
 }: UseFloatingToolbarsParams) {
   const [tableToolbarPos, setTableToolbarPos] = useState<TableToolbarPosition | null>(null);
+  const [tableToolbarExpanded, setTableToolbarExpanded] = useState(false);
   const [linkPopoverState, setLinkPopoverState] = useState<LinkPopoverState | null>(null);
   const [imagePopoverTarget, setImagePopoverTarget] = useState<ImagePopoverTarget | null>(null);
   const [lightboxImage, setLightboxImage] = useState<LightboxImageTarget | null>(null);
+  const activeTableElRef = useRef<HTMLTableElement | null>(null);
   const activeImageElRef = useRef<HTMLImageElement | null>(null);
   const toolbarRafRef = useRef<number | null>(null);
   const imageRafRef = useRef<number | null>(null);
@@ -58,13 +60,17 @@ export function useFloatingToolbars({
   const updateTableToolbar = useCallback(() => {
     const container = containerRef.current;
     if (!container) {
+      activeTableElRef.current = null;
       setTableToolbarPos(null);
+      setTableToolbarExpanded(false);
       return;
     }
 
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0 || !sel.anchorNode || !container.contains(sel.anchorNode)) {
+      activeTableElRef.current = null;
       setTableToolbarPos(null);
+      setTableToolbarExpanded(false);
       return;
     }
 
@@ -72,7 +78,9 @@ export function useFloatingToolbars({
       sel.anchorNode instanceof HTMLElement ? sel.anchorNode : sel.anchorNode.parentElement;
     const tableEl = anchorEl?.closest("table");
     if (!tableEl || !container.contains(tableEl)) {
+      activeTableElRef.current = null;
       setTableToolbarPos(null);
+      setTableToolbarExpanded(false);
       return;
     }
 
@@ -84,15 +92,18 @@ export function useFloatingToolbars({
 
     if (tableRect.bottom < scrollerRect.top + 16 || tableRect.top > scrollerRect.bottom - 16) {
       setTableToolbarPos(null);
+      setTableToolbarExpanded(false);
       return;
     }
 
-    const toolbarWidth = 310;
-    const top = Math.max(scrollerRect.top + 6, tableRect.top - 38);
-    const left = Math.max(
-      scrollerRect.left + 8,
-      Math.min(tableRect.left, scrollerRect.right - toolbarWidth - 8),
-    );
+    if (activeTableElRef.current !== tableEl) {
+      activeTableElRef.current = tableEl;
+      setTableToolbarExpanded(false);
+    }
+
+    const rightEdge = Math.min(tableRect.right, scrollerRect.right - 8);
+    const minLeft = scrollerRect.left + 8;
+    const minTop = scrollerRect.top + 6;
     const cellEl = anchorEl?.closest<HTMLElement>("td, th");
     const rawAlign = (
       cellEl?.style.textAlign ||
@@ -102,7 +113,7 @@ export function useFloatingToolbars({
     const activeAlign: TableAlignment =
       rawAlign === "center" || rawAlign === "right" ? rawAlign : "left";
 
-    setTableToolbarPos({ left, top, activeAlign });
+    setTableToolbarPos({ rightEdge, minLeft, tableTop: tableRect.top, minTop, activeAlign });
   }, [containerRef, scrollContainerRef]);
 
   const updateLinkPopover = useCallback(
@@ -411,10 +422,17 @@ export function useFloatingToolbars({
     [handleDeleteImageNode],
   );
 
+  const toggleTableToolbarExpanded = useCallback(() => {
+    setTableToolbarExpanded((prev) => !prev);
+  }, []);
+
   const handleTableAction = useCallback(
     (commandId: EditorCommandId) => {
       const editor = editorInstanceRef.current;
       if (!editor) return;
+      if (commandId === "table.deleteTable") {
+        setTableToolbarExpanded(false);
+      }
       void executeWysiwygCommand(editor, commandId).then(() => {
         if (toolbarRafRef.current !== null) {
           cancelAnimationFrame(toolbarRafRef.current);
@@ -547,6 +565,9 @@ export function useFloatingToolbars({
     const handleOutsideMouseDown = (event: MouseEvent) => {
       const target = event.target as Node | null;
       if (!target) return;
+      if (!(target instanceof Element && target.closest('[data-taut-table-toolbar="true"]'))) {
+        setTableToolbarExpanded(false);
+      }
       if (
         target instanceof Element &&
         (target.closest('[data-taut-link-popover="true"]') ||
@@ -572,21 +593,40 @@ export function useFloatingToolbars({
     const scheduleUpdate = () => scheduleToolbarRefresh();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (toolbarRafRef.current !== null) {
-        cancelAnimationFrame(toolbarRafRef.current);
-        toolbarRafRef.current = null;
+      if (event.key === "Escape") {
+        if (toolbarRafRef.current !== null) {
+          cancelAnimationFrame(toolbarRafRef.current);
+          toolbarRafRef.current = null;
+        }
+        if (imageRafRef.current !== null) {
+          cancelAnimationFrame(imageRafRef.current);
+          imageRafRef.current = null;
+        }
+        const activeKey = latestLinkKeyRef.current ?? getCurrentLinkKey();
+        if (activeKey) {
+          latestLinkKeyRef.current = activeKey;
+          dismissedLinkKeyRef.current = activeKey;
+        }
+        setLinkPopoverState(null);
+        setTableToolbarExpanded(false);
+        return;
       }
-      if (imageRafRef.current !== null) {
-        cancelAnimationFrame(imageRafRef.current);
-        imageRafRef.current = null;
+
+      // Auto-collapse expanded table toolbar as soon as the user resumes typing inside the editor.
+      if (
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        event.target instanceof Node &&
+        container.contains(event.target) &&
+        (event.key.length === 1 ||
+          event.key === "Enter" ||
+          event.key === "Backspace" ||
+          event.key === "Delete" ||
+          event.key === "Tab")
+      ) {
+        setTableToolbarExpanded(false);
       }
-      const activeKey = latestLinkKeyRef.current ?? getCurrentLinkKey();
-      if (activeKey) {
-        latestLinkKeyRef.current = activeKey;
-        dismissedLinkKeyRef.current = activeKey;
-      }
-      setLinkPopoverState(null);
     };
 
     const handleKeyUp = (event: KeyboardEvent) => {
@@ -636,6 +676,8 @@ export function useFloatingToolbars({
 
   return {
     tableToolbarPos,
+    tableToolbarExpanded,
+    toggleTableToolbarExpanded,
     linkPopoverState,
     imagePopoverTarget,
     lightboxImage,

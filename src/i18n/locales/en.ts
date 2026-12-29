@@ -367,6 +367,8 @@ export const en = {
   "table.addRowAfter": "Insert row below",
   "table.deleteRow": "Delete row",
   "table.addColBefore": "Insert column left",
+  "table.actionsTrigger": "Table actions",
+  "table.alignmentLabel": "Alignment",
   "table.addColAfter": "Insert column right",
   "table.deleteCol": "Delete column",
   "table.alignLeft": "Align left",

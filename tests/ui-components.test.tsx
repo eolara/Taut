@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { EditorContextMenu } from "@/components/editor/EditorContextMenu";
 import { FindReplaceBar } from "@/components/editor/FindReplaceBar";
 import { BLOCK_COPY_EVENT, BLOCK_DELETE_EVENT } from "@/components/editor/milkdown/blockNodeUtils";
+import { TableToolbar } from "@/components/editor/TableToolbar";
 import { QuickOpenModal } from "@/components/quick-open/QuickOpenModal";
 import { ShortcutsTab } from "@/components/settings/ShortcutsTab";
 import { useRecentStore } from "@/stores/recentStore";
@@ -103,6 +104,71 @@ describe("Core interactive UI components", () => {
     const deleteBtn = screen.getByRole("menuitem", { name: /Delete Code Block|删除代码块/i });
     fireEvent.click(deleteBtn);
     expect(onDeleteEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("TableToolbar starts as a subtle corner trigger and EditorContextMenu exposes full table actions", () => {
+    useSettingsStore.setState({ localeSetting: "en", locale: "en" });
+    const onToggle = vi.fn();
+    const onExecute = vi.fn();
+    const pos = {
+      rightEdge: 820,
+      minLeft: 16,
+      tableTop: 200,
+      minTop: 48,
+      activeAlign: "center" as const,
+    };
+
+    const { rerender } = render(
+      <TableToolbar
+        position={pos}
+        expanded={false}
+        onToggleExpanded={onToggle}
+        onExecute={onExecute}
+      />,
+    );
+
+    const trigger = screen.getByTestId("table-toolbar-trigger");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("toolbar")).toBeNull();
+
+    fireEvent.click(trigger);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <TableToolbar
+        position={pos}
+        expanded={true}
+        onToggleExpanded={onToggle}
+        onExecute={onExecute}
+      />,
+    );
+    expect(screen.getByRole("toolbar")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Insert row below" }));
+    expect(onExecute).toHaveBeenCalledWith("table.addRowAfter");
+
+    cleanup();
+
+    const tableEl = document.createElement("table");
+    const onClose = vi.fn();
+    render(
+      <EditorContextMenu
+        position={{
+          x: 120,
+          y: 120,
+          blockTarget: { kind: "table", element: tableEl, tableAlign: "center" },
+        }}
+        modKey="Ctrl"
+        onClose={onClose}
+        onExecute={onExecute}
+      />,
+    );
+
+    expect(screen.getByRole("menuitem", { name: "Insert row above" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Insert column right" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Align center" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Insert column right" }));
+    expect(onExecute).toHaveBeenCalledWith("table.addColAfter");
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("QuickOpenModal filters workspace & recent candidates with fuzzy matching and closes on Escape", async () => {

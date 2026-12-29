@@ -1,7 +1,15 @@
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  ArrowDownToLine,
+  ArrowLeftToLine,
+  ArrowRightToLine,
+  ArrowUpToLine,
   Bold,
   Code,
   Code2,
+  Columns2,
   Copy,
   Eraser,
   Heading1,
@@ -18,6 +26,7 @@ import {
   ListTree,
   Minus,
   Quote,
+  Rows2,
   Scissors,
   Sigma,
   Strikethrough,
@@ -31,10 +40,12 @@ import { useI18n } from "@/i18n/useI18n";
 import { useSettingsStore } from "@/stores/settingsStore";
 import type { EditorCommandId } from "./editor-commands";
 import { BLOCK_COPY_EVENT, BLOCK_DELETE_EVENT } from "./milkdown/blockNodeUtils";
+import type { TableAlignment } from "./TableToolbar";
 
 export interface ContextMenuBlockTarget {
   kind: "codeBlock" | "mermaid" | "mathBlock" | "toc" | "table";
   element: HTMLElement;
+  tableAlign?: TableAlignment;
 }
 
 export interface EditorContextMenuState {
@@ -186,22 +197,121 @@ export function EditorContextMenu({
       className="taut-animate-popover fixed z-50 overflow-y-auto rounded-lg border py-1 text-xs"
     >
       {/* Contextual block actions when right-clicking a code block, diagram, math block, or table */}
-      {blockTarget && deleteBlockLabel && (
+      {blockTarget?.kind === "table" ? (
         <>
-          {copyBlockLabel && (
-            <button
-              type="button"
-              role="menuitem"
-              onMouseDown={preventFocusSteal}
-              onClick={handleCopyBlock}
-              className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
-            >
-              <span className="flex items-center gap-2">
-                <Copy className="h-3.5 w-3.5 opacity-70" />
-                {copyBlockLabel}
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={preventFocusSteal}
+            onClick={() => run("table.addRowBefore")}
+            className="taut-hover flex w-full items-center gap-2 px-3 py-1.5"
+          >
+            <ArrowUpToLine className="h-3.5 w-3.5 opacity-70" />
+            {t("table.addRowBefore")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={preventFocusSteal}
+            onClick={() => run("table.addRowAfter")}
+            className="taut-hover flex w-full items-center gap-2 px-3 py-1.5"
+          >
+            <ArrowDownToLine className="h-3.5 w-3.5 opacity-70" />
+            {t("table.addRowAfter")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={preventFocusSteal}
+            onClick={() => run("table.addColBefore")}
+            className="taut-hover flex w-full items-center gap-2 px-3 py-1.5"
+          >
+            <ArrowLeftToLine className="h-3.5 w-3.5 opacity-70" />
+            {t("table.addColBefore")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={preventFocusSteal}
+            onClick={() => run("table.addColAfter")}
+            className="taut-hover flex w-full items-center gap-2 px-3 py-1.5"
+          >
+            <ArrowRightToLine className="h-3.5 w-3.5 opacity-70" />
+            {t("table.addColAfter")}
+          </button>
+
+          {/* Compact Typora-style inline alignment row */}
+          <div className="flex items-center justify-between px-3 py-1">
+            <span className="text-[11px]" style={{ color: "var(--taut-text-muted)" }}>
+              {t("table.alignmentLabel")}
+            </span>
+            <div className="flex items-center gap-0.5">
+              {(
+                [
+                  {
+                    align: "left" as const,
+                    cmd: "table.alignLeft" as const,
+                    icon: AlignLeft,
+                    label: t("table.alignLeft"),
+                  },
+                  {
+                    align: "center" as const,
+                    cmd: "table.alignCenter" as const,
+                    icon: AlignCenter,
+                    label: t("table.alignCenter"),
+                  },
+                  {
+                    align: "right" as const,
+                    cmd: "table.alignRight" as const,
+                    icon: AlignRight,
+                    label: t("table.alignRight"),
+                  },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const isActive = (blockTarget.tableAlign ?? "left") === item.align;
+                return (
+                  <button
+                    key={item.align}
+                    type="button"
+                    role="menuitem"
+                    aria-label={item.label}
+                    title={item.label}
+                    onMouseDown={preventFocusSteal}
+                    onClick={() => run(item.cmd)}
+                    style={{
+                      backgroundColor: isActive ? "var(--taut-bg-hover)" : "transparent",
+                      color: isActive ? "var(--taut-accent)" : undefined,
+                    }}
+                    className="taut-hover flex h-6 w-6 items-center justify-center rounded"
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={preventFocusSteal}
+            onClick={() => run("table.deleteRow")}
+            className="taut-hover flex w-full items-center gap-2 px-3 py-1.5 hover:text-red-500"
+          >
+            <Rows2 className="h-3.5 w-3.5 opacity-70" />
+            {t("table.deleteRow")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={preventFocusSteal}
+            onClick={() => run("table.deleteCol")}
+            className="taut-hover flex w-full items-center gap-2 px-3 py-1.5 hover:text-red-500"
+          >
+            <Columns2 className="h-3.5 w-3.5 opacity-70" />
+            {t("table.deleteCol")}
+          </button>
           <button
             type="button"
             role="menuitem"
@@ -211,11 +321,44 @@ export function EditorContextMenu({
           >
             <span className="flex items-center gap-2 font-medium">
               <Trash2 className="h-3.5 w-3.5" />
-              {deleteBlockLabel}
+              {t("table.deleteTable")}
             </span>
           </button>
           <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
         </>
+      ) : (
+        blockTarget &&
+        deleteBlockLabel && (
+          <>
+            {copyBlockLabel && (
+              <button
+                type="button"
+                role="menuitem"
+                onMouseDown={preventFocusSteal}
+                onClick={handleCopyBlock}
+                className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
+              >
+                <span className="flex items-center gap-2">
+                  <Copy className="h-3.5 w-3.5 opacity-70" />
+                  {copyBlockLabel}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              onMouseDown={preventFocusSteal}
+              onClick={handleDeleteBlock}
+              className="flex w-full items-center justify-between px-3 py-1.5 text-red-500 transition-colors hover:bg-red-500/10"
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <Trash2 className="h-3.5 w-3.5" />
+                {deleteBlockLabel}
+              </span>
+            </button>
+            <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
+          </>
+        )
       )}
 
       {/* Clipboard quick section */}

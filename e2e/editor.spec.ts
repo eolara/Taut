@@ -995,4 +995,74 @@ test.describe("Taut core editor E2E regressions", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("17. Typora-style table UX: top-right corner trigger stays collapsed at rest, expands on click, collapses on typing, and right-click exposes full table actions", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    const md = [
+      "## 1. Rust 后端与驱动层",
+      "",
+      "| 模块 | 推荐选型 | 选型理由 |",
+      "| :--- | :--- | :--- |",
+      "| 桌面框架 | Tauri v2 | 原生 WebView 轻量快速 |",
+      "",
+    ].join("\n");
+
+    await page.keyboard.press("Control+/");
+    const cm = page.locator(".cm-content");
+    await expect(cm).toBeVisible();
+    await cm.click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText(md);
+    await page.keyboard.press("Control+/");
+
+    const table = page.locator(".ProseMirror table").first();
+    await expect(table).toBeVisible();
+
+    // Clicking a cell shows only the tiny top-right trigger (never auto-expands over the heading)
+    const firstBodyCell = table.locator("tbody td").first();
+    await firstBodyCell.click();
+
+    const trigger = page.getByTestId("table-toolbar-trigger");
+    await expect(trigger).toBeVisible();
+    await expect(page.getByTestId("table-toolbar")).toHaveCount(0);
+
+    // Trigger sits near the table's right edge, well clear of the left-aligned heading above
+    const layout = await page.evaluate(() => {
+      const h2 = document.querySelector(".ProseMirror h2")!.getBoundingClientRect();
+      const tbl = document.querySelector(".ProseMirror table")!.getBoundingClientRect();
+      const btn = document
+        .querySelector('[data-testid="table-toolbar-trigger"]')!
+        .getBoundingClientRect();
+      return { h2Left: h2.left, tblRight: tbl.right, btnLeft: btn.left, btnRight: btn.right };
+    });
+    expect(layout.btnRight).toBeLessThanOrEqual(layout.tblRight + 4);
+    expect(layout.btnLeft).toBeGreaterThan(layout.h2Left + 250);
+
+    // Clicking the trigger expands the toolbar; inserting a row updates the table
+    await trigger.click();
+    const toolbar = page.getByTestId("table-toolbar");
+    await expect(toolbar).toBeVisible();
+    await expect(table.locator("tr")).toHaveCount(2);
+    await toolbar.getByRole("button", { name: /Insert row below|在下方插入行/i }).click();
+    await expect(table.locator("tr")).toHaveCount(3);
+
+    // Resuming typing inside the cell auto-collapses the expanded toolbar back to the corner pill
+    await page.keyboard.type("!");
+    await expect(toolbar).toHaveCount(0);
+    await expect(trigger).toBeVisible();
+
+    // Right-clicking a cell opens full table operations in the context menu
+    await firstBodyCell.click({ button: "right" });
+    const ctxMenu = page.getByRole("menu");
+    await expect(ctxMenu).toBeVisible();
+    await ctxMenu.getByRole("menuitem", { name: /Insert column right|在右侧插入列/i }).click();
+    await expect(table.locator("th")).toHaveCount(4);
+
+    expect(errors).toEqual([]);
+  });
 });
