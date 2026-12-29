@@ -5,14 +5,17 @@ import { AppearanceTab } from "@/components/settings/AppearanceTab";
 import {
   applyActiveTheme,
   BUILTIN_THEMES,
+  DEFAULT_THEME_ID,
   isBuiltinThemeId,
   isDarkBuiltinThemeId,
+  normalizeThemeId,
 } from "@/services/theme-manager";
+import { getDefaultSettings, mergeSettingsPatch } from "@/stores/settings-schema";
 import { useSettingsStore } from "@/stores/settingsStore";
 
 beforeEach(() => {
-  useSettingsStore.setState({ localeSetting: "en", locale: "en", themeId: "taut-light" });
-  document.documentElement.dataset.theme = "taut-light";
+  useSettingsStore.setState({ localeSetting: "en", locale: "en", themeId: DEFAULT_THEME_ID });
+  document.documentElement.dataset.theme = DEFAULT_THEME_ID;
 });
 
 afterEach(() => {
@@ -20,9 +23,16 @@ afterEach(() => {
 });
 
 describe("Built-in themes & AppearanceTab preview cards", () => {
-  it("registers all 6 built-in themes with accurate light/dark classification", () => {
+  it("uses github as default theme, normalizes legacy taut-light, and classifies light/dark accurately", () => {
+    expect(DEFAULT_THEME_ID).toBe("github");
+    expect(getDefaultSettings().themeId).toBe("github");
+    expect(normalizeThemeId("taut-light")).toBe("github");
+    expect(mergeSettingsPatch(getDefaultSettings(), { themeId: "taut-light" }).themeId).toBe(
+      "github",
+    );
+
     const ids = BUILTIN_THEMES.map((t) => t.id);
-    expect(ids).toEqual(["taut-light", "github", "academic", "newsprint", "taut-dark", "nord"]);
+    expect(ids).toEqual(["github", "academic", "newsprint", "taut-dark", "nord"]);
 
     for (const id of ids) {
       expect(isBuiltinThemeId(id)).toBe(true);
@@ -31,13 +41,12 @@ describe("Built-in themes & AppearanceTab preview cards", () => {
 
     expect(isDarkBuiltinThemeId("taut-dark")).toBe(true);
     expect(isDarkBuiltinThemeId("nord")).toBe(true);
-    expect(isDarkBuiltinThemeId("taut-light")).toBe(false);
     expect(isDarkBuiltinThemeId("github")).toBe(false);
     expect(isDarkBuiltinThemeId("academic")).toBe(false);
     expect(isDarkBuiltinThemeId("newsprint")).toBe(false);
   });
 
-  it("lazy-loads and applies github, academic, and nord themes while emitting theme-changed events", async () => {
+  it("lazy-loads and applies academic and nord themes while emitting theme-changed events", async () => {
     const events: string[] = [];
     const listener = (e: Event) => {
       events.push((e as CustomEvent<{ themeId: string }>).detail.themeId);
@@ -45,7 +54,7 @@ describe("Built-in themes & AppearanceTab preview cards", () => {
     window.addEventListener("taut:theme-changed", listener);
 
     try {
-      await applyActiveTheme("github");
+      await applyActiveTheme("taut-light");
       expect(document.documentElement.dataset.theme).toBe("github");
 
       await applyActiveTheme("academic");
@@ -66,8 +75,10 @@ describe("Built-in themes & AppearanceTab preview cards", () => {
     expect(screen.getByText("Light")).toBeTruthy();
     expect(screen.getByText("Dark")).toBeTruthy();
 
+    const githubBtn = screen.getByRole("button", { name: /GitHub/i });
     const nordBtn = screen.getByRole("button", { name: /Nord/i });
     const academicBtn = screen.getByRole("button", { name: /Academic/i });
+    expect(githubBtn.getAttribute("aria-pressed")).toBe("true");
     expect(nordBtn.getAttribute("aria-pressed")).toBe("false");
 
     fireEvent.click(nordBtn);

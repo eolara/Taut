@@ -186,8 +186,11 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
   themeId: {
     localKey: "taut.themeId",
     storeKey: "themeId",
-    defaultValue: "taut-light",
-    parse: parseNonEmptyString,
+    defaultValue: "github",
+    parse: (raw) => {
+      const parsed = parseNonEmptyString(raw);
+      return parsed === "taut-light" ? "github" : parsed;
+    },
     toLocalString: (v) => v,
     toStoreValue: (v) => v,
   },

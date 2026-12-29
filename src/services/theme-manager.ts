@@ -1,7 +1,8 @@
 import { readThemeCss } from "@/services/tauri-api";
 
-export type BuiltinThemeId =
-  "taut-light" | "github" | "academic" | "newsprint" | "taut-dark" | "nord";
+export type BuiltinThemeId = "github" | "academic" | "newsprint" | "taut-dark" | "nord";
+
+export const DEFAULT_THEME_ID: BuiltinThemeId = "github";
 
 export type ThemeAppearanceGroup = "light" | "dark";
 
@@ -19,17 +20,6 @@ export interface BuiltinThemeOption {
 }
 
 export const BUILTIN_THEMES: readonly BuiltinThemeOption[] = [
-  {
-    id: "taut-light",
-    group: "light",
-    previewBg: "#ffffff",
-    previewSurface: "#f8f9fb",
-    previewCodeBg: "#f3f5f8",
-    previewBorder: "#e5e8ee",
-    previewText: "#1f2328",
-    previewMuted: "#656d76",
-    previewAccent: "#2563eb",
-  },
   {
     id: "github",
     group: "light",
@@ -95,13 +85,19 @@ const DARK_BUILTIN_THEME_ID_SET = new Set<string>(
 );
 
 const LAZY_THEME_LOADERS: Partial<Record<BuiltinThemeId, () => Promise<unknown>>> = {
-  github: () => import("@/themes/github.css"),
   academic: () => import("@/themes/academic.css"),
   nord: () => import("@/themes/nord.css"),
 };
 
 const loadedLazyThemes = new Set<BuiltinThemeId>();
 const USER_THEME_STYLE_ID = "taut-user-theme-style";
+
+/**
+ * Normalizes legacy persisted theme IDs (the previous `taut-light` default was unified into `github`).
+ */
+export function normalizeThemeId(id: string): string {
+  return id === "taut-light" ? DEFAULT_THEME_ID : id;
+}
 
 export function isBuiltinThemeId(id: string): id is BuiltinThemeId {
   return BUILTIN_THEME_ID_SET.has(id);
@@ -143,14 +139,15 @@ function notifyThemeChanged(themeId: string) {
 }
 
 /**
- * Applies either a built-in theme (on-demand CSS loading for extra themes so cold-start stays lean)
+ * Applies either a built-in theme (`github` default, plus on-demand CSS loading for extra themes)
  * or dynamically loads a custom CSS file from the user's `themes/` config folder.
  */
-export async function applyActiveTheme(themeId: string): Promise<void> {
+export async function applyActiveTheme(rawThemeId: string): Promise<void> {
   if (typeof document === "undefined") {
     return;
   }
 
+  const themeId = normalizeThemeId(rawThemeId);
   const styleEl = getOrCreateUserStyleElement();
 
   if (isBuiltinThemeId(themeId)) {
@@ -165,7 +162,7 @@ export async function applyActiveTheme(themeId: string): Promise<void> {
 
   if (themeId.startsWith("custom:")) {
     const fileName = themeId.slice("custom:".length);
-    document.documentElement.dataset.theme = "taut-light";
+    document.documentElement.dataset.theme = DEFAULT_THEME_ID;
     try {
       const css = await readThemeCss(fileName);
       if (styleEl) {
@@ -174,18 +171,18 @@ export async function applyActiveTheme(themeId: string): Promise<void> {
       notifyThemeChanged(themeId);
       return;
     } catch {
-      // Fallback safely to taut-light if user deleted the external theme file.
+      // Fallback safely to default theme if user deleted the external theme file.
       if (styleEl) {
         styleEl.textContent = "";
       }
-      notifyThemeChanged("taut-light");
+      notifyThemeChanged(DEFAULT_THEME_ID);
       return;
     }
   }
 
-  document.documentElement.dataset.theme = "taut-light";
+  document.documentElement.dataset.theme = DEFAULT_THEME_ID;
   if (styleEl) {
     styleEl.textContent = "";
   }
-  notifyThemeChanged("taut-light");
+  notifyThemeChanged(DEFAULT_THEME_ID);
 }

@@ -134,7 +134,7 @@ describe("Native PDF export presets & modal", () => {
         forceLightPaper: true,
       });
       expect(printSpy).toHaveBeenCalledTimes(1);
-      expect(themeDuringPrint).toBe("taut-light");
+      expect(themeDuringPrint).toBe("github");
       expect(lightFlagDuringPrint).toBe("true");
       expect(document.documentElement.dataset.theme).toBe("taut-dark");
       expect(document.documentElement.dataset.pdfLightPaper).toBeUndefined();

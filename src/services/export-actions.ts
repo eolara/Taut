@@ -14,7 +14,7 @@ import {
   type PdfMarginPreset,
   type PdfPaperSize,
 } from "@/services/tauri-api";
-import { isDarkBuiltinThemeId } from "@/services/theme-manager";
+import { DEFAULT_THEME_ID, isDarkBuiltinThemeId } from "@/services/theme-manager";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { flushActiveWysiwygEditor } from "@/stores/wysiwyg-sync";
@@ -620,9 +620,9 @@ function applyTemporaryPdfRenderState(
     root.dataset.pdfLightPaper = "true";
   }
   if (switchedDarkToLight) {
-    root.dataset.theme = "taut-light";
+    root.dataset.theme = DEFAULT_THEME_ID;
     window.dispatchEvent(
-      new CustomEvent("taut:theme-changed", { detail: { themeId: "taut-light" } }),
+      new CustomEvent("taut:theme-changed", { detail: { themeId: DEFAULT_THEME_ID } }),
     );
   }
 

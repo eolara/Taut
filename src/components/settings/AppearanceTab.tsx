@@ -10,7 +10,6 @@ import {
 import { useSettingsStore } from "@/stores/settingsStore";
 
 const BUILTIN_THEME_LABELS: Record<BuiltinThemeId, TranslationKey> = {
-  "taut-light": "theme.tautLight",
   github: "theme.github",
   academic: "theme.academic",
   newsprint: "theme.newsprint",
@@ -134,7 +133,7 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
           >
             {t("settings.themeGroupLight")}
           </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="grid grid-cols-3 gap-2.5">
             {LIGHT_THEMES.map((item) => (
               <ThemePreviewCard
                 key={item.id}
@@ -155,7 +154,7 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
           >
             {t("settings.themeGroupDark")}
           </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="grid grid-cols-3 gap-2.5">
             {DARK_THEMES.map((item) => (
               <ThemePreviewCard
                 key={item.id}

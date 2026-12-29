@@ -8,7 +8,7 @@ import {
   type ImageSaveStrategy,
   type PdfExportPreset,
 } from "@/services/tauri-api";
-import { applyActiveTheme } from "@/services/theme-manager";
+import { applyActiveTheme, normalizeThemeId } from "@/services/theme-manager";
 import {
   ALLOWED_AUTOSAVE_DELAYS,
   clampSettingNumber,
@@ -192,7 +192,8 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
     setSidebarOpen: (sidebarOpen) => updateSynced({ sidebarOpen }),
     toggleSidebarOpen: () => get().setSidebarOpen(!get().sidebarOpen),
 
-    setThemeId: async (themeId) => {
+    setThemeId: async (rawThemeId) => {
+      const themeId = normalizeThemeId(rawThemeId);
       set({ themeId });
       await applyActiveTheme(themeId);
       await persistAndBroadcast(snapshotSynced(get()), get().locale);

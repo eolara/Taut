@@ -25,7 +25,6 @@ describe("Phase 3 writing enhancements (image paste, themes, language aliases)",
 
   it("ships built-in themes and switches document data-theme cleanly", async () => {
     expect(BUILTIN_THEMES.map((t) => t.id)).toEqual([
-      "taut-light",
       "github",
       "academic",
       "newsprint",
@@ -39,9 +38,10 @@ describe("Phase 3 writing enhancements (image paste, themes, language aliases)",
     await applyActiveTheme("newsprint");
     expect(document.documentElement.dataset.theme).toBe("newsprint");
 
+    // Legacy `taut-light` seamlessly normalizes to the new default `github` theme
     await useSettingsStore.getState().setThemeId("taut-light");
-    expect(useSettingsStore.getState().themeId).toBe("taut-light");
-    expect(document.documentElement.dataset.theme).toBe("taut-light");
+    expect(useSettingsStore.getState().themeId).toBe("github");
+    expect(document.documentElement.dataset.theme).toBe("github");
   });
 
   it("persists image save strategy preference in settingsStore", async () => {
