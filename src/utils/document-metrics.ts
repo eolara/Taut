@@ -141,3 +141,88 @@ export function countLines(markdown: string): number {
   }
   return lines;
 }
+
+export interface DocumentStats {
+  words: number;
+  charsWithSpaces: number;
+  charsWithoutSpaces: number;
+  lines: number;
+  paragraphs: number;
+  /** Estimated reading time in whole minutes (`0` when empty, otherwise `>= 1`). */
+  readingMinutes: number;
+}
+
+/**
+ * Computes rich document statistics on demand (when the Statusbar stats popover is opened),
+ * excluding leading YAML frontmatter from word, character, paragraph, and reading-time totals.
+ */
+export function computeDocumentStats(markdown: string): DocumentStats {
+  const lines = countLines(markdown);
+  const start = skipLeadingFrontmatterOffset(markdown);
+  const len = markdown.length;
+
+  let cjkChars = 0;
+  let latinWords = 0;
+  let inLatinWord = false;
+  let charsWithSpaces = 0;
+  let charsWithoutSpaces = 0;
+  let paragraphs = 0;
+  let currentLineHasText = false;
+  let inParagraph = false;
+
+  for (let i = start; i < len; i++) {
+    const code = markdown.charCodeAt(i);
+    if (code === 13) continue; // Ignore \r in CRLF
+
+    if (code === 10) {
+      if (currentLineHasText) {
+        if (!inParagraph) {
+          paragraphs++;
+          inParagraph = true;
+        }
+      } else {
+        inParagraph = false;
+      }
+      currentLineHasText = false;
+      inLatinWord = false;
+      charsWithSpaces++;
+      continue;
+    }
+
+    charsWithSpaces++;
+    const isSpace = code === 32 || code === 9 || code === 0x3000;
+    if (!isSpace) {
+      charsWithoutSpaces++;
+      currentLineHasText = true;
+    }
+
+    if ((code >= 0x4e00 && code <= 0x9fff) || (code >= 0x3400 && code <= 0x4dbf)) {
+      cjkChars++;
+      inLatinWord = false;
+    } else if (isWordAsciiCode(code)) {
+      if (!inLatinWord) {
+        latinWords++;
+        inLatinWord = true;
+      }
+    } else {
+      inLatinWord = false;
+    }
+  }
+
+  if (currentLineHasText && !inParagraph) {
+    paragraphs++;
+  }
+
+  const words = cjkChars + latinWords;
+  const readingMinutes =
+    words === 0 ? 0 : Math.max(1, Math.ceil(cjkChars / 300 + latinWords / 220));
+
+  return {
+    words,
+    charsWithSpaces,
+    charsWithoutSpaces,
+    lines,
+    paragraphs,
+    readingMinutes,
+  };
+}

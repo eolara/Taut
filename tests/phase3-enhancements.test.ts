@@ -26,6 +26,7 @@ describe("Phase 3 writing enhancements (image paste, themes, language aliases)",
   it("ships built-in themes and switches document data-theme cleanly", async () => {
     expect(BUILTIN_THEMES.map((t) => t.id)).toEqual([
       "github",
+      "lapis",
       "academic",
       "newsprint",
       "taut-dark",

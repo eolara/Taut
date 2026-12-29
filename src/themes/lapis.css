@@ -1,0 +1,87 @@
+/* Lapis (青金文稿) — Serene porcelain-white editorial theme crafted for Chinese & bilingual long-form writing */
+[data-theme="lapis"] {
+  --taut-bg: #fdfdfe;
+  --taut-bg-subtle: #f4f7fb;
+  --taut-bg-hover: rgba(72, 112, 172, 0.08);
+  --taut-border: #dce4f0;
+  --taut-text: #2c3545;
+  --taut-text-muted: #64748b;
+  --taut-heading: #1e2d42;
+  --taut-accent: #4870ac;
+  --taut-code-bg: #f3f6fb;
+  --taut-highlight-bg: #fff1b8;
+  --taut-frontmatter-bg: #f4f7fb;
+  --taut-frontmatter-border: #d5dfee;
+  --taut-blockquote-border: #7a9cc8;
+  --taut-syn-keyword: #4870ac;
+  --taut-syn-fn: #6d4c9c;
+  --taut-syn-const: #1e6091;
+  --taut-syn-type: #2a7b88;
+  --taut-syn-string: #2b7a57;
+  --taut-syn-comment: #8592a6;
+  --taut-search-match-bg: rgba(251, 211, 102, 0.42);
+  --taut-search-match-active-bg: #4870ac;
+  --taut-search-match-active-fg: #ffffff;
+  --taut-search-match-active-ring: rgba(72, 112, 172, 0.85);
+  color-scheme: light;
+}
+
+[data-theme="lapis"] .taut-editor .ProseMirror {
+  line-height: var(--taut-editor-line-height, 1.8);
+}
+
+[data-theme="lapis"] .taut-editor .ProseMirror h1 {
+  font-size: 1.88rem;
+  font-weight: 700;
+  color: var(--taut-heading);
+  border-bottom: 2px solid rgba(72, 112, 172, 0.24);
+  padding-bottom: 0.42rem;
+}
+
+[data-theme="lapis"] .taut-editor .ProseMirror h2 {
+  font-size: 1.42rem;
+  font-weight: 600;
+  color: #36598e;
+  border-bottom: 1px solid rgba(72, 112, 172, 0.16);
+  padding-bottom: 0.28rem;
+}
+
+[data-theme="lapis"] .taut-editor .ProseMirror h3 {
+  font-size: 1.18rem;
+  font-weight: 600;
+  padding-left: 0.62rem;
+  border-left: 3px solid var(--taut-accent);
+}
+
+[data-theme="lapis"] .taut-editor .ProseMirror blockquote:not([data-callout]) {
+  background-color: #f4f7fc;
+  border-left: 3.5px solid var(--taut-accent);
+  border-radius: 0 6px 6px 0;
+  padding: 0.62rem 1rem;
+  color: #475569;
+}
+
+[data-theme="lapis"] .taut-editor .ProseMirror code {
+  background-color: rgba(72, 112, 172, 0.09);
+  color: #35588c;
+  border-radius: 4px;
+}
+
+[data-theme="lapis"] .taut-editor .ProseMirror .taut-code-block {
+  border-color: #dfe7f2;
+  border-radius: 8px;
+}
+
+[data-theme="lapis"] .taut-editor .ProseMirror table {
+  border-collapse: collapse;
+}
+
+[data-theme="lapis"] .taut-editor .ProseMirror th {
+  background-color: #eef3fa;
+  color: #263850;
+  font-weight: 600;
+}
+
+[data-theme="lapis"] .taut-editor .ProseMirror tbody tr:nth-child(2n) {
+  background-color: #f8fafd;
+}

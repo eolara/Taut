@@ -47,11 +47,12 @@ export function AboutModal() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative flex w-[380px] max-w-[92vw] flex-col items-center rounded-xl border px-6 py-6 text-center shadow-2xl"
+        className="taut-animate-modal relative flex w-[380px] max-w-[92vw] flex-col items-center rounded-xl border px-6 py-6 text-center"
         style={{
           backgroundColor: "var(--taut-bg)",
           borderColor: "var(--taut-border)",
           color: "var(--taut-text)",
+          boxShadow: "var(--taut-shadow-modal)",
         }}
       >
         <button

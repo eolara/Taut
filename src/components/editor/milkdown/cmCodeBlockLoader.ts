@@ -357,16 +357,16 @@ export async function createEmbeddedCodeMirror(options: {
     "&": {
       backgroundColor: "transparent",
       color: "var(--taut-text)",
-      fontFamily: "var(--taut-font-mono)",
+      fontFamily: "var(--taut-user-font-mono, var(--taut-font-mono))",
       fontSize: "0.88rem",
     },
     ".cm-scroller": {
-      fontFamily: "var(--taut-font-mono)",
+      fontFamily: "var(--taut-user-font-mono, var(--taut-font-mono))",
       lineHeight: "1.6",
       overflowX: "auto",
     },
     ".cm-content": {
-      fontFamily: "var(--taut-font-mono)",
+      fontFamily: "var(--taut-user-font-mono, var(--taut-font-mono))",
       padding: "10px 14px",
       caretColor: "var(--taut-accent)",
     },

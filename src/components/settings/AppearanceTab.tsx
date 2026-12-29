@@ -7,10 +7,12 @@ import {
   type BuiltinThemeId,
   type BuiltinThemeOption,
 } from "@/services/theme-manager";
+import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 
 const BUILTIN_THEME_LABELS: Record<BuiltinThemeId, TranslationKey> = {
   github: "theme.github",
+  lapis: "theme.lapis",
   academic: "theme.academic",
   newsprint: "theme.newsprint",
   "taut-dark": "theme.tautDark",
@@ -112,13 +114,23 @@ function ThemePreviewCard({
 }
 
 export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProps) {
+  const platform = useEditorStore((s) => s.platform);
   const themeId = useSettingsStore((s) => s.themeId);
   const editorFontSize = useSettingsStore((s) => s.editorFontSize);
   const editorMaxWidth = useSettingsStore((s) => s.editorMaxWidth);
+  const editorLineHeight = useSettingsStore((s) => s.editorLineHeight);
+  const editorFontFamily = useSettingsStore((s) => s.editorFontFamily);
+  const editorMonoFamily = useSettingsStore((s) => s.editorMonoFamily);
+  const compactTitlebar = useSettingsStore((s) => s.compactTitlebar);
   const setThemeId = useSettingsStore((s) => s.setThemeId);
   const setEditorFontSize = useSettingsStore((s) => s.setEditorFontSize);
   const setEditorMaxWidth = useSettingsStore((s) => s.setEditorMaxWidth);
+  const setEditorLineHeight = useSettingsStore((s) => s.setEditorLineHeight);
+  const setEditorFontFamily = useSettingsStore((s) => s.setEditorFontFamily);
+  const setEditorMonoFamily = useSettingsStore((s) => s.setEditorMonoFamily);
+  const setCompactTitlebar = useSettingsStore((s) => s.setCompactTitlebar);
   const { t } = useI18n();
+  const isMac = platform === "macos";
 
   return (
     <div className="space-y-5">
@@ -171,6 +183,53 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
       <div className="border-t" style={{ borderColor: "var(--taut-border)" }} />
 
       <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label htmlFor="taut-body-font" className="block text-xs font-medium">
+              {t("settings.bodyFontLabel")}
+            </label>
+            <select
+              id="taut-body-font"
+              value={editorFontFamily}
+              onChange={(e) => void setEditorFontFamily(e.target.value)}
+              className="h-8 w-full rounded-md border px-2 text-xs leading-normal outline-none"
+              style={{
+                backgroundColor: "var(--taut-bg)",
+                borderColor: "var(--taut-border)",
+                color: "var(--taut-text)",
+              }}
+            >
+              <option value="theme">{t("settings.fontThemeDefault")}</option>
+              <option value="sans">{t("settings.fontSans")}</option>
+              <option value="serif">{t("settings.fontSerif")}</option>
+              <option value="lxgw">{t("settings.fontLxgw")}</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="taut-code-font" className="block text-xs font-medium">
+              {t("settings.codeFontLabel")}
+            </label>
+            <select
+              id="taut-code-font"
+              value={editorMonoFamily}
+              onChange={(e) => void setEditorMonoFamily(e.target.value)}
+              className="h-8 w-full rounded-md border px-2 text-xs leading-normal outline-none"
+              style={{
+                backgroundColor: "var(--taut-bg)",
+                borderColor: "var(--taut-border)",
+                color: "var(--taut-text)",
+              }}
+            >
+              <option value="default">{t("settings.monoDefault")}</option>
+              <option value="jetbrains">JetBrains Mono</option>
+              <option value="cascadia">Cascadia Code</option>
+              <option value="fira">Fira Code</option>
+              <option value="system">{t("settings.monoSystem")}</option>
+            </select>
+          </div>
+        </div>
+
         <div className="flex items-center justify-between gap-4">
           <label htmlFor="taut-font-size" className="text-xs font-medium">
             {t("settings.fontSizeLabel")}
@@ -187,6 +246,27 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
               className="w-32"
             />
             <span className="w-10 text-right font-mono text-xs opacity-75">{editorFontSize}px</span>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
+          <label htmlFor="taut-line-height" className="text-xs font-medium">
+            {t("settings.lineHeightLabel")}
+          </label>
+          <div className="flex items-center gap-2.5">
+            <input
+              id="taut-line-height"
+              type="range"
+              min={1.4}
+              max={2.1}
+              step={0.05}
+              value={editorLineHeight}
+              onChange={(e) => void setEditorLineHeight(Number(e.target.value))}
+              className="w-32"
+            />
+            <span className="w-10 text-right font-mono text-xs opacity-75">
+              {editorLineHeight.toFixed(2)}
+            </span>
           </div>
         </div>
 
@@ -208,6 +288,41 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
             <span className="w-12 text-right font-mono text-xs opacity-75">{editorMaxWidth}px</span>
           </div>
         </div>
+
+        {!isMac && (
+          <div className="flex items-start justify-between gap-4 pt-1">
+            <div className="space-y-0.5">
+              <label htmlFor="taut-compact-titlebar-toggle" className="text-xs font-medium">
+                {t("settings.compactTitlebarLabel")}
+              </label>
+              <p
+                className="text-[11px] leading-relaxed"
+                style={{ color: "var(--taut-text-muted)" }}
+              >
+                {t("settings.compactTitlebarDesc")}
+              </p>
+            </div>
+            <button
+              id="taut-compact-titlebar-toggle"
+              type="button"
+              role="switch"
+              aria-checked={compactTitlebar}
+              onClick={() => void setCompactTitlebar(!compactTitlebar)}
+              style={{
+                backgroundColor: compactTitlebar
+                  ? "var(--taut-accent)"
+                  : "rgba(148, 163, 184, 0.55)",
+              }}
+              className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                  compactTitlebar ? "translate-x-4.5" : "translate-x-1"
+                }`}
+              />
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="border-t" style={{ borderColor: "var(--taut-border)" }} />

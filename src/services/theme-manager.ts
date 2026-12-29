@@ -1,8 +1,54 @@
 import { readThemeCss } from "@/services/tauri-api";
 
-export type BuiltinThemeId = "github" | "academic" | "newsprint" | "taut-dark" | "nord";
+export type BuiltinThemeId = "github" | "lapis" | "academic" | "newsprint" | "taut-dark" | "nord";
 
 export const DEFAULT_THEME_ID: BuiltinThemeId = "github";
+
+export type EditorFontPreset = "theme" | "sans" | "serif" | "lxgw";
+export type EditorMonoPreset = "default" | "jetbrains" | "cascadia" | "fira" | "system";
+
+const EDITOR_FONT_STACKS: Readonly<Record<EditorFontPreset, string | null>> = {
+  theme: null,
+  sans: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
+  serif:
+    '"Source Serif 4", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", Georgia, "Times New Roman", serif',
+  lxgw: '"LXGW WenKai", "LXGW WenKai Screen", "Kaiti SC", "STKaiti", "PingFang SC", "Microsoft YaHei", sans-serif',
+};
+
+const MONO_CJK_FALLBACK = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace';
+
+const EDITOR_MONO_STACKS: Readonly<Record<EditorMonoPreset, string | null>> = {
+  default: null,
+  jetbrains: `"JetBrains Mono", Consolas, ${MONO_CJK_FALLBACK}`,
+  cascadia: `"Cascadia Code", "Cascadia Mono", Consolas, ${MONO_CJK_FALLBACK}`,
+  fira: `"Fira Code", Consolas, ${MONO_CJK_FALLBACK}`,
+  system: `ui-monospace, "SF Mono", Menlo, Consolas, ${MONO_CJK_FALLBACK}`,
+};
+
+export function sanitizeFontFamilySetting(raw: string): string {
+  return raw
+    .replace(/[{};<>\\"'`\r\n]/g, "")
+    .trim()
+    .slice(0, 80);
+}
+
+export function resolveEditorFontFamilyCss(setting: string): string | null {
+  const cleaned = sanitizeFontFamilySetting(setting);
+  if (!cleaned || cleaned === "theme") return null;
+  if (cleaned in EDITOR_FONT_STACKS) {
+    return EDITOR_FONT_STACKS[cleaned as EditorFontPreset];
+  }
+  return `"${cleaned}", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif`;
+}
+
+export function resolveEditorMonoFamilyCss(setting: string): string | null {
+  const cleaned = sanitizeFontFamilySetting(setting);
+  if (!cleaned || cleaned === "default") return null;
+  if (cleaned in EDITOR_MONO_STACKS) {
+    return EDITOR_MONO_STACKS[cleaned as EditorMonoPreset];
+  }
+  return `"${cleaned}", Consolas, ${MONO_CJK_FALLBACK}`;
+}
 
 export type ThemeAppearanceGroup = "light" | "dark";
 
@@ -30,6 +76,17 @@ export const BUILTIN_THEMES: readonly BuiltinThemeOption[] = [
     previewText: "#1f2328",
     previewMuted: "#656d76",
     previewAccent: "#0969da",
+  },
+  {
+    id: "lapis",
+    group: "light",
+    previewBg: "#fdfdfe",
+    previewSurface: "#f4f7fb",
+    previewCodeBg: "#f3f6fb",
+    previewBorder: "#dce4f0",
+    previewText: "#2c3545",
+    previewMuted: "#64748b",
+    previewAccent: "#4870ac",
   },
   {
     id: "academic",
@@ -85,6 +142,7 @@ const DARK_BUILTIN_THEME_ID_SET = new Set<string>(
 );
 
 const LAZY_THEME_LOADERS: Partial<Record<BuiltinThemeId, () => Promise<unknown>>> = {
+  lapis: () => import("@/themes/lapis.css"),
   academic: () => import("@/themes/academic.css"),
   nord: () => import("@/themes/nord.css"),
 };

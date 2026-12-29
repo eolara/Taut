@@ -115,12 +115,11 @@ export function App() {
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {sidebarOpen && (
-          <Sidebar
-            onSelectHeading={(heading) => editorRef.current?.scrollToHeading(heading)}
-            onSelectSearchMatch={(matchPath, line) => void handleSelectSearchMatch(matchPath, line)}
-          />
-        )}
+        <Sidebar
+          open={sidebarOpen}
+          onSelectHeading={(heading) => editorRef.current?.scrollToHeading(heading)}
+          onSelectSearchMatch={(matchPath, line) => void handleSelectSearchMatch(matchPath, line)}
+        />
         <EditorErrorBoundary>
           <EditorContainer ref={editorRef} />
         </EditorErrorBoundary>

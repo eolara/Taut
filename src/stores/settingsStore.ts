@@ -17,7 +17,13 @@ import {
   type ImageSaveStrategy,
   type PdfExportPreset,
 } from "@/services/tauri-api";
-import { applyActiveTheme, normalizeThemeId } from "@/services/theme-manager";
+import {
+  applyActiveTheme,
+  normalizeThemeId,
+  resolveEditorFontFamilyCss,
+  resolveEditorMonoFamilyCss,
+  sanitizeFontFamilySetting,
+} from "@/services/theme-manager";
 import {
   ALLOWED_AUTOSAVE_DELAYS,
   clampSettingNumber,
@@ -56,10 +62,31 @@ function applyDocumentLang(locale: Locale): void {
   }
 }
 
-function applyTypographyVars(fontSize: number, maxWidth: number): void {
-  if (typeof document !== "undefined") {
-    document.documentElement.style.setProperty("--taut-editor-font-size", `${fontSize}px`);
-    document.documentElement.style.setProperty("--taut-editor-max-width", `${maxWidth}px`);
+function applyTypographyVars(
+  fontSize: number,
+  maxWidth: number,
+  lineHeight = 1.75,
+  fontFamily = "theme",
+  monoFamily = "default",
+): void {
+  if (typeof document === "undefined") return;
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty("--taut-editor-font-size", `${fontSize}px`);
+  rootStyle.setProperty("--taut-editor-max-width", `${maxWidth}px`);
+  rootStyle.setProperty("--taut-editor-line-height", String(lineHeight));
+
+  const bodyCss = resolveEditorFontFamilyCss(fontFamily);
+  if (bodyCss) {
+    rootStyle.setProperty("--taut-user-font-sans", bodyCss);
+  } else {
+    rootStyle.removeProperty("--taut-user-font-sans");
+  }
+
+  const monoCss = resolveEditorMonoFamilyCss(monoFamily);
+  if (monoCss) {
+    rootStyle.setProperty("--taut-user-font-mono", monoCss);
+  } else {
+    rootStyle.removeProperty("--taut-user-font-mono");
   }
 }
 
@@ -81,7 +108,13 @@ const initialSynced = readLocalSettings();
 const initialLocale = resolveLocale(initialSynced.localeSetting);
 
 applyDocumentLang(initialLocale);
-applyTypographyVars(initialSynced.editorFontSize, initialSynced.editorMaxWidth);
+applyTypographyVars(
+  initialSynced.editorFontSize,
+  initialSynced.editorMaxWidth,
+  initialSynced.editorLineHeight,
+  initialSynced.editorFontFamily,
+  initialSynced.editorMonoFamily,
+);
 void applyActiveTheme(initialSynced.themeId);
 
 interface SettingsStoreState extends SyncedSettingsPayload {
@@ -104,6 +137,10 @@ interface SettingsStoreState extends SyncedSettingsPayload {
   setImageSaveStrategy: (strategy: ImageSaveStrategy) => Promise<void>;
   setEditorFontSize: (fontSize: number) => Promise<void>;
   setEditorMaxWidth: (maxWidth: number) => Promise<void>;
+  setEditorLineHeight: (lineHeight: number) => Promise<void>;
+  setEditorFontFamily: (fontFamily: string) => Promise<void>;
+  setEditorMonoFamily: (monoFamily: string) => Promise<void>;
+  setCompactTitlebar: (enabled: boolean) => Promise<void>;
   setPandocPath: (path: string) => Promise<void>;
   setAutoCheckUpdates: (enabled: boolean) => Promise<void>;
   setSkippedUpdateVersion: (version: string | null) => Promise<void>;
@@ -184,7 +221,13 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
 
       const locale = resolveLocale(resolved.localeSetting);
       applyDocumentLang(locale);
-      applyTypographyVars(resolved.editorFontSize, resolved.editorMaxWidth);
+      applyTypographyVars(
+        resolved.editorFontSize,
+        resolved.editorMaxWidth,
+        resolved.editorLineHeight,
+        resolved.editorFontFamily,
+        resolved.editorMonoFamily,
+      );
       await applyActiveTheme(resolved.themeId);
       writeLocalSettings(resolved);
       void syncNativeLocale(locale).catch(() => undefined);
@@ -220,15 +263,70 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
 
     setEditorFontSize: async (size) => {
       const editorFontSize = clampSettingNumber(size, 13, 22);
-      applyTypographyVars(editorFontSize, get().editorMaxWidth);
+      const s = get();
+      applyTypographyVars(
+        editorFontSize,
+        s.editorMaxWidth,
+        s.editorLineHeight,
+        s.editorFontFamily,
+        s.editorMonoFamily,
+      );
       await updateSynced({ editorFontSize });
     },
 
     setEditorMaxWidth: async (width) => {
       const editorMaxWidth = clampSettingNumber(width, 600, 1100);
-      applyTypographyVars(get().editorFontSize, editorMaxWidth);
+      const s = get();
+      applyTypographyVars(
+        s.editorFontSize,
+        editorMaxWidth,
+        s.editorLineHeight,
+        s.editorFontFamily,
+        s.editorMonoFamily,
+      );
       await updateSynced({ editorMaxWidth });
     },
+
+    setEditorLineHeight: async (lineHeight) => {
+      const clamped = Math.min(2.1, Math.max(1.4, Math.round(lineHeight * 100) / 100));
+      const s = get();
+      applyTypographyVars(
+        s.editorFontSize,
+        s.editorMaxWidth,
+        clamped,
+        s.editorFontFamily,
+        s.editorMonoFamily,
+      );
+      await updateSynced({ editorLineHeight: clamped });
+    },
+
+    setEditorFontFamily: async (raw) => {
+      const editorFontFamily = sanitizeFontFamilySetting(raw) || "theme";
+      const s = get();
+      applyTypographyVars(
+        s.editorFontSize,
+        s.editorMaxWidth,
+        s.editorLineHeight,
+        editorFontFamily,
+        s.editorMonoFamily,
+      );
+      await updateSynced({ editorFontFamily });
+    },
+
+    setEditorMonoFamily: async (raw) => {
+      const editorMonoFamily = sanitizeFontFamilySetting(raw) || "default";
+      const s = get();
+      applyTypographyVars(
+        s.editorFontSize,
+        s.editorMaxWidth,
+        s.editorLineHeight,
+        s.editorFontFamily,
+        editorMonoFamily,
+      );
+      await updateSynced({ editorMonoFamily });
+    },
+
+    setCompactTitlebar: (compactTitlebar) => updateSynced({ compactTitlebar }),
 
     setPandocPath: (pandocPath) => updateSynced({ pandocPath }),
     setAutoCheckUpdates: (autoCheckUpdates) => updateSynced({ autoCheckUpdates }),
@@ -305,7 +403,13 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
       const merged = mergeSettingsPatch(snapshotSynced(get()), payload);
       const locale = resolveLocale(merged.localeSetting);
       applyDocumentLang(locale);
-      applyTypographyVars(merged.editorFontSize, merged.editorMaxWidth);
+      applyTypographyVars(
+        merged.editorFontSize,
+        merged.editorMaxWidth,
+        merged.editorLineHeight,
+        merged.editorFontFamily,
+        merged.editorMonoFamily,
+      );
       void applyActiveTheme(merged.themeId);
       writeLocalSettings(merged);
       set({ ...merged, locale });

@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { FilePlus2, PanelLeft } from "lucide-react";
+import { ChevronRight, FilePlus2, Menu, PanelLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { EditorCommandId } from "@/components/editor/editor-commands";
 import { formatShortcut } from "@/constants/shortcuts";
@@ -48,16 +48,20 @@ export function Titlebar({
   const openQuickOpen = useSettingsStore((s) => s.openQuickOpen);
   const openPdfExport = useSettingsStore((s) => s.openPdfExport);
   const shortcutOverrides = useSettingsStore((s) => s.shortcutOverrides);
+  const compactTitlebar = useSettingsStore((s) => s.compactTitlebar);
   const refreshRecent = useRecentStore((s) => s.refreshRecent);
 
   const { t, locale } = useI18n();
 
   const [isMaximized, setIsMaximized] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuGroupKey | null>(null);
+  const [compactMenuOpen, setCompactMenuOpen] = useState(false);
+  const [activeCompactGroup, setActiveCompactGroup] = useState<MenuGroupKey>("file");
   const [recentSubmenuOpen, setRecentSubmenuOpen] = useState(false);
   const menubarRef = useRef<HTMLDivElement | null>(null);
 
   const isMac = platform === "macos";
+  const useCompactMenu = !isMac && compactTitlebar;
   const inTauri = isTauriRuntime();
   const displayTitle = title ?? t("app.untitled");
 
@@ -100,16 +104,20 @@ export function Titlebar({
     };
   }, [inTauri, isMac]);
 
+  const anyMenuOpen = Boolean(openMenu) || compactMenuOpen;
+
   useEffect(() => {
-    if (!openMenu) return;
+    if (!anyMenuOpen) return;
     const handleOutsideClick = (event: MouseEvent) => {
       if (menubarRef.current && !menubarRef.current.contains(event.target as Node)) {
         setOpenMenu(null);
+        setCompactMenuOpen(false);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpenMenu(null);
+        setCompactMenuOpen(false);
       }
     };
     window.addEventListener("mousedown", handleOutsideClick);
@@ -118,28 +126,29 @@ export function Titlebar({
       window.removeEventListener("mousedown", handleOutsideClick);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [openMenu]);
+  }, [anyMenuOpen]);
 
   useEffect(() => {
-    if (openMenu === "file") {
+    if (openMenu === "file" || (compactMenuOpen && activeCompactGroup === "file")) {
       void refreshRecent();
     } else {
       setRecentSubmenuOpen(false);
     }
-  }, [openMenu, refreshRecent]);
+  }, [activeCompactGroup, compactMenuOpen, openMenu, refreshRecent]);
 
   const closeAllMenus = () => {
     setRecentSubmenuOpen(false);
     setOpenMenu(null);
+    setCompactMenuOpen(false);
   };
 
   const handleNewWindow = () => {
-    setOpenMenu(null);
+    closeAllMenus();
     void openNewWindow();
   };
 
   const handleExportHtml = () => {
-    setOpenMenu(null);
+    closeAllMenus();
     void exportCurrentDocumentHtml(t).then((res) => {
       if (res.message) {
         showNotice({ kind: res.ok ? "success" : "error", text: res.message });
@@ -148,7 +157,7 @@ export function Titlebar({
   };
 
   const handleExportPandoc = (format: "docx" | "epub") => {
-    setOpenMenu(null);
+    closeAllMenus();
     void exportCurrentDocumentPandoc(format, t).then((res) => {
       if (res.message) {
         showNotice({ kind: res.ok ? "success" : "error", text: res.message });
@@ -157,7 +166,7 @@ export function Titlebar({
   };
 
   const handleImportPandoc = () => {
-    setOpenMenu(null);
+    closeAllMenus();
     void importDocumentWithPandoc(t).then((res) => {
       if (res.message) {
         showNotice({ kind: res.ok ? "success" : "error", text: res.message });
@@ -166,12 +175,12 @@ export function Titlebar({
   };
 
   const runAction = (fn: () => void) => {
-    setOpenMenu(null);
+    closeAllMenus();
     fn();
   };
 
   const runCmd = (commandId: EditorCommandId) => {
-    setOpenMenu(null);
+    closeAllMenus();
     onExecuteCommand(commandId);
   };
 
@@ -208,18 +217,133 @@ export function Titlebar({
   const newWindowShortcut =
     formatShortcut("newWindow", isMac, shortcutOverrides) || t("shortcuts.unset");
 
+  const activeCompactMenuGroup =
+    menuGroups.find((g) => g.key === activeCompactGroup) ?? menuGroups[0];
+
+  const renderGroupItems = (group: (typeof menuGroups)[number]) =>
+    group.items.map((item, idx) =>
+      item.type === "separator" ? (
+        <div
+          key={`${group.key}-sep-${idx}`}
+          className="my-1 border-t"
+          style={{ borderColor: "var(--taut-border)" }}
+        />
+      ) : item.type === "recent-submenu" ? (
+        <RecentSubmenu
+          key={`${group.key}-recent-submenu`}
+          label={item.label}
+          open={recentSubmenuOpen}
+          onOpenChange={setRecentSubmenuOpen}
+          onCloseAllMenus={closeAllMenus}
+        />
+      ) : (
+        <button
+          key={`${group.key}-${item.label}`}
+          type="button"
+          role="menuitem"
+          onMouseDown={(e) => e.preventDefault()}
+          onMouseEnter={() => {
+            if (recentSubmenuOpen) setRecentSubmenuOpen(false);
+          }}
+          onClick={item.action}
+          className="flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left text-xs transition-colors taut-hover"
+        >
+          <span className="flex items-center gap-2 truncate">
+            <span className="inline-block w-3 text-center text-[11px] opacity-80">
+              {item.checked ? "✓" : ""}
+            </span>
+            <span className="truncate">{item.label}</span>
+          </span>
+          {item.shortcut && (
+            <span className="shrink-0 font-mono text-[11px] opacity-50">{item.shortcut}</span>
+          )}
+        </button>
+      ),
+    );
+
   return (
     <header
-      className="taut-no-print relative flex h-9 shrink-0 select-none items-center justify-between border-b text-xs"
+      data-compact-titlebar={useCompactMenu ? "true" : "false"}
+      className="taut-no-print relative flex h-9 shrink-0 select-none items-center justify-between border-b text-xs transition-colors"
       style={{
-        backgroundColor: "var(--taut-bg-subtle)",
-        borderColor: "var(--taut-border)",
+        backgroundColor: useCompactMenu ? "var(--taut-bg)" : "var(--taut-bg-subtle)",
+        borderColor: useCompactMenu
+          ? "color-mix(in srgb, var(--taut-border) 42%, transparent)"
+          : "color-mix(in srgb, var(--taut-border) 72%, transparent)",
         color: "var(--taut-text-muted)",
       }}
     >
-      {/* Left: Desktop Menu Bar (Win/Linux) + Sidebar & New Window */}
+      {/* Left: Desktop Menu Bar (Win/Linux classic or compact) + Sidebar & New Window */}
       <div className={`flex items-center gap-0.5 ${isMac ? "pl-20" : "pl-1.5"}`}>
-        {!isMac && (
+        {!isMac && useCompactMenu && (
+          <div ref={menubarRef} className="relative">
+            <button
+              type="button"
+              data-testid="compact-menu-trigger"
+              aria-label={t("menu.ariaLabel")}
+              title={t("menu.ariaLabel")}
+              aria-haspopup="menu"
+              aria-expanded={compactMenuOpen}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setCompactMenuOpen((prev) => !prev)}
+              style={{
+                backgroundColor: compactMenuOpen ? "var(--taut-bg-hover)" : "transparent",
+                color: compactMenuOpen ? "var(--taut-text)" : "var(--taut-text-muted)",
+              }}
+              className="flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover"
+            >
+              <Menu className="h-3.5 w-3.5" />
+            </button>
+
+            {compactMenuOpen && activeCompactMenuGroup && (
+              <div
+                role="menu"
+                data-testid="compact-menu-popover"
+                className="taut-animate-popover absolute left-0 top-8 z-50 flex max-h-[82vh] overflow-hidden rounded-lg border shadow-xl"
+                style={{
+                  backgroundColor: "var(--taut-bg)",
+                  borderColor: "var(--taut-border)",
+                  color: "var(--taut-text)",
+                }}
+              >
+                <div
+                  className="w-28 shrink-0 border-r py-1"
+                  style={{
+                    backgroundColor: "var(--taut-bg-subtle)",
+                    borderColor: "var(--taut-border)",
+                  }}
+                >
+                  {menuGroups.map((group) => {
+                    const isActive = group.key === activeCompactMenuGroup.key;
+                    return (
+                      <button
+                        key={group.key}
+                        type="button"
+                        role="menuitem"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseEnter={() => setActiveCompactGroup(group.key)}
+                        onClick={() => setActiveCompactGroup(group.key)}
+                        style={{
+                          backgroundColor: isActive ? "var(--taut-bg-hover)" : "transparent",
+                          color: isActive ? "var(--taut-text)" : "var(--taut-text-muted)",
+                        }}
+                        className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-xs font-medium transition-colors"
+                      >
+                        <span className="truncate">{group.label}</span>
+                        <ChevronRight className="h-3 w-3 shrink-0 opacity-60" />
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="max-h-[80vh] w-60 overflow-y-auto py-1">
+                  {renderGroupItems(activeCompactMenuGroup)}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {!isMac && !useCompactMenu && (
           <div
             ref={menubarRef}
             role="menubar"
@@ -254,54 +378,14 @@ export function Titlebar({
                   {isOpen && (
                     <div
                       role="menu"
-                      className="absolute left-0 top-8 z-50 max-h-[82vh] w-60 overflow-y-auto rounded-md border py-1 shadow-xl"
+                      className="taut-animate-popover absolute left-0 top-8 z-50 max-h-[82vh] w-60 overflow-y-auto rounded-md border py-1 shadow-xl"
                       style={{
                         backgroundColor: "var(--taut-bg)",
                         borderColor: "var(--taut-border)",
                         color: "var(--taut-text)",
                       }}
                     >
-                      {group.items.map((item, idx) =>
-                        item.type === "separator" ? (
-                          <div
-                            key={`${group.key}-sep-${idx}`}
-                            className="my-1 border-t"
-                            style={{ borderColor: "var(--taut-border)" }}
-                          />
-                        ) : item.type === "recent-submenu" ? (
-                          <RecentSubmenu
-                            key={`${group.key}-recent-submenu`}
-                            label={item.label}
-                            open={recentSubmenuOpen}
-                            onOpenChange={setRecentSubmenuOpen}
-                            onCloseAllMenus={closeAllMenus}
-                          />
-                        ) : (
-                          <button
-                            key={`${group.key}-${item.label}`}
-                            type="button"
-                            role="menuitem"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onMouseEnter={() => {
-                              if (recentSubmenuOpen) setRecentSubmenuOpen(false);
-                            }}
-                            onClick={item.action}
-                            className="flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left text-xs transition-colors taut-hover"
-                          >
-                            <span className="flex items-center gap-2 truncate">
-                              <span className="inline-block w-3 text-center text-[11px] opacity-80">
-                                {item.checked ? "✓" : ""}
-                              </span>
-                              <span className="truncate">{item.label}</span>
-                            </span>
-                            {item.shortcut && (
-                              <span className="shrink-0 font-mono text-[11px] opacity-50">
-                                {item.shortcut}
-                              </span>
-                            )}
-                          </button>
-                        ),
-                      )}
+                      {renderGroupItems(group)}
                     </div>
                   )}
                 </div>

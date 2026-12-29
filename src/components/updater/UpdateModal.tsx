@@ -75,11 +75,12 @@ export function UpdateModal() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative flex w-[410px] max-w-[92vw] flex-col overflow-hidden rounded-xl border shadow-2xl"
+        className="taut-animate-modal relative flex w-[410px] max-w-[92vw] flex-col overflow-hidden rounded-xl border"
         style={{
           backgroundColor: "var(--taut-bg)",
           borderColor: "var(--taut-border)",
           color: "var(--taut-text)",
+          boxShadow: "var(--taut-shadow-modal)",
         }}
       >
         {/* Header */}

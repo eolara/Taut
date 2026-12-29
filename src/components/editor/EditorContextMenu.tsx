@@ -181,8 +181,9 @@ export function EditorContextMenu({
         backgroundColor: "var(--taut-bg)",
         borderColor: "var(--taut-border)",
         color: "var(--taut-text)",
+        boxShadow: "var(--taut-shadow-popover)",
       }}
-      className="fixed z-50 overflow-y-auto rounded-lg border py-1 text-xs shadow-xl"
+      className="taut-animate-popover fixed z-50 overflow-y-auto rounded-lg border py-1 text-xs"
     >
       {/* Contextual block actions when right-clicking a code block, diagram, math block, or table */}
       {blockTarget && deleteBlockLabel && (

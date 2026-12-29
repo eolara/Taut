@@ -36,9 +36,9 @@
 .taut-editor .ProseMirror {
   outline: none;
   color: var(--taut-text);
-  font-family: var(--taut-font-sans);
+  font-family: var(--taut-user-font-sans, var(--taut-font-sans));
   font-size: var(--taut-editor-font-size, 16px);
-  line-height: 1.75;
+  line-height: var(--taut-editor-line-height, 1.75);
   caret-color: var(--taut-accent);
   min-height: calc(100vh - 140px);
 }
@@ -53,10 +53,62 @@
 .taut-editor .ProseMirror h4,
 .taut-editor .ProseMirror h5,
 .taut-editor .ProseMirror h6 {
+  position: relative;
   color: var(--taut-heading);
   font-weight: 600;
   line-height: 1.35;
   letter-spacing: -0.015em;
+}
+
+/* Typora-inspired subtle heading level indicator shown in left margin only for the active heading */
+.taut-editor .ProseMirror h1.taut-active-block::before,
+.taut-editor .ProseMirror h2.taut-active-block::before,
+.taut-editor .ProseMirror h3.taut-active-block::before,
+.taut-editor .ProseMirror h4.taut-active-block::before,
+.taut-editor .ProseMirror h5.taut-active-block::before,
+.taut-editor .ProseMirror h6.taut-active-block::before {
+  position: absolute;
+  left: -2.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--taut-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--taut-text-muted);
+  border: 1px solid color-mix(in srgb, var(--taut-border) 82%, transparent);
+  border-radius: 3px;
+  padding: 2px 4px;
+  opacity: 0.62;
+  pointer-events: none;
+  user-select: none;
+}
+
+.taut-editor .ProseMirror h1.taut-active-block::before {
+  content: "h1";
+}
+.taut-editor .ProseMirror h2.taut-active-block::before {
+  content: "h2";
+}
+.taut-editor .ProseMirror h3.taut-active-block::before {
+  content: "h3";
+}
+.taut-editor .ProseMirror h4.taut-active-block::before {
+  content: "h4";
+}
+.taut-editor .ProseMirror h5.taut-active-block::before {
+  content: "h5";
+}
+.taut-editor .ProseMirror h6.taut-active-block::before {
+  content: "h6";
+}
+
+@media (max-width: 900px) {
+  .taut-editor .ProseMirror :is(h1, h2, h3, h4, h5, h6).taut-active-block::before {
+    display: none;
+  }
 }
 
 .taut-editor .ProseMirror h1 {
@@ -449,7 +501,7 @@
 
 .taut-editor .ProseMirror .taut-code-block .cm-scroller,
 .taut-editor .ProseMirror .taut-code-block .cm-content {
-  font-family: var(--taut-font-mono);
+  font-family: var(--taut-user-font-mono, var(--taut-font-mono));
 }
 
 .taut-editor .ProseMirror .taut-code-block-overlay-top {
@@ -923,8 +975,8 @@
 }
 
 .taut-focus-mode .ProseMirror > * {
-  opacity: 0.36;
-  transition: opacity 160ms ease;
+  opacity: 0.34;
+  transition: opacity 180ms ease;
 }
 
 .taut-focus-mode .ProseMirror > *.taut-active-block,

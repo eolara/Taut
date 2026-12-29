@@ -926,4 +926,73 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(settingsDialog).toBeHidden();
     expect(errors).toEqual([]);
   });
+
+  test("16. Visual polish: minimalist titlebar, statusbar stats popover, Lapis theme, typography vars, and heading indicator", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    // 1. Clicking statusbar word/line pill opens detailed Document Statistics popover & closes on Escape
+    const statsTrigger = page.getByTestId("status-stats-trigger");
+    await statsTrigger.click();
+    const statsPopover = page.getByTestId("status-stats-popover");
+    await expect(statsPopover).toBeVisible();
+    await expect(statsPopover).toContainText(/Paragraphs|段落数/i);
+    await expect(statsPopover).toContainText(/Reading Time|预计阅读时长/i);
+    await page.keyboard.press("Escape");
+    await expect(statsPopover).toBeHidden();
+
+    // 2. Active heading gets .taut-active-block and displays Typora-style h1 margin badge on wide viewport
+    const heading = page.locator(".ProseMirror h1").first();
+    await heading.click();
+    await expect(heading).toHaveClass(/taut-active-block/);
+    const badgeContent = await heading.evaluate(
+      (el) => window.getComputedStyle(el, "::before").content,
+    );
+    expect(badgeContent).toBe('"h1"');
+
+    // 3. Switch to Lapis theme, change Body Font / Code Font / Line Height, enable Minimalist Titlebar
+    await page.keyboard.press("Control+,");
+    const settingsDialog = page.getByRole("dialog", { name: /Preferences|偏好设置/i });
+    await expect(settingsDialog).toBeVisible();
+    await settingsDialog.getByRole("button", { name: /Appearance|外观/i }).click();
+
+    await settingsDialog.locator('[data-theme-card="lapis"]').click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "lapis");
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor))
+      .toBe("rgb(253, 253, 254)");
+
+    await settingsDialog.locator("#taut-body-font").selectOption("serif");
+    await settingsDialog.locator("#taut-code-font").selectOption("jetbrains");
+    await settingsDialog.locator("#taut-compact-titlebar-toggle").click();
+
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toBeHidden();
+
+    // 4. Compact titlebar collapses classic menu bar into corner Menu trigger with full 6-group popover
+    const compactTrigger = page.getByTestId("compact-menu-trigger");
+    await expect(compactTrigger).toBeVisible();
+    await compactTrigger.click();
+    const compactPopover = page.getByTestId("compact-menu-popover");
+    await expect(compactPopover).toBeVisible();
+    await compactPopover.getByRole("menuitem", { name: /^(View|视图)$/i }).click();
+    await expect(compactPopover).toContainText(/Source Mode|源代码模式/i);
+    await page.keyboard.press("Escape");
+    await expect(compactPopover).toBeHidden();
+
+    // 5. Reload confirms Lapis theme, custom typography variables, and Minimalist Titlebar persisted
+    await page.reload();
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "lapis");
+    await expect(page.getByTestId("compact-menu-trigger")).toBeVisible();
+    const customFontVar = await page.evaluate(() =>
+      document.documentElement.style.getPropertyValue("--taut-user-font-sans"),
+    );
+    expect(customFontVar).toMatch(/Source Serif 4|Songti SC/i);
+
+    expect(errors).toEqual([]);
+  });
 });

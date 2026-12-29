@@ -26,7 +26,7 @@
 }
 
 [data-theme="github"] .taut-editor .ProseMirror {
-  line-height: 1.68;
+  line-height: var(--taut-editor-line-height, 1.68);
 }
 
 [data-theme="github"] .taut-editor .ProseMirror h1,

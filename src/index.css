@@ -8,6 +8,17 @@
 @import "./themes/newsprint.css";
 @import "./themes/print.css";
 
+:root {
+  --taut-shadow-popover: 0 4px 16px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+  --taut-shadow-modal: 0 20px 50px rgba(15, 23, 42, 0.16), 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="taut-dark"],
+[data-theme="nord"] {
+  --taut-shadow-popover: 0 6px 22px rgba(0, 0, 0, 0.44), 0 1px 4px rgba(0, 0, 0, 0.28);
+  --taut-shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.56), 0 6px 18px rgba(0, 0, 0, 0.34);
+}
+
 html,
 body,
 #root {
@@ -21,9 +32,13 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
+::selection {
+  background-color: color-mix(in srgb, var(--taut-accent) 22%, transparent);
+}
+
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -31,14 +46,56 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.25);
+  background: rgba(100, 116, 139, 0.18);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.45);
+  background: rgba(100, 116, 139, 0.4);
 }
 
 .taut-hover:hover {
   background-color: var(--taut-bg-hover);
+}
+
+@keyframes tautPopoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tautModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.taut-animate-popover {
+  animation: tautPopoverIn 110ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.taut-animate-modal {
+  animation: tautModalIn 140ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taut-animate-popover,
+  .taut-animate-modal {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
 }

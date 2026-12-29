@@ -28,13 +28,13 @@
 }
 
 [data-theme="newsprint"] .taut-editor .ProseMirror {
-  font-size: 17px;
-  line-height: 1.85;
+  font-size: var(--taut-editor-font-size, 17px);
+  line-height: var(--taut-editor-line-height, 1.85);
 }
 
 [data-theme="newsprint"] .taut-editor .ProseMirror .taut-raw-html-block {
-  font-size: 17px;
-  line-height: 1.85;
+  font-size: var(--taut-editor-font-size, 17px);
+  line-height: var(--taut-editor-line-height, 1.85);
 }
 
 [data-theme="newsprint"] .taut-editor .ProseMirror h1 {

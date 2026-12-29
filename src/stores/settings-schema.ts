@@ -21,6 +21,10 @@ export interface SyncedSettingsPayload {
   imageSaveStrategy: ImageSaveStrategy;
   editorFontSize: number;
   editorMaxWidth: number;
+  editorLineHeight: number;
+  editorFontFamily: string;
+  editorMonoFamily: string;
+  compactTitlebar: boolean;
   pandocPath: string;
   autoCheckUpdates: boolean;
   skippedUpdateVersion: string | null;
@@ -237,6 +241,28 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
     parse: parseClampedNumber(600, 1100),
     toLocalString: String,
     toStoreValue: (v) => v,
+  },
+  editorLineHeight: {
+    localKey: "taut.editorLineHeight",
+    storeKey: "editorLineHeight",
+    defaultValue: 1.75,
+    parse: (raw) => {
+      const n = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : Number.NaN;
+      if (!Number.isFinite(n) || n < 1.4 || n > 2.1) return undefined;
+      return Math.round(n * 100) / 100;
+    },
+    toLocalString: String,
+    toStoreValue: identity,
+  },
+  editorFontFamily: stringFieldSpec("editorFontFamily", "theme"),
+  editorMonoFamily: stringFieldSpec("editorMonoFamily", "default"),
+  compactTitlebar: {
+    localKey: "taut.compactTitlebar",
+    storeKey: "compactTitlebar",
+    defaultValue: false,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: identity,
   },
   pandocPath: {
     localKey: "taut.pandocPath",

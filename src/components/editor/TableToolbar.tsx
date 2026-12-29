@@ -45,8 +45,9 @@ export function TableToolbar({ position, onExecute }: TableToolbarProps) {
         backgroundColor: "var(--taut-bg)",
         borderColor: "var(--taut-border)",
         color: "var(--taut-text-muted)",
+        boxShadow: "var(--taut-shadow-popover)",
       }}
-      className="taut-no-print fixed z-40 flex items-center gap-0.5 rounded-lg border px-1.5 py-1 text-xs shadow-lg"
+      className="taut-no-print taut-animate-popover fixed z-40 flex items-center gap-0.5 rounded-lg border px-1.5 py-1 text-xs"
     >
       {/* Row controls */}
       <button

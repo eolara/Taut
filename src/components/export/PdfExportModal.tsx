@@ -139,11 +139,12 @@ export function PdfExportModal() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative flex w-[460px] max-w-[94vw] flex-col overflow-hidden rounded-xl border shadow-2xl"
+        className="taut-animate-modal relative flex w-[460px] max-w-[94vw] flex-col overflow-hidden rounded-xl border"
         style={{
           backgroundColor: "var(--taut-bg)",
           borderColor: "var(--taut-border)",
           color: "var(--taut-text)",
+          boxShadow: "var(--taut-shadow-modal)",
         }}
       >
         {/* Header */}
@@ -152,7 +153,7 @@ export function PdfExportModal() {
           style={{ borderColor: "var(--taut-border)" }}
         >
           <div className="flex items-center gap-2">
-            <FileDown className="h-4 w-4 text-blue-600" />
+            <FileDown className="h-4 w-4" style={{ color: "var(--taut-accent)" }} />
             <h2 className="text-sm font-semibold">{t("export.pdfModalTitle")}</h2>
           </div>
           <button

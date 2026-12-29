@@ -90,9 +90,10 @@ export function GeneralTab() {
             role="switch"
             aria-checked={autoSaveEnabled}
             onClick={() => void setAutoSaveEnabled(!autoSaveEnabled)}
-            className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              autoSaveEnabled ? "bg-blue-600" : "bg-slate-400/60"
-            }`}
+            style={{
+              backgroundColor: autoSaveEnabled ? "var(--taut-accent)" : "rgba(148, 163, 184, 0.55)",
+            }}
+            className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
           >
             <span
               className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
@@ -154,9 +155,12 @@ export function GeneralTab() {
           role="switch"
           aria-checked={restoreLastSession}
           onClick={() => void setRestoreLastSession(!restoreLastSession)}
-          className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-            restoreLastSession ? "bg-blue-600" : "bg-slate-400/60"
-          }`}
+          style={{
+            backgroundColor: restoreLastSession
+              ? "var(--taut-accent)"
+              : "rgba(148, 163, 184, 0.55)",
+          }}
+          className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
         >
           <span
             className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
@@ -186,9 +190,10 @@ export function GeneralTab() {
           role="switch"
           aria-checked={openFilesInNewTab}
           onClick={() => void setOpenFilesInNewTab(!openFilesInNewTab)}
-          className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-            openFilesInNewTab ? "bg-blue-600" : "bg-slate-400/60"
-          }`}
+          style={{
+            backgroundColor: openFilesInNewTab ? "var(--taut-accent)" : "rgba(148, 163, 184, 0.55)",
+          }}
+          className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
         >
           <span
             className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
@@ -251,9 +256,12 @@ export function GeneralTab() {
             role="switch"
             aria-checked={autoCheckUpdates}
             onClick={() => void setAutoCheckUpdates(!autoCheckUpdates)}
-            className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              autoCheckUpdates ? "bg-blue-600" : "bg-slate-400/60"
-            }`}
+            style={{
+              backgroundColor: autoCheckUpdates
+                ? "var(--taut-accent)"
+                : "rgba(148, 163, 184, 0.55)",
+            }}
+            className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
           >
             <span
               className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${

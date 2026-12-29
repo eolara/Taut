@@ -45,9 +45,8 @@ export function WindowControls({
         aria-pressed={focusMode}
         onMouseDown={(e) => e.preventDefault()}
         onClick={onToggleFocusMode}
-        className={`flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover ${
-          focusMode ? "text-blue-600" : ""
-        }`}
+        style={focusMode ? { color: "var(--taut-accent)" } : undefined}
+        className="flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover"
       >
         <Focus className="h-3.5 w-3.5" />
       </button>
@@ -59,9 +58,8 @@ export function WindowControls({
         aria-pressed={typewriterMode}
         onMouseDown={(e) => e.preventDefault()}
         onClick={onToggleTypewriterMode}
-        className={`flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover ${
-          typewriterMode ? "text-blue-600" : ""
-        }`}
+        style={typewriterMode ? { color: "var(--taut-accent)" } : undefined}
+        className="flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover"
       >
         <AlignCenterVertical className="h-3.5 w-3.5" />
       </button>
@@ -72,9 +70,8 @@ export function WindowControls({
         aria-label={t("titlebar.toggleSourceMode", { shortcut: sourceShortcut })}
         aria-pressed={mode === "source"}
         onClick={onToggleMode}
-        className={`mr-1 flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover ${
-          mode === "source" ? "text-blue-600" : ""
-        }`}
+        style={mode === "source" ? { color: "var(--taut-accent)" } : undefined}
+        className="mr-1 flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover"
       >
         <Code2 className="h-3.5 w-3.5" />
       </button>

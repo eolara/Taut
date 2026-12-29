@@ -30,7 +30,7 @@
 }
 
 [data-theme="academic"] .taut-editor .ProseMirror {
-  line-height: 1.82;
+  line-height: var(--taut-editor-line-height, 1.82);
 }
 
 [data-theme="academic"] .taut-editor .ProseMirror h1 {
@@ -55,7 +55,7 @@
   margin-top: 1.35rem;
 }
 
-[data-theme="academic"] .taut-editor .ProseMirror blockquote {
+[data-theme="academic"] .taut-editor .ProseMirror blockquote:not([data-callout]) {
   font-style: italic;
   border-left: 2.5px solid var(--taut-blockquote-border);
   padding-left: 1.05rem;

@@ -4,15 +4,20 @@
 
 # Custom Themes Guide
 
-Taut ships with three built-in editorial themes and supports dropping custom `.css` files directly into your local configuration directory.
+Taut ships with six curated built-in themes (four light and two dark) and supports dropping custom `.css` files directly into your local configuration directory.
 
 ## Built-in Themes
 
-| Theme ID     | Name       | Style                                                   |
-| :----------- | :--------- | :------------------------------------------------------ |
-| `taut-light` | Taut Light | Clean neutral light canvas with sans-serif typography   |
-| `taut-dark`  | Taut Dark  | Low-glare dark canvas with syntax-balanced contrast     |
-| `newsprint`  | Newsprint  | Warm paper canvas with classic serif reading typography |
+| Theme ID    | Name             | Mode  | Style                                                                          |
+| :---------- | :--------------- | :---- | :----------------------------------------------------------------------------- |
+| `github`    | GitHub (Default) | Light | Crisp technical documentation palette with clean sans-serif typography         |
+| `lapis`     | Lapis            | Light | Porcelain-white editorial canvas with calm lapis accents for long-form writing |
+| `academic`  | Academic         | Light | Serif typography with publication-grade booktabs three-line tables             |
+| `newsprint` | Newsprint        | Light | Warm paper canvas with classic serif reading typography                        |
+| `taut-dark` | Taut Dark        | Dark  | Low-glare obsidian canvas with balanced syntax contrast                        |
+| `nord`      | Nord             | Dark  | Arctic blue-slate palette with soft frost highlights                           |
+
+> **Theme-Adaptive Diagrams & Chrome**: UI accents, toggles, and Mermaid diagrams automatically read your active `--taut-*` CSS variables so built-in and custom `.css` themes stay visually unified across prose, chrome, and diagrams.
 
 ## Installing Custom Themes
 
@@ -51,16 +56,19 @@ Custom themes are injected on top of the base layout styles. Override any subset
 
 ### Typography & Accents
 
-| Variable                  | Description                                                   | Default (`taut-light`)                              |
-| :------------------------ | :------------------------------------------------------------ | :-------------------------------------------------- |
-| `--taut-text`             | Primary body text color                                       | `#1f2328`                                           |
-| `--taut-text-muted`       | Secondary labels, captions, and blockquote text               | `#656d76`                                           |
-| `--taut-heading`          | Heading (`h1`–`h4`) color                                     | `#111827`                                           |
-| `--taut-accent`           | Links, active focus rings, caret, and accents                 | `#2563eb`                                           |
-| `--taut-font-sans`        | Body & UI font stack                                          | System sans + CJK fallbacks                         |
-| `--taut-font-mono`        | Code block & source mode monospace font stack                 | `JetBrains Mono`, `Cascadia Code`, `Fira Code`, ... |
-| `--taut-editor-font-size` | Base prose font size (also adjustable via Preferences slider) | `16px`                                              |
-| `--taut-editor-max-width` | Centered writing column width (also adjustable via slider)    | `780px`                                             |
+| Variable                    | Description                                                          | Default (`taut-light`)                              |
+| :-------------------------- | :------------------------------------------------------------------- | :-------------------------------------------------- |
+| `--taut-text`               | Primary body text color                                              | `#1f2328`                                           |
+| `--taut-text-muted`         | Secondary labels, captions, and blockquote text                      | `#656d76`                                           |
+| `--taut-heading`            | Heading (`h1`–`h4`) color                                            | `#111827`                                           |
+| `--taut-accent`             | Links, active focus rings, caret, and accents                        | `#2563eb`                                           |
+| `--taut-font-sans`          | Body & UI font stack                                                 | System sans + CJK fallbacks                         |
+| `--taut-font-mono`          | Code block & source mode monospace font stack                        | `JetBrains Mono`, `Cascadia Code`, `Fira Code`, ... |
+| `--taut-editor-font-size`   | Base prose font size (also adjustable via Preferences slider)        | `16px`                                              |
+| `--taut-editor-max-width`   | Centered writing column width (also adjustable via slider)           | `780px`                                             |
+| `--taut-editor-line-height` | Prose line height (also adjustable via Preferences slider `1.4–2.1`) | `1.75`                                              |
+| `--taut-user-font-sans`     | Optional user-selected body font override from Preferences           | unset (follows `--taut-font-sans`)                  |
+| `--taut-user-font-mono`     | Optional user-selected code font override from Preferences           | unset (follows `--taut-font-mono`)                  |
 
 ### Code Syntax Highlighting (CodeMirror 6)
 

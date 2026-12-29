@@ -1,5 +1,5 @@
 import { FolderTree, ListTree, Search } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -12,11 +12,12 @@ const MIN_SIDEBAR_WIDTH = 180;
 const MAX_SIDEBAR_WIDTH = 480;
 
 export interface SidebarProps {
+  open: boolean;
   onSelectHeading: (heading: OutlineHeading) => void;
   onSelectSearchMatch: (path: string, line: number) => void;
 }
 
-export function Sidebar({ onSelectHeading, onSelectSearchMatch }: SidebarProps) {
+export function Sidebar({ open, onSelectHeading, onSelectSearchMatch }: SidebarProps) {
   const activeTab = useWorkspaceStore((s) => s.activeTab);
   const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
   const sidebarWidth = useSettingsStore((s) => s.sidebarWidth);
@@ -25,10 +26,12 @@ export function Sidebar({ onSelectHeading, onSelectSearchMatch }: SidebarProps) 
   const { t } = useI18n();
 
   const draggingRef = useRef(false);
+  const [resizing, setResizing] = useState(false);
 
   const handleResizeStart = (event: React.MouseEvent<HTMLDivElement>) => {
     event.preventDefault();
     draggingRef.current = true;
+    setResizing(true);
     const startX = event.clientX;
     const startWidth = sidebarWidth;
     let latestWidth = startWidth;
@@ -42,6 +45,7 @@ export function Sidebar({ onSelectHeading, onSelectSearchMatch }: SidebarProps) 
 
     const handleUp = () => {
       draggingRef.current = false;
+      setResizing(false);
       window.removeEventListener("mousemove", handleMove);
       window.removeEventListener("mouseup", handleUp);
       void commitSidebarWidth(latestWidth);
@@ -53,58 +57,72 @@ export function Sidebar({ onSelectHeading, onSelectSearchMatch }: SidebarProps) 
 
   return (
     <aside
+      aria-hidden={!open}
+      data-sidebar-open={open ? "true" : "false"}
       style={{
-        width: sidebarWidth,
+        width: open ? sidebarWidth : 0,
+        opacity: open ? 1 : 0,
         backgroundColor: "var(--taut-bg-subtle)",
-        borderColor: "var(--taut-border)",
+        borderColor: "color-mix(in srgb, var(--taut-border) 68%, transparent)",
         color: "var(--taut-text-muted)",
       }}
-      className="taut-no-print relative flex shrink-0 flex-col border-r text-xs"
+      className={`taut-no-print relative flex shrink-0 flex-col overflow-hidden text-xs ${
+        open ? "border-r" : "pointer-events-none border-r-0"
+      } ${resizing ? "" : "transition-[width,opacity] duration-150 ease-out"}`}
     >
-      {/* Segmented Files / Outline / Search tabs */}
-      <div
-        className="flex h-9 shrink-0 items-center gap-0.5 border-b px-1.5"
-        style={{ borderColor: "var(--taut-border)" }}
-      >
-        {(
-          [
-            { id: "files", icon: FolderTree, label: t("sidebar.tabFiles") },
-            { id: "outline", icon: ListTree, label: t("sidebar.tabOutline") },
-            { id: "search", icon: Search, label: t("sidebar.tabSearch") },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
+      {open && (
+        <>
+          {/* Segmented Files / Outline / Search pill switcher */}
+          <div className="flex h-10 shrink-0 items-center px-2">
+            <div
+              className="flex w-full items-center gap-0.5 rounded-md p-0.5"
               style={{
-                backgroundColor: isActive ? "var(--taut-bg-hover)" : "transparent",
-                color: isActive ? "var(--taut-text)" : "var(--taut-text-muted)",
+                backgroundColor: "color-mix(in srgb, var(--taut-border) 28%, transparent)",
               }}
-              className="flex flex-1 items-center justify-center gap-1 rounded py-1 text-[11px] font-medium transition-colors"
             >
-              <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+              {(
+                [
+                  { id: "files", icon: FolderTree, label: t("sidebar.tabFiles") },
+                  { id: "outline", icon: ListTree, label: t("sidebar.tabOutline") },
+                  { id: "search", icon: Search, label: t("sidebar.tabSearch") },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    style={{
+                      backgroundColor: isActive ? "var(--taut-bg)" : "transparent",
+                      color: isActive ? "var(--taut-text)" : "var(--taut-text-muted)",
+                      boxShadow: isActive ? "0 1px 2px rgba(15, 23, 42, 0.08)" : "none",
+                    }}
+                    className="flex flex-1 items-center justify-center gap-1 rounded-[5px] py-1 text-[11px] font-medium transition-all"
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-      {activeTab === "files" && <FileTree />}
-      {activeTab === "outline" && <Outline onSelectHeading={onSelectHeading} />}
-      {activeTab === "search" && <SearchPanel onSelectMatch={onSelectSearchMatch} />}
+          {activeTab === "files" && <FileTree />}
+          {activeTab === "outline" && <Outline onSelectHeading={onSelectHeading} />}
+          {activeTab === "search" && <SearchPanel onSelectMatch={onSelectSearchMatch} />}
 
-      {/* Draggable width resize handle */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t("sidebar.resizeAria")}
-        onMouseDown={handleResizeStart}
-        className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize transition-colors hover:bg-blue-500/40"
-      />
+          {/* Draggable width resize handle */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t("sidebar.resizeAria")}
+            onMouseDown={handleResizeStart}
+            className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize transition-colors hover:bg-[var(--taut-accent)]/40"
+          />
+        </>
+      )}
     </aside>
   );
 }

@@ -43,7 +43,11 @@ html.taut-exporting-pdf .taut-math-inline-input,
 html.taut-exporting-pdf .taut-toc-delete,
 html.taut-exporting-pdf .taut-callout-marker-hidden,
 html.taut-exporting-pdf .taut-callout-marker-paragraph-hidden,
-html.taut-exporting-pdf .katex-mathml {
+html.taut-exporting-pdf .katex-mathml,
+html.taut-exporting-pdf
+  .taut-editor
+  .ProseMirror
+  :is(h1, h2, h3, h4, h5, h6).taut-active-block::before {
   display: none !important;
 }
 
@@ -130,7 +134,8 @@ html.taut-exporting-pdf .taut-search-block-match-active {
   .taut-toc-delete,
   .taut-callout-marker-hidden,
   .taut-callout-marker-paragraph-hidden,
-  .katex-mathml {
+  .katex-mathml,
+  .taut-editor .ProseMirror :is(h1, h2, h3, h4, h5, h6).taut-active-block::before {
     display: none !important;
   }
 
