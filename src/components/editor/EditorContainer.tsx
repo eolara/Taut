@@ -28,18 +28,20 @@ import {
 } from "@/utils/text-search";
 import type { EditorCommandId, EditorCommandPayload } from "./editor-commands";
 import { EditorBanners } from "./EditorBanners";
-import {
-  EditorContextMenu,
-  type ContextMenuBlockTarget,
-  type EditorContextMenuState,
-} from "./EditorContextMenu";
+import type { ContextMenuBlockTarget, EditorContextMenuState } from "./EditorContextMenu";
 import { FindReplaceBar, type ActiveSearchPayload } from "./FindReplaceBar";
-import { InsertDialog, type InsertDialogKind } from "./InsertDialog";
+import type { InsertDialogKind } from "./InsertDialog";
 import type { SearchMatchSummary } from "./milkdown/searchHighlightPlugin";
 import type { SourceEditorHandle } from "./SourceEditor";
 import { WysiwygEditor, type WysiwygEditorHandle } from "./WysiwygEditor";
 
 const LazySourceEditor = lazy(() => import("./SourceEditor"));
+const LazyEditorContextMenu = lazy(() =>
+  import("./EditorContextMenu").then((m) => ({ default: m.EditorContextMenu })),
+);
+const LazyInsertDialog = lazy(() =>
+  import("./InsertDialog").then((m) => ({ default: m.InsertDialog })),
+);
 
 export interface EditorContainerHandle {
   scrollToHeading: (heading: OutlineHeading) => void;
@@ -681,19 +683,25 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
           </main>
         )}
 
-        <EditorContextMenu
-          position={contextMenu}
-          modKey={modKey}
-          onClose={() => setContextMenu(null)}
-          onExecute={(cmd) => void dispatchEditorCommand(cmd)}
-        />
+        <Suspense fallback={null}>
+          {contextMenu && (
+            <LazyEditorContextMenu
+              position={contextMenu}
+              modKey={modKey}
+              onClose={() => setContextMenu(null)}
+              onExecute={(cmd) => void dispatchEditorCommand(cmd)}
+            />
+          )}
 
-        <InsertDialog
-          kind={insertDialog?.kind ?? null}
-          initialText={insertDialog?.initialText}
-          onCancel={() => setInsertDialog(null)}
-          onConfirm={handleConfirmInsert}
-        />
+          {insertDialog && (
+            <LazyInsertDialog
+              kind={insertDialog.kind}
+              initialText={insertDialog.initialText}
+              onCancel={() => setInsertDialog(null)}
+              onConfirm={handleConfirmInsert}
+            />
+          )}
+        </Suspense>
       </div>
     );
   },

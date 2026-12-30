@@ -152,6 +152,7 @@ interface SettingsStoreState extends SyncedSettingsPayload {
   setFileListSort: (sort: FileListSort, asc?: boolean) => Promise<void>;
   toggleFileListSortOrder: () => Promise<void>;
   setSpellcheckEnabled: (enabled: boolean) => Promise<void>;
+  setAutoPairSymbols: (enabled: boolean) => Promise<void>;
   setThemeId: (themeId: string) => Promise<void>;
   setFollowSystemTheme: (enabled: boolean) => Promise<void>;
   setLightThemeId: (themeId: string) => Promise<void>;
@@ -294,6 +295,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
     },
     toggleFileListSortOrder: () => updateSynced({ fileListSortAsc: !get().fileListSortAsc }),
     setSpellcheckEnabled: (spellcheckEnabled) => updateSynced({ spellcheckEnabled }),
+    setAutoPairSymbols: (autoPairSymbols) => updateSynced({ autoPairSymbols }),
 
     setThemeId: async (rawThemeId) => {
       const normalized = normalizeThemeId(rawThemeId);

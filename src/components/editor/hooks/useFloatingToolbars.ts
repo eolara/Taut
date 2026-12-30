@@ -7,8 +7,10 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { isTauriRuntime, revealLocalImage, trashLocalImage } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { parseEmojiTriggerInText } from "@/utils/emoji-trigger";
 import { parseSlashTriggerInParagraph } from "@/utils/slash-trigger";
 import type { EditorCommandId } from "../editor-commands";
+import type { EmojiMenuPosition } from "../EmojiPickerMenu";
 import type { LightboxImageTarget } from "../ImageLightboxModal";
 import type { ImagePopoverTarget } from "../ImagePopover";
 import type { LinkPopoverState } from "../LinkPopover";
@@ -71,6 +73,7 @@ export function useFloatingToolbars({
   const [imagePopoverTarget, setImagePopoverTarget] = useState<ImagePopoverTarget | null>(null);
   const [lightboxImage, setLightboxImage] = useState<LightboxImageTarget | null>(null);
   const [slashMenuState, setSlashMenuState] = useState<SlashMenuPosition | null>(null);
+  const [emojiMenuState, setEmojiMenuState] = useState<EmojiMenuPosition | null>(null);
   const [selectionToolbarState, setSelectionToolbarState] = useState<SelectionToolbarState | null>(
     null,
   );
@@ -81,6 +84,7 @@ export function useFloatingToolbars({
   const latestLinkKeyRef = useRef<string | null>(null);
   const dismissedLinkKeyRef = useRef<string | null>(null);
   const dismissedSlashKeyRef = useRef<string | null>(null);
+  const dismissedEmojiKeyRef = useRef<string | null>(null);
   const dismissedSelectionKeyRef = useRef<string | null>(null);
   const onExecuteCommandRef = useRef(onExecuteCommand);
   onExecuteCommandRef.current = onExecuteCommand;
@@ -609,6 +613,96 @@ export function useFloatingToolbars({
     return true;
   }, [containerRef, editorInstanceRef, scrollContainerRef]);
 
+  const updateEmojiMenu = useCallback(
+    (slashActive: boolean): boolean => {
+      const container = containerRef.current;
+      const editor = editorInstanceRef.current;
+      if (slashActive || !container || !editor) {
+        setEmojiMenuState(null);
+        return false;
+      }
+
+      let view;
+      try {
+        view = editor.ctx.get(editorViewCtx);
+      } catch {
+        setEmojiMenuState(null);
+        return false;
+      }
+
+      if (isImeComposing(view)) {
+        setEmojiMenuState(null);
+        return false;
+      }
+
+      const { selection } = view.state;
+      if (!(selection instanceof TextSelection) || !selection.empty) {
+        dismissedEmojiKeyRef.current = null;
+        setEmojiMenuState(null);
+        return false;
+      }
+
+      const { $from } = selection;
+      if ($from.parent.type.spec.code) {
+        dismissedEmojiKeyRef.current = null;
+        setEmojiMenuState(null);
+        return false;
+      }
+      const inlineCodeMark = view.state.schema.marks.inlineCode;
+      if (inlineCodeMark && inlineCodeMark.isInSet($from.marks())) {
+        dismissedEmojiKeyRef.current = null;
+        setEmojiMenuState(null);
+        return false;
+      }
+
+      const textBefore = $from.parent.textBetween(0, $from.parentOffset, "\n", "\uFFFC");
+      const match = parseEmojiTriggerInText(textBefore);
+      if (!match) {
+        dismissedEmojiKeyRef.current = null;
+        setEmojiMenuState(null);
+        return false;
+      }
+
+      const from = selection.from - match.triggerLength;
+      const to = selection.from;
+      const emojiKey = `${from}:${match.query}`;
+      if (dismissedEmojiKeyRef.current === emojiKey) {
+        setEmojiMenuState(null);
+        return false;
+      }
+
+      let coords;
+      try {
+        coords = view.coordsAtPos(from);
+      } catch {
+        setEmojiMenuState(null);
+        return false;
+      }
+
+      const scroller = scrollContainerRef?.current;
+      const scrollerRect = scroller
+        ? scroller.getBoundingClientRect()
+        : { top: 44, bottom: window.innerHeight - 28 };
+      if (coords.bottom < scrollerRect.top || coords.top > scrollerRect.bottom) {
+        setEmojiMenuState(null);
+        return false;
+      }
+
+      setEmojiMenuState({
+        from,
+        to,
+        query: match.query,
+        anchorRect: {
+          top: coords.top,
+          bottom: coords.bottom,
+          left: coords.left,
+        },
+      });
+      return true;
+    },
+    [containerRef, editorInstanceRef, scrollContainerRef],
+  );
+
   const updateSelectionToolbar = useCallback(
     (slashActive: boolean) => {
       const container = containerRef.current;
@@ -710,6 +804,35 @@ export function useFloatingToolbars({
     });
   }, []);
 
+  const closeEmojiMenu = useCallback(() => {
+    setEmojiMenuState((prev) => {
+      if (prev) {
+        dismissedEmojiKeyRef.current = `${prev.from}:${prev.query}`;
+      }
+      return null;
+    });
+  }, []);
+
+  const handleSelectEmoji = useCallback(
+    (emoji: string, range: { from: number; to: number }) => {
+      const editor = editorInstanceRef.current;
+      setEmojiMenuState(null);
+      dismissedEmojiKeyRef.current = null;
+      if (!editor) return;
+
+      try {
+        const view = editor.ctx.get(editorViewCtx);
+        const safeFrom = Math.max(0, Math.min(range.from, view.state.doc.content.size));
+        const safeTo = Math.max(safeFrom, Math.min(range.to, view.state.doc.content.size));
+        view.dispatch(view.state.tr.insertText(emoji, safeFrom, safeTo).scrollIntoView());
+        view.focus();
+      } catch {
+        // Ignore if editor view is already unmounted
+      }
+    },
+    [editorInstanceRef],
+  );
+
   const handleSelectSlashCommand = useCallback(
     (commandId: EditorCommandId, range: { from: number; to: number }) => {
       const editor = editorInstanceRef.current;
@@ -789,7 +912,8 @@ export function useFloatingToolbars({
         updateTableToolbar();
         updateLinkPopover(explicitAnchor);
         const slashActive = updateSlashMenu();
-        updateSelectionToolbar(slashActive);
+        const emojiActive = updateEmojiMenu(slashActive);
+        updateSelectionToolbar(slashActive || emojiActive);
       });
     };
 
@@ -855,6 +979,7 @@ export function useFloatingToolbars({
         (target.closest('[data-taut-link-popover="true"]') ||
           target.closest('[data-taut-image-popover="true"]') ||
           target.closest('[data-taut-slash-menu="true"]') ||
+          target.closest('[data-taut-emoji-menu="true"]') ||
           target.closest('[data-taut-selection-toolbar="true"]'))
       ) {
         return;
@@ -862,6 +987,7 @@ export function useFloatingToolbars({
       if (!container.contains(target)) {
         closeLinkPopover();
         setSlashMenuState(null);
+        setEmojiMenuState(null);
         setSelectionToolbarState(null);
         activeImageElRef.current = null;
         setImagePopoverTarget(null);
@@ -971,6 +1097,7 @@ export function useFloatingToolbars({
     handleOpenLinkHref,
     openImagePopoverForElement,
     scrollContainerRef,
+    updateEmojiMenu,
     updateLinkPopover,
     updateSelectionToolbar,
     updateSlashMenu,
@@ -985,6 +1112,7 @@ export function useFloatingToolbars({
     imagePopoverTarget,
     lightboxImage,
     slashMenuState,
+    emojiMenuState,
     selectionToolbarState,
     handleTableAction,
     handleOpenLinkHref,
@@ -995,10 +1123,12 @@ export function useFloatingToolbars({
     handleDeleteImageNode,
     handleDeleteAndTrashImage,
     handleSelectSlashCommand,
+    handleSelectEmoji,
     handleSelectionAction,
     closeLinkPopover,
     closeImagePopover,
     closeSlashMenu,
+    closeEmojiMenu,
     openImageLightboxFromTarget,
     closeImageLightbox,
   };

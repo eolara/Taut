@@ -111,6 +111,9 @@ export const en = {
   "settings.spellcheckLabel": "Spell Check",
   "settings.spellcheckDesc":
     "Enable native spell checking in prose paragraphs (code blocks, inline code, math, and Frontmatter are excluded).",
+  "settings.autoPairSymbolsLabel": "Auto-Pair Brackets & Wrap Selection",
+  "settings.autoPairSymbolsDesc":
+    'Automatically close brackets/quotes and wrap selected text when typing (, [, ", *, `, =, ~, or $.',
   "settings.updatesTitle": "Software Updates",
   "settings.currentVersion": "Current version: v{version}",
   "settings.autoCheckUpdatesLabel": "Check for updates on startup",
@@ -513,6 +516,7 @@ export const en = {
   "slash.descHr": "Horizontal section divider",
   "slash.descImage": "Insert local or web image",
   "selectionToolbar.ariaLabel": "Text formatting toolbar",
+  "emoji.menuAria": "Emoji autocomplete suggestions",
   "tabs.ariaLabel": "Open document tabs",
   "tabs.menuAria": "Tab actions",
   "tabs.newTab": "New Tab",

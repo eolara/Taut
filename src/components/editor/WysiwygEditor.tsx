@@ -27,6 +27,9 @@ import { TableToolbar } from "./TableToolbar";
 const LazySlashCommandMenu = lazy(() =>
   import("./SlashCommandMenu").then((m) => ({ default: m.SlashCommandMenu })),
 );
+const LazyEmojiPickerMenu = lazy(() =>
+  import("./EmojiPickerMenu").then((m) => ({ default: m.EmojiPickerMenu })),
+);
 const LazySelectionToolbar = lazy(() =>
   import("./SelectionToolbar").then((m) => ({ default: m.SelectionToolbar })),
 );
@@ -391,6 +394,13 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
               state={floating.slashMenuState}
               onSelect={floating.handleSelectSlashCommand}
               onClose={floating.closeSlashMenu}
+            />
+          )}
+          {floating.emojiMenuState && (
+            <LazyEmojiPickerMenu
+              state={floating.emojiMenuState}
+              onSelect={floating.handleSelectEmoji}
+              onClose={floating.closeEmojiMenu}
             />
           )}
           {floating.selectionToolbarState && !floating.linkPopoverState && (

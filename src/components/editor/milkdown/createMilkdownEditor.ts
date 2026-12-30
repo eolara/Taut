@@ -11,6 +11,7 @@ import { codeBlockSchema, commonmark, inlineCodeAttr } from "@milkdown/kit/prese
 import { gfm, taskCheckboxPlugin } from "@milkdown/kit/preset/gfm";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type { Platform } from "@/services/asset-url";
+import { autoPairPlugin } from "./autoPairPlugin";
 import { calloutPlugin } from "./calloutPlugin";
 import { codeBlockViewPlugin } from "./codeBlockView";
 import { editorErgonomicsPlugin } from "./ergonomicsPlugin";
@@ -25,6 +26,7 @@ import { mathPlugins } from "./mathPlugin";
 import { createRawHtmlViewPlugin } from "./rawHtmlView";
 import { searchHighlightPlugin } from "./searchHighlightPlugin";
 import { smartPastePlugin } from "./smartPastePlugin";
+import { subSupPlugins } from "./subSupPlugin";
 import { tocPlugins } from "./tocPlugin";
 
 const codeBlockMetaPlugin = codeBlockSchema.extendSchema((prev) => (ctx) => {
@@ -127,12 +129,14 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     .use(frontmatterPlugins)
     .use(mathPlugins)
     .use(highlightPlugins)
+    .use(subSupPlugins)
     .use(tocPlugins)
     .use(calloutPlugin)
     .use(focusBlockPlugin)
     .use(searchHighlightPlugin)
     .use(editorErgonomicsPlugin)
     .use(smartPastePlugin)
+    .use(autoPairPlugin)
     .use(imeSafePlugin)
     .use(inlineRevealPlugin)
     .use(

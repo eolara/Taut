@@ -261,6 +261,23 @@
   border-radius: 3px;
 }
 
+/* Inline Subscript (~sub~) & Superscript (^sup^) */
+.taut-editor .ProseMirror sub.taut-sub,
+.taut-editor .ProseMirror sup.taut-sup {
+  font-size: 0.76em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+
+.taut-editor .ProseMirror sub.taut-sub {
+  bottom: -0.25em;
+}
+
+.taut-editor .ProseMirror sup.taut-sup {
+  top: -0.45em;
+}
+
 /* Live Auto Table of Contents ([TOC]) */
 .taut-editor .ProseMirror nav.taut-toc {
   border: 1px solid var(--taut-border);

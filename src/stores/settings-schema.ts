@@ -24,6 +24,7 @@ export interface SyncedSettingsPayload {
   fileListSort: FileListSort;
   fileListSortAsc: boolean;
   spellcheckEnabled: boolean;
+  autoPairSymbols: boolean;
   themeId: string;
   followSystemTheme: boolean;
   lightThemeId: string;
@@ -251,6 +252,14 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
     localKey: "taut.spellcheckEnabled",
     storeKey: "spellcheckEnabled",
     defaultValue: false,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: identity,
+  },
+  autoPairSymbols: {
+    localKey: "taut.autoPairSymbols",
+    storeKey: "autoPairSymbols",
+    defaultValue: true,
     parse: parseBoolean,
     toLocalString: String,
     toStoreValue: identity,

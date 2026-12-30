@@ -112,6 +112,9 @@ export const zhCN: TranslationMessages = {
   "settings.spellcheckLabel": "正文拼写检查",
   "settings.spellcheckDesc":
     "开启系统原生拼写检查，自动忽略代码块、行内代码、数学公式与 YAML Frontmatter。",
+  "settings.autoPairSymbolsLabel": "自动配对括号与选区包裹",
+  "settings.autoPairSymbolsDesc":
+    "输入括号、引号时自动补全右半边，选中文本后按括号或 *、`、=、~、$ 可直接包裹格式化。",
   "settings.updatesTitle": "软件更新",
   "settings.currentVersion": "当前版本：v{version}",
   "settings.autoCheckUpdatesLabel": "启动时自动检查更新",
@@ -505,6 +508,7 @@ export const zhCN: TranslationMessages = {
   "slash.descHr": "水平章节分割线",
   "slash.descImage": "插入本地或网络图片",
   "selectionToolbar.ariaLabel": "选中文本格式工具条",
+  "emoji.menuAria": "Emoji 快捷补全菜单",
   "tabs.ariaLabel": "已打开文档标签页",
   "tabs.menuAria": "标签页操作",
   "tabs.newTab": "新建标签页",

@@ -115,6 +115,9 @@ function collectActiveThemeCss(): string {
 .ProseMirror blockquote.taut-callout-warning .taut-callout-title { color: #d97706; }
 .ProseMirror blockquote.taut-callout-caution .taut-callout-title { color: #dc2626; }
 .ProseMirror mark, .ProseMirror .taut-highlight { background: var(--taut-highlight-bg, #fef08a); color: inherit; padding: 0.08em 0.28em; border-radius: 3px; }
+.ProseMirror sub.taut-sub, .ProseMirror sup.taut-sup { font-size: 0.76em; line-height: 0; position: relative; vertical-align: baseline; }
+.ProseMirror sub.taut-sub { bottom: -0.25em; }
+.ProseMirror sup.taut-sup { top: -0.45em; }
 .ProseMirror nav.taut-toc { border: 1px solid var(--taut-border); background: var(--taut-bg-subtle); border-radius: 8px; padding: 0.85rem 1.1rem; margin: 1rem 0; }
 .ProseMirror .taut-toc-title { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--taut-text-muted); }
 .ProseMirror .taut-toc-list { list-style: none; padding-left: 0; margin: 0.5rem 0 0; }

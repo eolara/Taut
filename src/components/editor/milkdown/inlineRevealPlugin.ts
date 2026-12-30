@@ -24,7 +24,9 @@ const MARK_ORDER: Record<string, number> = {
   strike_through: 2,
   strong: 3,
   emphasis: 4,
-  inlineCode: 5,
+  subscript: 5,
+  superscript: 6,
+  inlineCode: 7,
 };
 
 function getMarkDelimiters(mark: Mark): { open: string; close: string } | null {
@@ -39,6 +41,10 @@ function getMarkDelimiters(mark: Mark): { open: string; close: string } | null {
       return { open: "`", close: "`" };
     case "highlight":
       return { open: "==", close: "==" };
+    case "subscript":
+      return { open: "~", close: "~" };
+    case "superscript":
+      return { open: "^", close: "^" };
     case "link": {
       const rawHref = typeof mark.attrs.href === "string" ? mark.attrs.href.trim() : "";
       const compactHref = rawHref.length > 36 ? `${rawHref.slice(0, 35)}…` : rawHref;
