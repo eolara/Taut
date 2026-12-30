@@ -15,6 +15,7 @@ import {
   watchStandaloneFile,
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
+import type { UnsavedDialogProgress } from "@/stores/dialogStore";
 import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { getTabIdsForCloseScope, type TabCloseScope } from "@/stores/tab-helpers";
@@ -190,6 +191,7 @@ export async function saveCurrentDocument(t: TranslateFn, targetTabId?: string):
 export async function confirmDiscardIfDirty(
   t: TranslateFn,
   targetTabId?: string,
+  progress?: UnsavedDialogProgress,
 ): Promise<boolean> {
   const tabId = targetTabId ?? useEditorStore.getState().activeTabId;
   const flush = flushActiveWysiwygEditor(tabId);
@@ -204,11 +206,14 @@ export async function confirmDiscardIfDirty(
 
   const displayName = tab.title ?? t("app.untitled");
   const choice = await confirmUnsavedChanges({
-    title: t("dialog.unsavedTitle"),
+    title: t("dialog.unsavedHeading"),
+    fileName: displayName,
     message: t("dialog.unsavedMessage", { name: displayName }),
+    detail: t("dialog.unsavedDetail"),
     saveLabel: t("dialog.save"),
     discardLabel: t("dialog.dontSave"),
     cancelLabel: t("dialog.cancel"),
+    progress,
   });
 
   if (choice === "save") {
@@ -422,13 +427,21 @@ export async function closeTabsWithGuard(
 
   // Confirm every dirty tab upfront so cancelling any prompt aborts the batch cleanly
   // without silently closing other tabs behind the user's back.
+  const dirtyTargetIds = snapshot.tabs
+    .filter((tab) => targetSet.has(tab.id) && tab.isDirty)
+    .map((tab) => tab.id);
+  let dirtyStep = 0;
+
   for (const tabId of confirmedIds) {
     const liveTab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
     if (!liveTab || !liveTab.isDirty) continue;
+    dirtyStep += 1;
     if (useEditorStore.getState().activeTabId !== tabId) {
       useEditorStore.getState().switchTab(tabId);
     }
-    const canClose = await confirmDiscardIfDirty(t, tabId);
+    const progress =
+      dirtyTargetIds.length > 1 ? { current: dirtyStep, total: dirtyTargetIds.length } : undefined;
+    const canClose = await confirmDiscardIfDirty(t, tabId, progress);
     if (!canClose) {
       return false;
     }
@@ -482,13 +495,15 @@ export async function confirmCloseWindowWithDirtyTabs(t: TranslateFn): Promise<b
     .tabs.filter((tab) => tab.isDirty)
     .map((tab) => tab.id);
 
-  for (const tabId of dirtyIds) {
+  for (let i = 0; i < dirtyIds.length; i += 1) {
+    const tabId = dirtyIds[i];
     const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
     if (!tab || !tab.isDirty) continue;
     if (useEditorStore.getState().activeTabId !== tabId) {
       useEditorStore.getState().switchTab(tabId);
     }
-    const canProceed = await confirmDiscardIfDirty(t, tabId);
+    const progress = dirtyIds.length > 1 ? { current: i + 1, total: dirtyIds.length } : undefined;
+    const canProceed = await confirmDiscardIfDirty(t, tabId, progress);
     if (!canProceed) {
       return false;
     }

@@ -159,7 +159,6 @@ pub fn run() {
             menu::set_menu_shortcuts,
             commands::fs_ops::pick_open_markdown_dialog,
             commands::fs_ops::pick_save_markdown_dialog,
-            commands::fs_ops::confirm_unsaved_changes,
             commands::fs_ops::read_markdown,
             commands::fs_ops::save_markdown,
             commands::workspace_ops::pick_open_workspace_dialog,

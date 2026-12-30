@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { Locale } from "@/i18n";
+import { useDialogStore, type UnsavedDialogProgress } from "@/stores/dialogStore";
 import type { Platform } from "./asset-url";
 
 export type LineEnding = "lf" | "crlf";
@@ -180,10 +181,13 @@ export interface ActiveFileModifiedPayload {
 
 export interface ConfirmUnsavedOptions {
   title: string;
+  fileName?: string;
   message: string;
+  detail?: string;
   saveLabel: string;
   discardLabel: string;
   cancelLabel: string;
+  progress?: UnsavedDialogProgress;
 }
 
 export function isTauriRuntime(): boolean {
@@ -255,17 +259,15 @@ export async function pickSaveMarkdownDialog(
 export async function confirmUnsavedChanges(
   options: ConfirmUnsavedOptions,
 ): Promise<UnsavedChoice> {
-  if (!isTauriRuntime()) {
+  const dialogStore = useDialogStore.getState();
+  if (dialogStore.hostMounted) {
+    return dialogStore.requestUnsavedConfirm(options);
+  }
+  if (typeof window !== "undefined" && typeof window.confirm === "function") {
     const discard = window.confirm(options.message);
     return discard ? "discard" : "cancel";
   }
-  return invoke<UnsavedChoice>("confirm_unsaved_changes", {
-    title: options.title,
-    message: options.message,
-    saveLabel: options.saveLabel,
-    discardLabel: options.discardLabel,
-    cancelLabel: options.cancelLabel,
-  });
+  return "cancel";
 }
 
 export async function readMarkdown(path: string): Promise<DocumentPayload> {

@@ -4,9 +4,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_dialog::{
-    DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
-};
+use tauri_plugin_dialog::DialogExt;
 use tempfile::NamedTempFile;
 
 use crate::commands::recent_ops;
@@ -320,43 +318,6 @@ pub async fn pick_save_markdown_dialog(
     }
 
     Ok(Some(authorized.to_string_lossy().to_string()))
-}
-
-#[tauri::command]
-pub async fn confirm_unsaved_changes(
-    app: AppHandle,
-    title: String,
-    message: String,
-    save_label: String,
-    discard_label: String,
-    cancel_label: String,
-) -> Result<String, String> {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    let save_cmp = save_label.clone();
-    let discard_cmp = discard_label.clone();
-
-    app.dialog()
-        .message(&message)
-        .title(&title)
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::YesNoCancelCustom(
-            save_label,
-            discard_label,
-            cancel_label,
-        ))
-        .show_with_result(move |result| {
-            let choice = match result {
-                MessageDialogResult::Yes => "save",
-                MessageDialogResult::No => "discard",
-                MessageDialogResult::Custom(label) if label == save_cmp => "save",
-                MessageDialogResult::Custom(label) if label == discard_cmp => "discard",
-                _ => "cancel",
-            };
-            let _ = tx.send(choice.to_string());
-        });
-
-    rx.await
-        .map_err(|_| "Confirmation dialog channel closed".to_string())
 }
 
 #[tauri::command]

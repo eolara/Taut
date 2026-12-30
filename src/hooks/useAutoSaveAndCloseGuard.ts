@@ -130,6 +130,8 @@ export function useAutoSaveAndCloseGuard(translateRef: RefObject<TranslateFn>): 
         closeInProgressRef.current = true;
 
         try {
+          await win.unminimize().catch(() => undefined);
+          await win.setFocus().catch(() => undefined);
           const canClose = await confirmCloseWindowWithDirtyTabs(translateRef.current);
           if (canClose) {
             await win.destroy();

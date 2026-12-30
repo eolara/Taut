@@ -10,6 +10,7 @@ import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
 import { useTauriNativeEvents } from "@/hooks/useTauriNativeEvents";
 import { useI18n } from "@/i18n/useI18n";
 import { confirmDiscardIfDirty, openDocumentFromPath } from "@/services/document-actions";
+import { useDialogStore } from "@/stores/dialogStore";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { shouldShowUpdateToast, useUpdaterStore } from "@/stores/updaterStore";
@@ -34,6 +35,11 @@ const LazyQuickOpenModal = lazy(() =>
 const LazyPdfExportModal = lazy(() =>
   import("@/components/export/PdfExportModal").then((m) => ({ default: m.PdfExportModal })),
 );
+const LazyUnsavedChangesModal = lazy(() =>
+  import("@/components/common/UnsavedChangesModal").then((m) => ({
+    default: m.UnsavedChangesModal,
+  })),
+);
 
 export function App() {
   const sidebarOpen = useSettingsStore((s) => s.sidebarOpen);
@@ -43,6 +49,7 @@ export function App() {
   const quickOpenOpen = useSettingsStore((s) => s.quickOpenOpen);
   const pdfExportOpen = useSettingsStore((s) => s.pdfExportOpen);
   const skippedUpdateVersion = useSettingsStore((s) => s.skippedUpdateVersion);
+  const hasUnsavedDialog = useDialogStore((s) => s.activeUnsaved !== null);
   const updateModalOpen = useUpdaterStore((s) => s.modalOpen);
   const updateStatus = useUpdaterStore((s) => s.status);
   const availableVersion = useUpdaterStore((s) => s.availableVersion);
@@ -61,6 +68,13 @@ export function App() {
   const translateRef = useRef(t);
   const editorRef = useRef<EditorContainerHandle | null>(null);
   const jumpTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    useDialogStore.getState().setHostMounted(true);
+    return () => {
+      useDialogStore.getState().setHostMounted(false);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -152,6 +166,7 @@ export function App() {
         {showUpdateToast && <LazyUpdateToast />}
         {quickOpenOpen && <LazyQuickOpenModal />}
         {pdfExportOpen && <LazyPdfExportModal />}
+        {hasUnsavedDialog && <LazyUnsavedChangesModal />}
       </Suspense>
     </div>
   );
