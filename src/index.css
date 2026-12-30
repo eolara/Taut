@@ -11,12 +11,22 @@
 :root {
   --taut-shadow-popover: 0 4px 16px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
   --taut-shadow-modal: 0 20px 50px rgba(15, 23, 42, 0.16), 0 4px 14px rgba(15, 23, 42, 0.06);
+  --taut-danger-text: #c9372c;
+  --taut-danger-bg: rgba(220, 38, 38, 0.055);
+  --taut-danger-border: rgba(220, 38, 38, 0.24);
+  --taut-danger-bg-hover: rgba(220, 38, 38, 0.11);
+  --taut-danger-border-hover: rgba(220, 38, 38, 0.42);
 }
 
 [data-theme="taut-dark"],
 [data-theme="nord"] {
   --taut-shadow-popover: 0 6px 22px rgba(0, 0, 0, 0.44), 0 1px 4px rgba(0, 0, 0, 0.28);
   --taut-shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.56), 0 6px 18px rgba(0, 0, 0, 0.34);
+  --taut-danger-text: #f87171;
+  --taut-danger-bg: rgba(248, 113, 113, 0.09);
+  --taut-danger-border: rgba(248, 113, 113, 0.26);
+  --taut-danger-bg-hover: rgba(248, 113, 113, 0.16);
+  --taut-danger-border-hover: rgba(248, 113, 113, 0.45);
 }
 
 html,
@@ -56,6 +66,17 @@ body,
 
 .taut-hover:hover {
   background-color: var(--taut-bg-hover);
+}
+
+.taut-btn-danger-soft {
+  color: var(--taut-danger-text);
+  background-color: var(--taut-danger-bg);
+  border-color: var(--taut-danger-border);
+}
+
+.taut-btn-danger-soft:hover {
+  background-color: var(--taut-danger-bg-hover);
+  border-color: var(--taut-danger-border-hover);
 }
 
 @keyframes tautPopoverIn {

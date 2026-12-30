@@ -32,6 +32,19 @@ export function UnsavedChangesModal() {
         return;
       }
 
+      if (
+        event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "d"
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        resolveChoice("discard");
+        return;
+      }
+
       if (event.key === "Tab") {
         const order = [discardRef.current, cancelRef.current, saveRef.current].filter(
           (el): el is HTMLButtonElement => Boolean(el),
@@ -150,8 +163,7 @@ export function UnsavedChangesModal() {
             type="button"
             data-testid="unsaved-dialog-discard"
             onClick={() => resolveChoice("discard")}
-            style={{ color: "var(--taut-text-muted)" }}
-            className="rounded-lg px-3 py-1.5 text-xs font-medium transition-colors hover:bg-red-500/10 hover:text-red-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500"
+            className="taut-btn-danger-soft cursor-pointer rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500"
           >
             {active.discardLabel}
           </button>
@@ -167,7 +179,7 @@ export function UnsavedChangesModal() {
                 backgroundColor: "var(--taut-bg)",
                 color: "var(--taut-text)",
               }}
-              className="rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-colors taut-hover focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="cursor-pointer rounded-lg border px-3.5 py-1.5 text-xs font-medium transition-colors taut-hover focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               {active.cancelLabel}
             </button>
@@ -182,7 +194,7 @@ export function UnsavedChangesModal() {
                 color: "var(--taut-accent-fg, #ffffff)",
                 outlineColor: "var(--taut-accent)",
               }}
-              className="rounded-lg px-4 py-1.5 text-xs font-medium transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="cursor-pointer rounded-lg px-4 py-1.5 text-xs font-medium transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               {active.saveLabel}
             </button>

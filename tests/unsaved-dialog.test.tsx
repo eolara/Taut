@@ -93,7 +93,7 @@ describe("UnsavedChangesModal & dialogStore confirmation queue", () => {
     fireEvent.click(backdrop);
     await expect(p2).resolves.toBe("cancel");
 
-    // 3. Discard button -> discard
+    // 3. Discard button -> discard (with soft destructive outline styling)
     let p3!: Promise<string>;
     act(() => {
       p3 = confirmUnsavedChanges({
@@ -106,8 +106,27 @@ describe("UnsavedChangesModal & dialogStore confirmation queue", () => {
       });
     });
     await screen.findByTestId("unsaved-changes-modal");
-    fireEvent.click(screen.getByTestId("unsaved-dialog-discard"));
+    const discardBtn = screen.getByTestId("unsaved-dialog-discard");
+    expect(discardBtn.className).toContain("taut-btn-danger-soft");
+    expect(discardBtn.className).toContain("border");
+    fireEvent.click(discardBtn);
     await expect(p3).resolves.toBe("discard");
+
+    // 4. macOS Cmd+D shortcut -> discard
+    let p4!: Promise<string>;
+    act(() => {
+      p4 = confirmUnsavedChanges({
+        title: "Save changes?",
+        fileName: "notes.md",
+        message: "Save notes.md?",
+        saveLabel: "Save",
+        discardLabel: "Don't Save",
+        cancelLabel: "Cancel",
+      });
+    });
+    await screen.findByTestId("unsaved-changes-modal");
+    fireEvent.keyDown(window, { key: "d", metaKey: true });
+    await expect(p4).resolves.toBe("discard");
   });
 
   it("queues concurrent confirmation requests in FIFO order without dropping promises", async () => {
