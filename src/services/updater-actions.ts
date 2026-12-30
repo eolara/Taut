@@ -14,7 +14,13 @@ type TranslateFn = (key: TranslationKey, params?: Record<string, string | number
 export const REPO_URL = "https://github.com/eolara/Taut";
 export const RELEASES_URL = "https://github.com/eolara/Taut/releases";
 export const ISSUES_URL = "https://github.com/eolara/Taut/issues";
-const UPDATE_CHECK_TIMEOUT_MS = 15_000;
+export const MANUAL_UPDATE_CHECK_TIMEOUT_MS = 15_000;
+export const SILENT_UPDATE_CHECK_TIMEOUT_MS = 25_000;
+export const STARTUP_UPDATE_CHECK_DELAY_MS = 3_000;
+export const STARTUP_UPDATE_RETRY_DELAY_MS = 30_000;
+
+export type UpdateCheckOutcome =
+  "available" | "up-to-date" | "skipped" | "busy" | "unsupported" | "error";
 
 export function getDocumentationUrl(locale: "zh-CN" | "en"): string {
   return locale === "zh-CN"
@@ -32,6 +38,7 @@ export function shouldNotifyUpdate(
 }
 
 let activeUpdate: Update | null = null;
+let silentCheckInFlight = false;
 
 async function disposeActiveUpdate(): Promise<void> {
   if (!activeUpdate) return;
@@ -70,19 +77,20 @@ export async function openReleasesPage(): Promise<void> {
   await openExternalLink(RELEASES_URL);
 }
 
-export async function checkForAppUpdates(options?: {
+export async function checkForAppUpdatesWithOutcome(options?: {
   silent?: boolean;
   t?: TranslateFn;
-}): Promise<boolean> {
+}): Promise<UpdateCheckOutcome> {
   const silent = options?.silent ?? false;
   const store = useUpdaterStore.getState();
 
   if (
     store.status === "checking" ||
     store.status === "downloading" ||
-    store.status === "installing"
+    store.status === "installing" ||
+    (silent && silentCheckInFlight)
   ) {
-    return false;
+    return "busy";
   }
 
   if (!isTauriRuntime()) {
@@ -93,20 +101,32 @@ export async function checkForAppUpdates(options?: {
           : "Automatic updates are only available in the Taut desktop app.",
       );
     }
-    return false;
+    return "unsupported";
   }
 
-  if (!silent) {
+  if (silent) {
+    silentCheckInFlight = true;
+  } else {
     store.setChecking();
   }
 
   try {
-    const update = await check({ timeout: UPDATE_CHECK_TIMEOUT_MS });
+    const update = await check({
+      timeout: silent ? SILENT_UPDATE_CHECK_TIMEOUT_MS : MANUAL_UPDATE_CHECK_TIMEOUT_MS,
+    });
+    const liveStatus = useUpdaterStore.getState().status;
+    if (silent && (liveStatus === "downloading" || liveStatus === "installing")) {
+      if (update) {
+        await update.close().catch(() => undefined);
+      }
+      return "busy";
+    }
+
     if (update) {
       const skippedVersion = useSettingsStore.getState().skippedUpdateVersion;
       if (!shouldNotifyUpdate(update.version, skippedVersion, silent)) {
         await update.close().catch(() => undefined);
-        return false;
+        return "skipped";
       }
 
       await disposeActiveUpdate();
@@ -117,20 +137,70 @@ export async function checkForAppUpdates(options?: {
         date: update.date ?? null,
         clearDismissed: !silent,
       });
-      return true;
+      return "available";
     }
 
     await disposeActiveUpdate();
     if (!silent) {
       useUpdaterStore.getState().setUpToDate();
     }
-    return false;
+    return "up-to-date";
   } catch (err) {
     if (!silent) {
       useUpdaterStore.getState().setError(formatErrorMessage(err));
     }
-    return false;
+    return "error";
+  } finally {
+    if (silent) {
+      silentCheckInFlight = false;
+    }
   }
+}
+
+export async function checkForAppUpdates(options?: {
+  silent?: boolean;
+  t?: TranslateFn;
+}): Promise<boolean> {
+  return (await checkForAppUpdatesWithOutcome(options)) === "available";
+}
+
+export function scheduleStartupSilentUpdateCheck(options?: {
+  initialDelayMs?: number;
+  retryDelayMs?: number;
+  canCheck?: () => boolean;
+  runCheck?: () => Promise<UpdateCheckOutcome>;
+  onStarted?: () => void;
+}): () => void {
+  const initialDelayMs = options?.initialDelayMs ?? STARTUP_UPDATE_CHECK_DELAY_MS;
+  const retryDelayMs = options?.retryDelayMs ?? STARTUP_UPDATE_RETRY_DELAY_MS;
+  const canCheck = options?.canCheck ?? (() => useSettingsStore.getState().autoCheckUpdates);
+  const runCheck = options?.runCheck ?? (() => checkForAppUpdatesWithOutcome({ silent: true }));
+
+  let cancelled = false;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const initialTimer = setTimeout(() => {
+    if (cancelled || !canCheck()) return;
+    options?.onStarted?.();
+
+    void runCheck().then((outcome) => {
+      if (cancelled || outcome !== "error" || !canCheck()) return;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        if (cancelled || !canCheck()) return;
+        void runCheck();
+      }, retryDelayMs);
+    });
+  }, initialDelayMs);
+
+  return () => {
+    cancelled = true;
+    clearTimeout(initialTimer);
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  };
 }
 
 export function openUpdateDialogAndCheck(t?: TranslateFn): void {

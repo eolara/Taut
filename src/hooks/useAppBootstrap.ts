@@ -7,7 +7,7 @@ import {
   isTauriRuntime,
   openNewWindow,
 } from "@/services/tauri-api";
-import { checkForAppUpdates, initAppVersion } from "@/services/updater-actions";
+import { initAppVersion, scheduleStartupSilentUpdateCheck } from "@/services/updater-actions";
 import { useEditorStore } from "@/stores/editorStore";
 import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -67,6 +67,7 @@ export function useAppBootstrap(): void {
   }, [initSettings, setPlatform]);
 
   // Delayed silent update check on launch (main window only, never interrupts cold start or typing).
+  // Retries once after 30s if the initial cold-launch network request fails transiently.
   useEffect(() => {
     if (!settingsInitialized || startupUpdateCheckedRef.current || !isTauriRuntime()) {
       return;
@@ -78,11 +79,10 @@ export function useAppBootstrap(): void {
       return;
     }
 
-    const timer = window.setTimeout(() => {
-      startupUpdateCheckedRef.current = true;
-      void checkForAppUpdates({ silent: true });
-    }, 3000);
-
-    return () => window.clearTimeout(timer);
+    return scheduleStartupSilentUpdateCheck({
+      onStarted: () => {
+        startupUpdateCheckedRef.current = true;
+      },
+    });
   }, [settingsInitialized]);
 }

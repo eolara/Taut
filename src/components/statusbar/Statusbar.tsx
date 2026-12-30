@@ -163,10 +163,11 @@ export function Statusbar() {
         )}
       </div>
 
-      <div className="flex items-center gap-2 opacity-75 transition-opacity group-hover:opacity-100">
+      <div className="flex items-center gap-2">
         {showUpdateBadge && availableVersion && (
           <button
             type="button"
+            data-testid="status-update-badge"
             title={t("status.updateAvailableTitle", { version: availableVersion })}
             onClick={openUpdateModal}
             style={{
@@ -184,16 +185,18 @@ export function Statusbar() {
           </button>
         )}
 
-        {hasBom && <span className="opacity-70">{t("status.bomIndicator")}</span>}
+        <div className="flex items-center gap-2 opacity-75 transition-opacity group-hover:opacity-100">
+          {hasBom && <span className="opacity-70">{t("status.bomIndicator")}</span>}
 
-        <button
-          type="button"
-          title={t("status.toggleLineEnding")}
-          onClick={handleToggleLineEnding}
-          className="rounded px-1.5 py-0.5 uppercase transition-colors taut-hover"
-        >
-          {lineEnding}
-        </button>
+          <button
+            type="button"
+            title={t("status.toggleLineEnding")}
+            onClick={handleToggleLineEnding}
+            className="rounded px-1.5 py-0.5 uppercase transition-colors taut-hover"
+          >
+            {lineEnding}
+          </button>
+        </div>
       </div>
     </footer>
   );

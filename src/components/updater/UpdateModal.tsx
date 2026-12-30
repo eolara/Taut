@@ -304,8 +304,11 @@ export function UpdateModal() {
                 <button
                   type="button"
                   onClick={() => void downloadAndInstallUpdate(t)}
-                  style={{ backgroundColor: "var(--taut-accent)" }}
-                  className="rounded-md px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: "var(--taut-accent)",
+                    color: "var(--taut-accent-fg, #ffffff)",
+                  }}
+                  className="rounded-md px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-90"
                 >
                   {downloadedReady
                     ? t("settings.updateInstallRestart")
@@ -347,8 +350,11 @@ export function UpdateModal() {
               <button
                 type="button"
                 onClick={closeModal}
-                style={{ backgroundColor: "var(--taut-accent)" }}
-                className="rounded-md px-4 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--taut-accent)",
+                  color: "var(--taut-accent-fg, #ffffff)",
+                }}
+                className="rounded-md px-4 py-1.5 text-xs font-medium transition-opacity hover:opacity-90"
               >
                 {t("updater.done")}
               </button>
@@ -370,8 +376,11 @@ export function UpdateModal() {
               <button
                 type="button"
                 onClick={closeModal}
-                style={{ backgroundColor: "var(--taut-accent)" }}
-                className="rounded-md px-4 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--taut-accent)",
+                  color: "var(--taut-accent-fg, #ffffff)",
+                }}
+                className="rounded-md px-4 py-1.5 text-xs font-medium transition-opacity hover:opacity-90"
               >
                 {t("settings.close")}
               </button>
@@ -408,8 +417,11 @@ export function UpdateModal() {
               <button
                 type="button"
                 onClick={() => void checkForAppUpdates({ silent: false, t })}
-                style={{ backgroundColor: "var(--taut-accent)" }}
-                className="rounded-md px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--taut-accent)",
+                  color: "var(--taut-accent-fg, #ffffff)",
+                }}
+                className="rounded-md px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-90"
               >
                 {t("settings.checkUpdatesBtn")}
               </button>

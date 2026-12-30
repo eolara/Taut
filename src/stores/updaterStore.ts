@@ -22,6 +22,32 @@ export function formatBytes(bytes: number): string {
   return `${(safe / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+export function shouldShowUpdateToast(params: {
+  status: UpdateStatus;
+  availableVersion: string | null;
+  modalOpen: boolean;
+  dismissedVersion: string | null;
+  toastDismissedVersion: string | null;
+  skippedUpdateVersion: string | null;
+}): boolean {
+  const {
+    status,
+    availableVersion,
+    modalOpen,
+    dismissedVersion,
+    toastDismissedVersion,
+    skippedUpdateVersion,
+  } = params;
+  return (
+    status === "available" &&
+    Boolean(availableVersion) &&
+    !modalOpen &&
+    dismissedVersion !== availableVersion &&
+    toastDismissedVersion !== availableVersion &&
+    skippedUpdateVersion !== availableVersion
+  );
+}
+
 interface UpdaterStoreState {
   currentVersion: string;
   modalOpen: boolean;
@@ -34,6 +60,7 @@ interface UpdaterStoreState {
   downloadedReady: boolean;
   errorMessage: string | null;
   dismissedVersion: string | null;
+  toastDismissedVersion: string | null;
   lastCheckedAt: number | null;
 
   openModal: () => void;
@@ -53,6 +80,7 @@ interface UpdaterStoreState {
   setError: (message: string) => void;
   setIdle: () => void;
   dismissVersion: (version: string) => void;
+  dismissToast: (version: string) => void;
   reset: () => void;
 }
 
@@ -68,14 +96,29 @@ const INITIAL_STATE = {
   downloadedReady: false,
   errorMessage: null as string | null,
   dismissedVersion: null as string | null,
+  toastDismissedVersion: null as string | null,
   lastCheckedAt: null as number | null,
 };
 
 export const useUpdaterStore = create<UpdaterStoreState>((set) => ({
   ...INITIAL_STATE,
 
-  openModal: () => set({ modalOpen: true }),
-  closeModal: () => set({ modalOpen: false }),
+  openModal: () =>
+    set((state) => ({
+      modalOpen: true,
+      toastDismissedVersion:
+        state.status === "available" && state.availableVersion
+          ? state.availableVersion
+          : state.toastDismissedVersion,
+    })),
+  closeModal: () =>
+    set((state) => ({
+      modalOpen: false,
+      toastDismissedVersion:
+        state.status === "available" && state.availableVersion
+          ? state.availableVersion
+          : state.toastDismissedVersion,
+    })),
 
   setCurrentVersion: (currentVersion) => set({ currentVersion }),
 
@@ -96,6 +139,11 @@ export const useUpdaterStore = create<UpdaterStoreState>((set) => ({
       downloadedReady: state.availableVersion === version ? state.downloadedReady : false,
       errorMessage: null,
       dismissedVersion: clearDismissed ? null : state.dismissedVersion,
+      toastDismissedVersion: clearDismissed
+        ? state.modalOpen
+          ? version
+          : null
+        : state.toastDismissedVersion,
       lastCheckedAt: Date.now(),
     })),
 
@@ -147,6 +195,8 @@ export const useUpdaterStore = create<UpdaterStoreState>((set) => ({
     }),
 
   dismissVersion: (version) => set({ dismissedVersion: version }),
+
+  dismissToast: (version) => set({ toastDismissedVersion: version }),
 
   reset: () => set({ ...INITIAL_STATE }),
 }));

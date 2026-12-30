@@ -80,6 +80,17 @@ body,
   }
 }
 
+@keyframes tautToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .taut-animate-popover {
   animation: tautPopoverIn 110ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
@@ -88,9 +99,14 @@ body,
   animation: tautModalIn 140ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+.taut-animate-toast {
+  animation: tautToastIn 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .taut-animate-popover,
-  .taut-animate-modal {
+  .taut-animate-modal,
+  .taut-animate-toast {
     animation: none !important;
   }
   *,

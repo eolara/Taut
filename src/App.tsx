@@ -12,7 +12,7 @@ import { useI18n } from "@/i18n/useI18n";
 import { confirmDiscardIfDirty, openDocumentFromPath } from "@/services/document-actions";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
-import { useUpdaterStore } from "@/stores/updaterStore";
+import { shouldShowUpdateToast, useUpdaterStore } from "@/stores/updaterStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { normalizePathForCompare } from "@/utils/file-tree";
 
@@ -24,6 +24,9 @@ const LazyAboutModal = lazy(() =>
 );
 const LazyUpdateModal = lazy(() =>
   import("@/components/updater/UpdateModal").then((m) => ({ default: m.UpdateModal })),
+);
+const LazyUpdateToast = lazy(() =>
+  import("@/components/updater/UpdateToast").then((m) => ({ default: m.UpdateToast })),
 );
 const LazyQuickOpenModal = lazy(() =>
   import("@/components/quick-open/QuickOpenModal").then((m) => ({ default: m.QuickOpenModal })),
@@ -39,7 +42,20 @@ export function App() {
   const aboutOpen = useSettingsStore((s) => s.aboutOpen);
   const quickOpenOpen = useSettingsStore((s) => s.quickOpenOpen);
   const pdfExportOpen = useSettingsStore((s) => s.pdfExportOpen);
+  const skippedUpdateVersion = useSettingsStore((s) => s.skippedUpdateVersion);
   const updateModalOpen = useUpdaterStore((s) => s.modalOpen);
+  const updateStatus = useUpdaterStore((s) => s.status);
+  const availableVersion = useUpdaterStore((s) => s.availableVersion);
+  const dismissedVersion = useUpdaterStore((s) => s.dismissedVersion);
+  const toastDismissedVersion = useUpdaterStore((s) => s.toastDismissedVersion);
+  const showUpdateToast = shouldShowUpdateToast({
+    status: updateStatus,
+    availableVersion,
+    modalOpen: updateModalOpen,
+    dismissedVersion,
+    toastDismissedVersion,
+    skippedUpdateVersion,
+  });
 
   const { t, locale } = useI18n();
   const translateRef = useRef(t);
@@ -133,6 +149,7 @@ export function App() {
         {settingsOpen && <LazySettingsModal />}
         {aboutOpen && <LazyAboutModal />}
         {updateModalOpen && <LazyUpdateModal />}
+        {showUpdateToast && <LazyUpdateToast />}
         {quickOpenOpen && <LazyQuickOpenModal />}
         {pdfExportOpen && <LazyPdfExportModal />}
       </Suspense>
