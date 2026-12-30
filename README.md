@@ -40,10 +40,10 @@
 
 ## Features
 
-- **Fast & Lightweight**: Native desktop app with a small footprint, instant launch, and low memory usage — stays smooth even on 10,000+ line documents.
+- **Fast & Lightweight**: Built with Tauri 2.0 and Rust with no bundled Chromium — small installer, fast startup, and smooth editing even on 10,000+ line documents.
 - **Distraction-Free Writing**: Live WYSIWYG editing that subtly reveals formatting syntax when you edit it, plus `/` quick-insert commands, a floating selection formatting bar, smart auto-pairing, an emoji picker, instant Source Mode, Focus & Typewriter modes, and minimalist tabs that stay hidden for single documents.
 - **Local-First Organization**: Works directly on standard Markdown files with auto-save and external-change protection; includes File Tree and Articles List views, full keyboard navigation, a searchable drag-to-reorder Outline, workspace search, and static-blog image path support.
-- **Technical & Academic Writing**: Clean syntax-highlighted code blocks, math and chemistry equations (including formulas pasted directly from AI tools), diagrams, callouts, highlights, subscript & superscript, footnotes, and auto-generated tables of contents.
+- **Technical & Academic Writing**: Clean syntax-highlighted code blocks, LaTeX math and chemistry equations (including formulas pasted directly from AI tools), Mermaid diagrams, callouts, highlights, subscript & superscript, footnotes, and auto-generated tables of contents.
 - **Effortless Tables & Images**: Visual table picker with quick row/column controls, smart paste from spreadsheets and web pages, drag-to-resize images, fullscreen lightbox zoom, unused-image cleanup, and optional cloud image hosting.
 - **Flexible Export & Sharing**: One-click Copy as Rich Text for Word, email, and team docs; export print-ready PDFs (with headers, footers, and bookmarks), high-resolution long images, individual diagram or equation images, standalone HTML, plus Word and EPUB import/export via Pandoc.
 - **Themes & Customization**: Six built-in light and dark themes (with automatic system light/dark switching), customizable fonts and line spacing, custom CSS themes, customizable keyboard shortcuts, English & Simplified Chinese UI, and built-in app updates.
