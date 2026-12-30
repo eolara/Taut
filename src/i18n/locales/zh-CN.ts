@@ -294,6 +294,7 @@ export const zhCN: TranslationMessages = {
   "tree.revealInExplorer": "在文件管理器中显示",
   "tree.showHiddenFiles": "显示隐藏文件（. 开头）",
   "tree.moveToTrash": "移入回收站",
+  "tree.confirmDeleteDir": "确定将文件夹「{name}」及其内容移入回收站？",
   "tree.viewTree": "文件树视图",
   "tree.viewArticles": "文件列表视图",
   "tree.sortMenu": "排序方式",

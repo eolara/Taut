@@ -735,8 +735,9 @@ pub fn extract_article_title_and_excerpt(head_text: &str, file_name: &str) -> (S
         if in_fence || trimmed.is_empty() {
             continue;
         }
-        // Skip callout markers, horizontal rules, and table separator rows
+        // Skip callout markers, standalone [TOC] directives, horizontal rules, and table separator rows
         if trimmed.starts_with("> [!")
+            || trimmed.eq_ignore_ascii_case("[toc]")
             || trimmed.chars().all(|c| matches!(c, '-' | '*' | '_' | ' '))
             || (trimmed.starts_with('|') && trimmed.contains("---"))
         {
@@ -748,6 +749,15 @@ pub fn extract_article_title_and_excerpt(head_text: &str, file_name: &str) -> (S
                 heading_title = Some(strip_inline_markdown_for_excerpt(text));
                 continue;
             }
+            let plain = strip_inline_markdown_for_excerpt(text);
+            if !plain.is_empty() {
+                excerpt_len += plain.chars().count() + 1;
+                excerpt_parts.push(plain);
+                if excerpt_len >= MAX_EXCERPT_CHARS + 16 {
+                    break;
+                }
+            }
+            continue;
         }
 
         let without_prefix = trimmed.trim_start_matches(['>', '-', '+', '*', ' ']).trim();
@@ -1098,7 +1108,7 @@ mod tests {
         .expect("write fm doc");
         fs::write(
             dir.path().join("guide.md"),
-            "# Quick Start\n\nFirst paragraph explaining Taut.\n",
+            "# Quick Start\n\n[TOC]\n\n## 1. Overview\n\nFirst paragraph explaining Taut.\n",
         )
         .expect("write guide");
 
@@ -1121,7 +1131,10 @@ mod tests {
             .find(|a| a.file_name == "guide.md")
             .expect("guide article");
         assert_eq!(guide.title, "Quick Start");
+        assert!(guide.excerpt.contains("1. Overview"));
         assert!(guide.excerpt.contains("First paragraph"));
+        assert!(!guide.excerpt.contains("[TOC]"));
+        assert!(!guide.excerpt.contains("##"));
 
         // Recent standalone file list builder extracts parent folder & skips missing files cleanly
         let recent_list = build_articles_for_paths(&[

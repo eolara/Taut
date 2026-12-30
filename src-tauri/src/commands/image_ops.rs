@@ -17,6 +17,9 @@ use crate::state::AppState;
 static IMAGE_SEQ: AtomicU64 = AtomicU64::new(1);
 const MAX_IMAGE_BYTES: usize = 20 * 1024 * 1024; // 20 MB per pasted image cap
 const MAX_SCAN_IMAGES: usize = 5_000;
+/// Maximum parent (`..`) hops silently allowed for standalone single-file `typora-root-url`
+/// directives (covers deep static blog trees like `source/_posts/2026/12/post.md` -> `../../../public`).
+const MAX_STANDALONE_TYPORA_PARENT_HOPS: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -724,17 +727,20 @@ pub async fn trash_local_image(
     .map_err(|e| format!("Image trash task failed: {e}"))?
 }
 
-/// Resolves and registers a read-only `taut-img://` asset root for a document's YAML
-/// `typora-root-url` directive (e.g. `./static` or `../public` in Hexo/Hugo/VitePress).
+/// Resolves a document's YAML `typora-root-url` directive (e.g. `./static` or `../public` in
+/// Hexo/Hugo/VitePress) into a canonical directory strictly for read-only image serving/export.
 ///
-/// Security boundary: the canonicalized target directory MUST lie inside either the
-/// document's own parent directory or an explicitly authorized workspace root. Any
-/// malicious path traversal or arbitrary absolute path escape (e.g. `/etc`) is rejected.
-pub fn resolve_typora_root_asset_dir_inner(
+/// Security boundary:
+/// - When the document lies inside an explicitly opened workspace, the target MUST remain inside
+///   that workspace or the document's own directory.
+/// - When a standalone single file is opened outside any workspace, bounded relative paths
+///   (up to `MAX_STANDALONE_TYPORA_PARENT_HOPS` `..` hops, never absolute paths and never a
+///   filesystem root) are allowed silently for read-only image preview/export only.
+pub fn resolve_authorized_typora_root_dir(
     state: &AppState,
     doc_path: &Path,
     raw_root_url: &str,
-) -> Result<Option<String>, String> {
+) -> Result<Option<PathBuf>, String> {
     let trimmed = raw_root_url.trim();
     if trimmed.is_empty() {
         return Ok(None);
@@ -767,7 +773,21 @@ pub fn resolve_typora_root_asset_dir_inner(
 
     let normalized = trimmed.replace('\\', "/");
     let raw_candidate = Path::new(&normalized);
-    let candidate = if raw_candidate.is_absolute() {
+    let mut is_abs_or_rooted = raw_candidate.is_absolute();
+    let mut parent_hops = 0usize;
+    for comp in raw_candidate.components() {
+        match comp {
+            Component::Prefix(_) | Component::RootDir => {
+                is_abs_or_rooted = true;
+            }
+            Component::ParentDir => {
+                parent_hops += 1;
+            }
+            Component::Normal(_) | Component::CurDir => {}
+        }
+    }
+
+    let candidate = if is_abs_or_rooted {
         raw_candidate.to_path_buf()
     } else {
         canonical_doc_dir.join(raw_candidate)
@@ -779,15 +799,45 @@ pub fn resolve_typora_root_asset_dir_inner(
     if !canonical_target.is_dir() {
         return Ok(None);
     }
+    if canonical_target.parent().is_none() {
+        return Err(
+            "Access denied: typora-root-url cannot target filesystem root directory".to_string(),
+        );
+    }
 
     let inside_doc_dir = canonical_target.starts_with(&canonical_doc_dir);
     let inside_workspace = state.is_within_authorized_roots(&canonical_target);
-    if !inside_doc_dir && !inside_workspace {
+    let doc_inside_workspace = state.is_within_authorized_roots(&canonical_doc_dir);
+
+    let allowed = if inside_doc_dir || inside_workspace {
+        true
+    } else if !doc_inside_workspace {
+        !is_abs_or_rooted && parent_hops <= MAX_STANDALONE_TYPORA_PARENT_HOPS
+    } else {
+        false
+    };
+
+    if !allowed {
         return Err(
             "Access denied: typora-root-url escapes authorized workspace or document directory"
                 .to_string(),
         );
     }
+
+    Ok(Some(canonical_target))
+}
+
+/// Resolves and registers a read-only `taut-img://` asset root for a document's YAML
+/// `typora-root-url` directive.
+pub fn resolve_typora_root_asset_dir_inner(
+    state: &AppState,
+    doc_path: &Path,
+    raw_root_url: &str,
+) -> Result<Option<String>, String> {
+    let Some(canonical_target) = resolve_authorized_typora_root_dir(state, doc_path, raw_root_url)?
+    else {
+        return Ok(None);
+    };
 
     let token = state.register_asset_root(&canonical_target)?;
     Ok(Some(token))
@@ -1035,25 +1085,52 @@ mod tests {
         let arch_img = public_imgs.join("arch.png");
         fs::write(&arch_img, b"\x89PNG\r\n\x1a\narch").expect("write arch png");
 
-        // 1. Standalone file (NO workspace root authorized): `./static` inside doc dir succeeds,
-        //    but `../public` (sibling outside doc dir) and `../../secret-dir` MUST be rejected!
+        // 1. Standalone file (NO workspace root authorized): `./static` and bounded relative
+        //    `../public` (<= 4 hops) succeed silently for read-only image serving, while deep
+        //    >4-hop traversals and arbitrary absolute paths MUST still be rejected!
+        let deep_post_dir = blog.join("a").join("b").join("c").join("d").join("e");
+        fs::create_dir_all(&deep_post_dir).expect("create deep dir");
+        let deep_post = deep_post_dir.join("deep.md");
+        fs::write(&deep_post, "# Deep").expect("write deep post");
+
         let standalone_state = AppState::new();
         standalone_state
             .authorize_file(&post)
             .expect("authorize standalone post");
+        standalone_state
+            .authorize_file(&deep_post)
+            .expect("authorize deep post");
 
         let local_tok = resolve_typora_root_asset_dir_inner(&standalone_state, &post, "./static")
             .expect("doc-local typora-root-url allowed")
             .expect("token returned");
         assert!(!local_tok.is_empty());
 
-        assert!(
-            resolve_typora_root_asset_dir_inner(&standalone_state, &post, "../public").is_err()
+        let sibling_tok =
+            resolve_typora_root_asset_dir_inner(&standalone_state, &post, "../public")
+                .expect("standalone bounded relative typora-root-url allowed")
+                .expect("sibling token returned");
+        let resolved_standalone = standalone_state
+            .resolve_asset_path(&sibling_tok, "images/arch.png")
+            .expect("resolve standalone /images/arch.png");
+        assert_eq!(
+            resolved_standalone,
+            arch_img.canonicalize().expect("canonicalize arch")
         );
-        assert!(
-            resolve_typora_root_asset_dir_inner(&standalone_state, &post, "../../secret-dir")
-                .is_err()
-        );
+
+        // Standalone absolute path & >4-hop traversal MUST be blocked
+        assert!(resolve_typora_root_asset_dir_inner(
+            &standalone_state,
+            &post,
+            &outside_secret.to_string_lossy()
+        )
+        .is_err());
+        assert!(resolve_typora_root_asset_dir_inner(
+            &standalone_state,
+            &deep_post,
+            "../../../../../public"
+        )
+        .is_err());
 
         // 2. Authorized workspace `my-blog/`: `../public` succeeds and resolves `/images/arch.png`,
         //    while escaping outside workspace (`../../secret-dir` or absolute secret path) MUST fail!

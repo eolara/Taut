@@ -298,6 +298,7 @@ export const en = {
   "tree.revealInExplorer": "Reveal in File Manager",
   "tree.showHiddenFiles": "Show Hidden Files",
   "tree.moveToTrash": "Move to Trash",
+  "tree.confirmDeleteDir": "Move folder “{name}” and its contents to Trash?",
   "tree.viewTree": "File Tree View",
   "tree.viewArticles": "Articles List View",
   "tree.sortMenu": "Sort Options",

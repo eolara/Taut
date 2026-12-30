@@ -464,23 +464,31 @@ export async function pickExportFileDialog(
 
 export async function exportHtml(options: {
   docPath: string | null;
+  typoraRootUrl?: string | null;
   htmlBody: string;
   title: string;
   themeCss: string;
   outputPath: string;
   inlineImages: boolean;
 }): Promise<void> {
-  await invoke("export_html", options);
+  await invoke("export_html", {
+    ...options,
+    typoraRootUrl: options.typoraRootUrl ?? null,
+  });
 }
 
 export async function inlineExportImages(options: {
   docPath: string | null;
+  typoraRootUrl?: string | null;
   htmlBody: string;
 }): Promise<string> {
   if (!isTauriRuntime()) {
     return options.htmlBody;
   }
-  return invoke<string>("inline_export_images", options);
+  return invoke<string>("inline_export_images", {
+    ...options,
+    typoraRootUrl: options.typoraRootUrl ?? null,
+  });
 }
 
 export async function exportBinaryFile(options: {

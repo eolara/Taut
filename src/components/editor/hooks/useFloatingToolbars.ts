@@ -4,6 +4,7 @@ import { TextSelection, type EditorState } from "@milkdown/kit/prose/state";
 import { isInTable } from "@milkdown/kit/prose/tables";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { isRootRelativeAssetSrc } from "@/services/asset-url";
 import { isTauriRuntime, revealLocalImage, trashLocalImage } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -51,6 +52,7 @@ export interface UseFloatingToolbarsParams {
   containerRef: RefObject<HTMLDivElement | null>;
   editorInstanceRef: RefObject<Editor | null>;
   assetTokenRef: RefObject<string | null>;
+  rootAssetTokenRef?: RefObject<string | null>;
   scrollContainerRef?: RefObject<HTMLElement | null>;
   onExecuteCommand?: (commandId: EditorCommandId) => void;
 }
@@ -63,6 +65,7 @@ export function useFloatingToolbars({
   containerRef,
   editorInstanceRef,
   assetTokenRef,
+  rootAssetTokenRef,
   scrollContainerRef,
   onExecuteCommand,
 }: UseFloatingToolbarsParams) {
@@ -408,16 +411,18 @@ export function useFloatingToolbars({
 
   const handleRevealImage = useCallback(
     (rawSrc: string) => {
-      const token = assetTokenRef.current;
+      const isRootRel = isRootRelativeAssetSrc(rawSrc);
+      const token = isRootRel ? (rootAssetTokenRef?.current ?? null) : assetTokenRef.current;
       if (!token) return;
-      void revealLocalImage(token, rawSrc).catch((err) => {
+      const targetPath = isRootRel ? rawSrc.trim().replace(/^\/+/, "") : rawSrc;
+      void revealLocalImage(token, targetPath).catch((err) => {
         useEditorStore.getState().showNotice({
           kind: "error",
           text: err instanceof Error ? err.message : String(err),
         });
       });
     },
-    [assetTokenRef],
+    [assetTokenRef, rootAssetTokenRef],
   );
 
   const handleDeleteImageNode = useCallback(

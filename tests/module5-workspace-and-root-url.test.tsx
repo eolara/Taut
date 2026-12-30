@@ -5,6 +5,7 @@ import { extractTyporaRootUrl } from "@/components/editor/milkdown/frontmatter";
 import { FileTree } from "@/components/sidebar/FileTree";
 import { isRootRelativeAssetSrc, resolveAssetUrl, resolveSrcset } from "@/services/asset-url";
 import type { FileNode } from "@/services/tauri-api";
+import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { flattenFileTree } from "@/utils/file-tree";
@@ -154,13 +155,52 @@ describe("Module 5: FileTree Keyboard Nav, Hidden Files Toggle, and typora-root-
     expect(renameInput).toBeTruthy();
     fireEvent.keyDown(renameInput, { key: "Escape" });
 
-    // Delete -> invokes safe delete_entry (Recycle Bin) on focused file
+    // Focus MUST be restored to viewport immediately after Escape so ArrowUp works without clicking
+    expect(document.activeElement).toBe(viewport);
+
+    // ArrowUp -> moves focus back to `guides` folder; pressing Delete on a directory must prompt first!
+    fireEvent.keyDown(viewport, { key: "ArrowUp" });
+    expect(
+      viewport.querySelector('[data-tree-focused="true"]')?.getAttribute("data-tree-path"),
+    ).toBe("D:\\blog\\guides");
+
+    fireEvent.keyDown(viewport, { key: "Delete" });
+    expect(screen.getByTestId("tree-delete-dir-confirm")).toBeTruthy();
+    expect(invokeCalls.some((c) => c.cmd === "delete_entry")).toBe(false);
+
+    // Cancel directory deletion restores focus to viewport without deleting
+    fireEvent.click(screen.getByTestId("tree-delete-dir-cancel-btn"));
+    expect(screen.queryByTestId("tree-delete-dir-confirm")).toBeNull();
+    expect(document.activeElement).toBe(viewport);
+
+    // Delete on directory -> Confirm actually moves directory to Recycle Bin
+    fireEvent.keyDown(viewport, { key: "Delete" });
+    fireEvent.click(screen.getByTestId("tree-delete-dir-confirm-btn"));
+    await waitFor(() => {
+      expect(
+        invokeCalls.some((c) => c.cmd === "delete_entry" && c.args?.path === "D:\\blog\\guides"),
+      ).toBe(true);
+    });
+
+    // End -> focuses `README.md` (single file), Delete moves directly to Recycle Bin
+    fireEvent.keyDown(viewport, { key: "End" });
     fireEvent.keyDown(viewport, { key: "Delete" });
     await waitFor(() => {
       expect(
         invokeCalls.some((c) => c.cmd === "delete_entry" && c.args?.path === "D:\\blog\\README.md"),
       ).toBe(true);
     });
+  });
+
+  it("restores viewport focus when clicking an article card so arrow keys continue navigating", async () => {
+    await useSettingsStore.getState().setFileListViewMode("articles");
+    useWorkspaceStore.getState().setWorkspace(SAMPLE_TREE);
+    render(<FileTree />);
+
+    const viewport = screen.getByTestId("file-tree-viewport");
+    const card = await screen.findByText("README");
+    fireEvent.click(card.closest("button")!);
+    expect(document.activeElement).toBe(viewport);
   });
 
   it("toggles Show Hidden Files in workspace popover and refreshes workspace with includeHidden=true", async () => {
@@ -191,5 +231,42 @@ describe("Module 5: FileTree Keyboard Nav, Hidden Files Toggle, and typora-root-
         ),
       ).toBe(true);
     });
+  });
+
+  it("forwards frontmatter typora-root-url during standalone HTML export", async () => {
+    const { exportCurrentDocumentHtml } = await import("@/services/export-actions");
+    const invokeCalls: Array<{ cmd: string; args?: Record<string, unknown> }> = [];
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string, args?: Record<string, unknown>) => {
+        invokeCalls.push({ cmd, args });
+        if (cmd === "pick_export_file_dialog") {
+          return "D:\\blog\\out.html";
+        }
+        return undefined;
+      },
+    };
+
+    const editorHost = document.createElement("div");
+    editorHost.className = "taut-editor";
+    editorHost.innerHTML =
+      '<div class="ProseMirror"><p><img data-raw-src="/images/arch.png" src="http://taut-img.localhost/tok-root/images/arch.png" /></p></div>';
+    document.body.appendChild(editorHost);
+
+    try {
+      useEditorStore.setState({
+        filePath: "D:\\blog\\posts\\hello.md",
+        title: "hello.md",
+        mode: "wysiwyg",
+        content: "---\ntypora-root-url: ../public\n---\n![arch](/images/arch.png)\n",
+      });
+
+      const outcome = await exportCurrentDocumentHtml((k) => k);
+      expect(outcome.ok).toBe(true);
+      const htmlCall = invokeCalls.find((c) => c.cmd === "export_html");
+      expect(htmlCall?.args?.typoraRootUrl).toBe("../public");
+      expect(htmlCall?.args?.docPath).toBe("D:\\blog\\posts\\hello.md");
+    } finally {
+      editorHost.remove();
+    }
   });
 });

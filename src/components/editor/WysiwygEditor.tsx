@@ -2,7 +2,12 @@ import { editorViewCtx, serializerCtx, type Editor } from "@milkdown/kit/core";
 import { listenerCtx } from "@milkdown/kit/plugin/listener";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import { forwardRef, lazy, Suspense, useEffect, useImperativeHandle, useRef } from "react";
-import { resolveAssetUrl, resolveSrcset, type Platform } from "@/services/asset-url";
+import {
+  isRootRelativeAssetSrc,
+  resolveAssetUrl,
+  resolveSrcset,
+  type Platform,
+} from "@/services/asset-url";
 import { useEditorStore } from "@/stores/editorStore";
 import { registerActiveWysiwygFlusher } from "@/stores/wysiwyg-sync";
 import { reorderProseMirrorSection, type SectionDropPlacement } from "@/utils/section-reorder";
@@ -134,6 +139,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       containerRef,
       editorInstanceRef,
       assetTokenRef,
+      rootAssetTokenRef,
       scrollContainerRef,
       onExecuteCommand,
     });
@@ -395,7 +401,11 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           {floating.imagePopoverTarget && (
             <LazyImagePopover
               target={floating.imagePopoverTarget}
-              canRevealLocal={Boolean(assetToken)}
+              canRevealLocal={
+                isRootRelativeAssetSrc(floating.imagePopoverTarget.src)
+                  ? Boolean(rootAssetToken)
+                  : Boolean(assetToken)
+              }
               canTrashLocal={Boolean(docFilePath)}
               canUploadToHost={canUploadImageToHost}
               uploadingToHost={uploadingImageToHost}

@@ -1,3 +1,4 @@
+import { extractTyporaRootUrl } from "@/components/editor/milkdown/frontmatter";
 import {
   getMarkdownHeadingElements,
   slugifyTocHeading,
@@ -964,6 +965,7 @@ export async function exportCurrentDocumentHtml(
 
     await exportHtml({
       docPath: store.filePath,
+      typoraRootUrl: extractTyporaRootUrl(store.content),
       htmlBody,
       title: baseName,
       themeCss,
@@ -1025,7 +1027,11 @@ export async function exportCurrentDocumentPng(
     await waitForPrintAssetsReady();
     const rawHtmlBody = snapshotCleanRenderedHtml();
     const htmlBody = inTauri
-      ? await inlineExportImages({ docPath: store.filePath, htmlBody: rawHtmlBody })
+      ? await inlineExportImages({
+          docPath: store.filePath,
+          typoraRootUrl: extractTyporaRootUrl(store.content),
+          htmlBody: rawHtmlBody,
+        })
       : rawHtmlBody;
     const themeCss = collectActiveThemeCss();
     const computed = window.getComputedStyle(document.documentElement);

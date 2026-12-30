@@ -182,7 +182,18 @@ export function FileTree() {
   const [filterQuery, setFilterQuery] = useState("");
   const [openPopover, setOpenPopover] = useState<"workspace" | "sort" | null>(null);
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
+  const [pendingDeleteDir, setPendingDeleteDir] = useState<{
+    node: FileNode;
+    fallbackFocusPath: string | null;
+  } | null>(null);
   const prevShowHiddenRef = useRef(showHiddenFiles);
+
+  const restoreViewportFocus = useCallback(() => {
+    viewportRef.current?.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      viewportRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
 
   const hasWorkspace = Boolean(tree && rootPath);
   const isArticlesView = !hasWorkspace || fileListViewMode === "articles";
@@ -418,11 +429,13 @@ export function FileTree() {
   const submitInlineAction = async () => {
     if (!inlineAction || !rootPath) {
       setInlineAction(null);
+      restoreViewportFocus();
       return;
     }
     const trimmed = inlineAction.value.trim();
     if (!trimmed) {
       setInlineAction(null);
+      restoreViewportFocus();
       return;
     }
 
@@ -443,6 +456,7 @@ export function FileTree() {
       } else if (inlineAction.kind === "rename" && inlineAction.targetNode) {
         const oldPath = inlineAction.targetNode.path;
         const renamed = await renameWorkspaceEntry(oldPath, trimmed);
+        setFocusedPath(renamed.path);
         await handleRefresh();
         if (renamed.isDir) {
           const reboundPaths = useEditorStore.getState().rebindTabsUnderDir(oldPath, renamed.path);
@@ -456,6 +470,7 @@ export function FileTree() {
       setErrorMessage(err instanceof Error ? err.message : String(err));
     } finally {
       setInlineAction(null);
+      restoreViewportFocus();
     }
   };
 
@@ -548,6 +563,14 @@ export function FileTree() {
   );
 
   const handleTreeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (pendingDeleteDir) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setPendingDeleteDir(null);
+        restoreViewportFocus();
+      }
+      return;
+    }
     if (inlineAction || event.nativeEvent.isComposing) return;
     if (
       event.target instanceof HTMLElement &&
@@ -655,6 +678,10 @@ export function FileTree() {
         event.preventDefault();
         const fallbackNext =
           rows[effectiveIdx + 1]?.node.path ?? rows[effectiveIdx - 1]?.node.path ?? null;
+        if (row.node.isDir) {
+          setPendingDeleteDir({ node: row.node, fallbackFocusPath: fallbackNext });
+          return;
+        }
         setFocusedPath(fallbackNext);
         void handleDelete(row.node);
         return;
@@ -751,6 +778,59 @@ export function FileTree() {
         </div>
       )}
 
+      {/* Keyboard directory-delete safety confirmation banner */}
+      {pendingDeleteDir && (
+        <div
+          role="alertdialog"
+          aria-label={t("tree.moveToTrash")}
+          data-testid="tree-delete-dir-confirm"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setPendingDeleteDir(null);
+              restoreViewportFocus();
+            }
+          }}
+          className="border-b px-2.5 py-2 text-[11px]"
+          style={{
+            backgroundColor: "color-mix(in srgb, #ef4444 8%, var(--taut-bg))",
+            borderColor: "color-mix(in srgb, #ef4444 35%, var(--taut-border))",
+            color: "var(--taut-text)",
+          }}
+        >
+          <p className="leading-snug">
+            {t("tree.confirmDeleteDir", { name: pendingDeleteDir.node.name })}
+          </p>
+          <div className="mt-1.5 flex items-center justify-end gap-1.5">
+            <button
+              type="button"
+              data-testid="tree-delete-dir-cancel-btn"
+              onClick={() => {
+                setPendingDeleteDir(null);
+                restoreViewportFocus();
+              }}
+              style={{ borderColor: "var(--taut-border)", color: "var(--taut-text-muted)" }}
+              className="taut-hover h-6 rounded border px-2 text-[11px]"
+            >
+              {t("dialog.cancel")}
+            </button>
+            <button
+              type="button"
+              data-testid="tree-delete-dir-confirm-btn"
+              onClick={() => {
+                const target = pendingDeleteDir;
+                setPendingDeleteDir(null);
+                setFocusedPath(target.fallbackFocusPath);
+                void handleDelete(target.node).finally(() => restoreViewportFocus());
+              }}
+              className="h-6 rounded bg-red-600 px-2 text-[11px] font-medium text-white transition-colors hover:bg-red-700"
+            >
+              {t("tree.moveToTrash")}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Inline create / rename input bar */}
       {inlineAction && (
         <div
@@ -772,7 +852,13 @@ export function FileTree() {
             type="text"
             value={inlineAction.value}
             onChange={(e) => setInlineAction({ ...inlineAction, value: e.target.value })}
-            onBlur={() => setInlineAction(null)}
+            onBlur={(e) => {
+              const related = e.relatedTarget as HTMLElement | null;
+              setInlineAction(null);
+              if (!related) {
+                restoreViewportFocus();
+              }
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
@@ -780,6 +866,7 @@ export function FileTree() {
               } else if (e.key === "Escape") {
                 e.preventDefault();
                 setInlineAction(null);
+                restoreViewportFocus();
               }
             }}
             className="h-7 w-full rounded border px-2 text-xs outline-none"
@@ -890,6 +977,7 @@ export function FileTree() {
                     data-article-card={article.relativePath}
                     onClick={() => {
                       setFocusedPath(article.path);
+                      viewportRef.current?.focus({ preventScroll: true });
                       void openPathFromSidebar(article.path);
                     }}
                     onContextMenu={(e) => {

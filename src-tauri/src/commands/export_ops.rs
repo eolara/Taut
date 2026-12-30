@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::commands::fs_ops::atomic_write_bytes;
+use crate::commands::image_ops::resolve_authorized_typora_root_dir;
 use crate::protocol::is_allowed_asset_mime;
 use crate::state::AppState;
 
@@ -89,7 +90,11 @@ fn escape_html_text(input: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn resolve_safe_local_image(base_dir: &Path, raw_src: &str) -> Option<PathBuf> {
+fn resolve_safe_local_image(
+    base_dir: &Path,
+    typora_root_dir: Option<&Path>,
+    raw_src: &str,
+) -> Option<PathBuf> {
     let trimmed = raw_src.trim();
     if trimmed.is_empty()
         || trimmed.starts_with("http://")
@@ -112,7 +117,15 @@ fn resolve_safe_local_image(base_dir: &Path, raw_src: &str) -> Option<PathBuf> {
         .unwrap_or_else(|_| without_suffix.to_string());
 
     let normalized = decoded.replace('\\', "/");
-    let rel = Path::new(&normalized);
+    let is_root_relative = normalized.starts_with('/') && !normalized.starts_with("//");
+    let (effective_base, rel_str) = if is_root_relative {
+        let root_dir = typora_root_dir?;
+        (root_dir, normalized.trim_start_matches('/'))
+    } else {
+        (base_dir, normalized.as_str())
+    };
+
+    let rel = Path::new(rel_str);
     let mut clean = PathBuf::new();
 
     for component in rel.components() {
@@ -127,7 +140,7 @@ fn resolve_safe_local_image(base_dir: &Path, raw_src: &str) -> Option<PathBuf> {
         return None;
     }
 
-    let canonical_base = base_dir.canonicalize().ok()?;
+    let canonical_base = effective_base.canonicalize().ok()?;
     let canonical_target = canonical_base.join(clean).canonicalize().ok()?;
     if !canonical_target.starts_with(&canonical_base) || !canonical_target.is_file() {
         return None;
@@ -170,8 +183,12 @@ fn srcset_attr_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r#"(?i)(\s)srcset=(?:"([^"]+)"|'([^']+)')"#).expect("valid regex"))
 }
 
-fn load_local_image_data_uri(base_dir: &Path, raw_src: &str) -> Option<String> {
-    let resolved = resolve_safe_local_image(base_dir, raw_src)?;
+fn load_local_image_data_uri(
+    base_dir: &Path,
+    typora_root_dir: Option<&Path>,
+    raw_src: &str,
+) -> Option<String> {
+    let resolved = resolve_safe_local_image(base_dir, typora_root_dir, raw_src)?;
     let mime = mime_guess::from_path(&resolved)
         .first_raw()
         .unwrap_or("application/octet-stream");
@@ -187,7 +204,11 @@ fn load_local_image_data_uri(base_dir: &Path, raw_src: &str) -> Option<String> {
     Some(format!("data:{mime};base64,{encoded}"))
 }
 
-pub fn inline_html_local_images(html_body: &str, base_dir: &Path) -> String {
+pub fn inline_html_local_images(
+    html_body: &str,
+    base_dir: &Path,
+    typora_root_dir: Option<&Path>,
+) -> String {
     let img_tag_re = img_tag_re();
     let raw_src_re = raw_src_re();
     let src_attr_re = src_attr_re();
@@ -211,7 +232,7 @@ pub fn inline_html_local_images(html_body: &str, base_dir: &Path) -> String {
             return tag.to_string();
         };
 
-        let Some(data_uri) = load_local_image_data_uri(base_dir, raw_src) else {
+        let Some(data_uri) = load_local_image_data_uri(base_dir, typora_root_dir, raw_src) else {
             return tag.to_string();
         };
 
@@ -260,7 +281,9 @@ pub fn inline_html_local_images(html_body: &str, base_dir: &Path) -> String {
                         return trimmed.to_string();
                     };
                     let descriptor: Vec<&str> = tokens.collect();
-                    if let Some(data_uri) = load_local_image_data_uri(base_dir, url_token) {
+                    if let Some(data_uri) =
+                        load_local_image_data_uri(base_dir, typora_root_dir, url_token)
+                    {
                         any_inlined = true;
                         if descriptor.is_empty() {
                             data_uri
@@ -350,9 +373,11 @@ body {{
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn export_html_inner(
     state: &AppState,
     doc_path: Option<&Path>,
+    typora_root_url: Option<&str>,
     html_body: &str,
     title: &str,
     theme_css: &str,
@@ -364,19 +389,7 @@ fn export_html_inner(
     }
 
     let final_body = if inline_images {
-        if let Some(doc) = doc_path {
-            if state.is_path_authorized(doc) {
-                if let Some(parent) = doc.parent() {
-                    inline_html_local_images(html_body, parent)
-                } else {
-                    html_body.to_string()
-                }
-            } else {
-                html_body.to_string()
-            }
-        } else {
-            html_body.to_string()
-        }
+        inline_export_images_inner(state, doc_path, typora_root_url, html_body)
     } else {
         html_body.to_string()
     };
@@ -388,12 +401,18 @@ fn export_html_inner(
 fn inline_export_images_inner(
     state: &AppState,
     doc_path: Option<&Path>,
+    typora_root_url: Option<&str>,
     html_body: &str,
 ) -> String {
     if let Some(doc) = doc_path {
         if state.is_path_authorized(doc) {
             if let Some(parent) = doc.parent() {
-                return inline_html_local_images(html_body, parent);
+                let typora_root_dir = typora_root_url.and_then(|raw| {
+                    resolve_authorized_typora_root_dir(state, doc, raw)
+                        .ok()
+                        .flatten()
+                });
+                return inline_html_local_images(html_body, parent, typora_root_dir.as_deref());
             }
         }
     }
@@ -516,9 +535,11 @@ pub async fn pick_export_file_dialog(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn export_html(
     app: AppHandle,
     doc_path: Option<String>,
+    typora_root_url: Option<String>,
     html_body: String,
     title: String,
     theme_css: String,
@@ -531,6 +552,7 @@ pub async fn export_html(
         export_html_inner(
             &state,
             doc_ref,
+            typora_root_url.as_deref(),
             &html_body,
             &title,
             &theme_css,
@@ -546,12 +568,13 @@ pub async fn export_html(
 pub async fn inline_export_images(
     app: AppHandle,
     doc_path: Option<String>,
+    typora_root_url: Option<String>,
     html_body: String,
 ) -> Result<String, String> {
     tokio::task::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let doc_ref = doc_path.as_deref().map(Path::new);
-        inline_export_images_inner(&state, doc_ref, &html_body)
+        inline_export_images_inner(&state, doc_ref, typora_root_url.as_deref(), &html_body)
     })
     .await
     .map_err(|e| format!("Inline export images task failed: {e}"))
@@ -775,9 +798,17 @@ mod tests {
 
         let state = AppState::new();
         // Unauthorized output must fail
-        assert!(
-            export_html_inner(&state, Some(&doc), "<p>Hi</p>", "Note", "", &out, true).is_err()
-        );
+        assert!(export_html_inner(
+            &state,
+            Some(&doc),
+            None,
+            "<p>Hi</p>",
+            "Note",
+            "",
+            &out,
+            true
+        )
+        .is_err());
 
         state.authorize_file(&doc).expect("authorize doc");
         state
@@ -794,6 +825,7 @@ mod tests {
         export_html_inner(
             &state,
             Some(&doc),
+            None,
             body,
             "Demo <Title>",
             ":root { --taut-bg: #fff; }",
@@ -961,11 +993,76 @@ mod tests {
         let state = AppState::new();
 
         // Unauthorized document must NOT read local images
-        let unauth = inline_export_images_inner(&state, Some(&doc), html);
+        let unauth = inline_export_images_inner(&state, Some(&doc), None, html);
         assert!(!unauth.contains("data:image/png;base64,"));
 
         state.authorize_file(&doc).expect("authorize doc");
-        let auth = inline_export_images_inner(&state, Some(&doc), html);
+        let auth = inline_export_images_inner(&state, Some(&doc), None, html);
         assert!(auth.contains("data:image/png;base64,"));
+    }
+
+    #[test]
+    fn inlines_typora_root_url_images_in_html_and_png_export_while_blocking_escapes() {
+        let outer = tempdir().expect("create outer tempdir");
+        let blog = outer.path().join("blog");
+        let posts = blog.join("posts");
+        let local_assets = posts.join("assets");
+        let public_imgs = blog.join("public").join("images");
+        let secret = outer.path().join("secret");
+
+        fs::create_dir_all(&local_assets).expect("create local assets");
+        fs::create_dir_all(&public_imgs).expect("create public images");
+        fs::create_dir_all(&secret).expect("create secret");
+
+        let post = posts.join("hello.md");
+        fs::write(&post, "---\ntypora-root-url: ../public\n---\n# Post\n").expect("write post");
+        fs::write(local_assets.join("local.png"), b"\x89PNG\r\n\x1a\nlocal")
+            .expect("write local png");
+        fs::write(public_imgs.join("arch.png"), b"\x89PNG\r\n\x1a\narch").expect("write arch png");
+        fs::write(secret.join("leak.png"), b"\x89PNG\r\n\x1a\nleak").expect("write leak png");
+
+        let html = concat!(
+            r#"<img data-raw-src="/images/arch.png#w=60%" src="http://taut-img.localhost/tok-root/images/arch.png" />"#,
+            r#"<img data-raw-src="./assets/local.png" src="http://taut-img.localhost/tok-doc/assets/local.png" />"#,
+            r#"<img data-raw-src="/../secret/leak.png" src="/../secret/leak.png" />"#,
+        );
+
+        let state = AppState::new();
+        state.authorize_root(&blog).expect("authorize blog");
+        let out_html = blog.join("hello.html");
+        state
+            .authorize_save_target(&out_html)
+            .expect("authorize html out");
+
+        // Inline helper (used by PNG long image) resolves BOTH `/images/arch.png` and `./assets/local.png`
+        let inlined = inline_export_images_inner(&state, Some(&post), Some("../public"), html);
+        assert_eq!(inlined.matches("data:image/png;base64,").count(), 2);
+        assert!(!inlined.contains("http://taut-img.localhost"));
+        // Traversal inside root-relative path MUST NOT be inlined
+        assert!(inlined.contains(r#"data-raw-src="/../secret/leak.png""#));
+
+        // Standalone HTML export also inlines both images cleanly
+        export_html_inner(
+            &state,
+            Some(&post),
+            Some("../public"),
+            html,
+            "Blog Post",
+            "",
+            &out_html,
+            true,
+        )
+        .expect("export html with typora-root-url");
+        let exported = fs::read_to_string(&out_html).expect("read exported html");
+        assert_eq!(exported.matches("data:image/png;base64,").count(), 2);
+
+        // Escaping workspace via `typora-root-url: ../../secret` MUST NOT inline secret image
+        let escaped = inline_export_images_inner(
+            &state,
+            Some(&post),
+            Some("../../secret"),
+            r#"<img data-raw-src="/leak.png" src="/leak.png" />"#,
+        );
+        assert!(!escaped.contains("data:image/png;base64,"));
     }
 }
