@@ -45,6 +45,7 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 
 | Action                            | Windows / Linux               | macOS                        |
 | :-------------------------------- | :---------------------------- | :--------------------------- |
+| Slash Quick-Insert Menu           | Type `/` on an empty line     | Type `/` on an empty line    |
 | Heading 1 – 6                     | `Ctrl + 1` … `Ctrl + 6`       | `⌘ + 1` … `⌘ + 6`            |
 | Paragraph (Plain Text)            | `Ctrl + 0`                    | `⌘ + 0`                      |
 | Increase / Decrease Heading Level | `Ctrl + =` / `Ctrl + -`       | `⌘ + =` / `⌘ + -`            |
@@ -66,18 +67,21 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 
 ## Format
 
-| Action                        | Windows / Linux                | macOS                          |
-| :---------------------------- | :----------------------------- | :----------------------------- |
-| Strong (Bold)                 | `Ctrl + B`                     | `⌘ + B`                        |
-| Emphasis (Italic)             | `Ctrl + I`                     | `⌘ + I`                        |
-| Strike (Strikethrough)        | `Alt + Shift + 5`              | `⌥ + Shift + 5`                |
-| Highlight (`==text==`)        | Format Menu / Context          | Format Menu / Context          |
-| Inline Code                   | ``Ctrl + Shift + ` ``          | ``⌘ + Shift + ` ``             |
-| Inline Math (`$...$`)         | Format Menu / `←` `→` slide-in | Format Menu / `←` `→` slide-in |
-| Escape Trailing Inline Format | `→` at end of bold / code      | `→` at end of bold / code      |
-| Insert Hyperlink              | `Ctrl + K`                     | `⌘ + K`                        |
-| Insert Image                  | `Ctrl + Shift + I`             | `⌘ + Shift + I`                |
-| Clear Format                  | `Ctrl + \`                     | `⌘ + \`                        |
+| Action                        | Windows / Linux                             | macOS                                       |
+| :---------------------------- | :------------------------------------------ | :------------------------------------------ |
+| Strong (Bold)                 | `Ctrl + B`                                  | `⌘ + B`                                     |
+| Emphasis (Italic)             | `Ctrl + I`                                  | `⌘ + I`                                     |
+| Strike (Strikethrough)        | `Alt + Shift + 5`                           | `⌥ + Shift + 5`                             |
+| Highlight (`==text==`)        | Format Menu / Context                       | Format Menu / Context                       |
+| Subscript / Superscript       | `~sub~` / `^sup^`                           | `~sub~` / `^sup^`                           |
+| Emoji Quick Picker            | Type `:keyword` (e.g. `:rock`)              | Type `:keyword` (e.g. `:rock`)              |
+| Auto-Pair & Selection Wrap    | Type `(`, `[`, `"`, `` ` ``, `*`, `$`, `「` | Type `(`, `[`, `"`, `` ` ``, `*`, `$`, `「` |
+| Inline Code                   | ``Ctrl + Shift + ` ``                       | ``⌘ + Shift + ` ``                          |
+| Inline Math (`$...$`)         | Format Menu / `←` `→` slide-in              | Format Menu / `←` `→` slide-in              |
+| Escape Trailing Inline Format | `→` at end of bold / code                   | `→` at end of bold / code                   |
+| Insert Hyperlink              | `Ctrl + K`                                  | `⌘ + K`                                     |
+| Insert Image                  | `Ctrl + Shift + I`                          | `⌘ + Shift + I`                             |
+| Clear Format                  | `Ctrl + \`                                  | `⌘ + \`                                     |
 
 ## View & Modes
 
@@ -90,3 +94,17 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 | File Tree View                                   | `Ctrl + Shift + 3`   | `⌘ + Shift + 3`      |
 | Toggle Focus Mode                                | View Menu / Titlebar | View Menu / Titlebar |
 | Toggle Typewriter Mode                           | View Menu / Titlebar | View Menu / Titlebar |
+
+## Sidebar File Tree Navigation
+
+When focus is inside the sidebar file tree or articles list:
+
+| Action                               | Key            |
+| :----------------------------------- | :------------- |
+| Move Selection Up / Down             | `↑` / `↓`      |
+| Jump to First / Last Entry           | `Home` / `End` |
+| Expand Folder / Enter First Child    | `→`            |
+| Collapse Folder / Jump to Parent     | `←`            |
+| Open File / Toggle Folder            | `Enter`        |
+| Rename Selected Entry                | `F2`           |
+| Move to Trash (confirms for folders) | `Delete`       |

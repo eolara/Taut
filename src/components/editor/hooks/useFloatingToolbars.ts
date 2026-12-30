@@ -554,7 +554,11 @@ export function useFloatingToolbars({
       return false;
     }
 
-    if (isImeComposing(view)) {
+    if (
+      isImeComposing(view) ||
+      !view.hasFocus() ||
+      document.querySelector('[role="dialog"][aria-modal="true"]')
+    ) {
       setSlashMenuState(null);
       return false;
     }
@@ -648,7 +652,11 @@ export function useFloatingToolbars({
         return false;
       }
 
-      if (isImeComposing(view)) {
+      if (
+        isImeComposing(view) ||
+        !view.hasFocus() ||
+        document.querySelector('[role="dialog"][aria-modal="true"]')
+      ) {
         setEmojiMenuState(null);
         return false;
       }
@@ -743,7 +751,7 @@ export function useFloatingToolbars({
         return;
       }
 
-      if (isImeComposing(view)) {
+      if (isImeComposing(view) || document.querySelector('[role="dialog"][aria-modal="true"]')) {
         setSelectionToolbarState(null);
         return;
       }
@@ -840,8 +848,20 @@ export function useFloatingToolbars({
 
       try {
         const view = editor.ctx.get(editorViewCtx);
-        const safeFrom = Math.max(0, Math.min(range.from, view.state.doc.content.size));
-        const safeTo = Math.max(safeFrom, Math.min(range.to, view.state.doc.content.size));
+        let targetFrom = range.from;
+        let targetTo = range.to;
+        const { selection } = view.state;
+        if (selection instanceof TextSelection && selection.empty) {
+          const { $from } = selection;
+          const liveBefore = $from.parent.textBetween(0, $from.parentOffset, "\n", "\uFFFC");
+          const liveMatch = parseEmojiTriggerInText(liveBefore);
+          if (liveMatch) {
+            targetFrom = selection.from - liveMatch.triggerLength;
+            targetTo = selection.from;
+          }
+        }
+        const safeFrom = Math.max(0, Math.min(targetFrom, view.state.doc.content.size));
+        const safeTo = Math.max(safeFrom, Math.min(targetTo, view.state.doc.content.size));
         view.dispatch(view.state.tr.insertText(emoji, safeFrom, safeTo).scrollIntoView());
         view.focus();
       } catch {
@@ -858,17 +878,37 @@ export function useFloatingToolbars({
       dismissedSlashKeyRef.current = null;
       if (!editor) return;
 
-      // For modal-backed insertions (/table, /link, /image), defer deleting `/query` until
-      // the user confirms the dialog so pressing Esc leaves the original text intact.
-      if (onExecuteCommandRef.current && MODAL_SLASH_COMMANDS.has(commandId)) {
-        onExecuteCommandRef.current(commandId, { pendingDeleteRange: range });
-        return;
-      }
-
+      let liveRange = range;
       try {
         const view = editor.ctx.get(editorViewCtx);
-        const safeFrom = Math.max(0, Math.min(range.from, view.state.doc.content.size));
-        const safeTo = Math.max(safeFrom, Math.min(range.to, view.state.doc.content.size));
+        const { selection } = view.state;
+        if (selection instanceof TextSelection && selection.empty) {
+          const { $from } = selection;
+          const liveBefore = $from.parent.textBetween(0, $from.parentOffset, "\n", "\uFFFC");
+          const liveAfter = $from.parent.textBetween(
+            $from.parentOffset,
+            $from.parent.content.size,
+            "\n",
+            "\uFFFC",
+          );
+          const liveMatch = parseSlashTriggerInParagraph(liveBefore, liveAfter);
+          if (liveMatch) {
+            liveRange = {
+              from: selection.from - liveMatch.triggerLength,
+              to: selection.from,
+            };
+          }
+        }
+
+        // For modal-backed insertions (/table, /link, /image), defer deleting `/query` until
+        // the user confirms the dialog so pressing Esc leaves the original text intact.
+        if (onExecuteCommandRef.current && MODAL_SLASH_COMMANDS.has(commandId)) {
+          onExecuteCommandRef.current(commandId, { pendingDeleteRange: liveRange });
+          return;
+        }
+
+        const safeFrom = Math.max(0, Math.min(liveRange.from, view.state.doc.content.size));
+        const safeTo = Math.max(safeFrom, Math.min(liveRange.to, view.state.doc.content.size));
         if (safeTo > safeFrom) {
           view.dispatch(view.state.tr.delete(safeFrom, safeTo).scrollIntoView());
         }

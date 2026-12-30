@@ -1,4 +1,28 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Download, type Page } from "@playwright/test";
+
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10] as const;
+
+async function readDownloadBytes(download: Download): Promise<Uint8Array> {
+  const stream = await download.createReadStream();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for await (const chunk of stream) {
+    const arr = chunk instanceof Uint8Array ? chunk : new TextEncoder().encode(String(chunk));
+    chunks.push(arr);
+    total += arr.byteLength;
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return merged;
+}
+
+function hasPngSignature(bytes: Uint8Array): boolean {
+  return bytes.byteLength >= 8 && PNG_SIGNATURE.every((byte, idx) => bytes[idx] === byte);
+}
 
 const BADGE_SVG_DATA_URI =
   "data:image/svg+xml;utf8," +
@@ -1216,6 +1240,307 @@ test.describe("Taut core editor E2E regressions", () => {
       "true",
     );
     await expect(aside.getByTestId("sidebar-workspace-menu")).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
+  test("20. Follow System Light/Dark theme reacts to OS color scheme and renders AI LaTeX + mhchem chemistry", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    // Enable Follow System Light / Dark Mode in Preferences -> Appearance
+    await page.keyboard.press("Control+,");
+    const settingsDialog = page.getByRole("dialog", { name: /Preferences|偏好设置/i });
+    await expect(settingsDialog).toBeVisible();
+    await settingsDialog.getByRole("button", { name: /Appearance|外观/i }).click();
+    await settingsDialog.getByTestId("follow-system-theme-toggle").click();
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toBeHidden();
+
+    // Light OS scheme -> paired light theme (`github`)
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "github");
+
+    // Dark OS scheme -> automatically switches to paired dark theme (`nord`)
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "nord");
+
+    // Back to Light OS scheme -> returns to `github`
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "github");
+
+    // AI-pasted \(...\) & \[...\] LaTeX + KaTeX \ce{...} chemistry render cleanly with 0 errors
+    const aiMathDoc = [
+      "Energy \\(E = mc^2\\) and water $\\ce{H2O -> H+ + OH-}$.",
+      "",
+      "\\[",
+      "\\int_0^1 x^2\\,dx = \\frac{1}{3}",
+      "\\]",
+    ].join("\n");
+    await loadMarkdownViaSourceMode(page, aiMathDoc);
+
+    await expect(page.locator(".taut-math-inline .katex")).toHaveCount(2);
+    await expect(page.locator(".taut-math-block .katex")).toHaveCount(1);
+    await expect(page.locator(".taut-math-error")).toHaveCount(0);
+
+    expect(errors).toEqual([]);
+  });
+
+  test("21. Slash Command Menu (/h1, /usr ignore, /table cancel preserves text) and Selection Format Toolbar", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    // Open fresh empty tab
+    await page.keyboard.press("Control+n");
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toHaveText("");
+    await editor.click();
+
+    // File path `/usr/local` must NOT open slash menu
+    await page.keyboard.type("/usr/local");
+    await expect(page.getByTestId("slash-command-menu")).toHaveCount(0);
+
+    // Clear and run `/h1` -> Enter -> inserts H1
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("/h1");
+    await expect(page.locator('[data-slash-item="heading1"][aria-selected="true"]')).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("slash-command-menu")).toHaveCount(0);
+    await page.keyboard.type("Slash Title");
+    await expect(editor.locator("h1")).toHaveText("Slash Title");
+
+    // Clear and test `/table` modal cancel preserves `/table` text in editor
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("/table");
+    await expect(page.locator('[data-slash-item="table"][aria-selected="true"]')).toBeVisible();
+    await page.keyboard.press("Enter");
+    const tableDialog = page.getByRole("dialog", { name: /Insert Table|插入表格/i });
+    await expect(tableDialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tableDialog).toBeHidden();
+    await expect(editor).toContainText("/table");
+
+    // Selection Format Toolbar: bold + highlight + Settings toggle off completely unmounts
+    await loadMarkdownViaSourceMode(page, "Highlight target phrase here.\n");
+    const para = editor.locator("p").first();
+    await expect(para).toContainText("target");
+    await page.evaluate(() => {
+      const p = document.querySelector(".ProseMirror p");
+      const textNode = p?.firstChild;
+      if (!textNode || textNode.nodeType !== Node.TEXT_NODE) return;
+      const content = textNode.textContent ?? "";
+      const start = content.indexOf("target");
+      if (start < 0) return;
+      const range = document.createRange();
+      range.setStart(textNode, start);
+      range.setEnd(textNode, start + "target".length);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+
+    const selBar = page.getByTestId("selection-toolbar");
+    await expect(selBar).toBeVisible();
+    await selBar.getByTestId("sel-btn-bold").click();
+    await expect(editor.locator("strong")).toHaveText("target");
+    await selBar.getByTestId("sel-btn-highlight").click();
+    await expect(editor.locator("mark")).toHaveText("target");
+
+    // Turn off Selection Format Toolbar in Appearance settings -> must not mount on selection
+    await page.keyboard.press("Control+,");
+    const settingsDialog = page.getByRole("dialog", { name: /Preferences|偏好设置/i });
+    await settingsDialog.getByRole("button", { name: /Appearance|外观/i }).click();
+    await settingsDialog.getByTestId("selection-toolbar-toggle").click();
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toBeHidden();
+
+    await page.evaluate(() => {
+      const p = document.querySelector(".ProseMirror p");
+      if (!p) return;
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    await expect(page.getByTestId("selection-toolbar")).toHaveCount(0);
+
+    expect(errors).toEqual([]);
+  });
+
+  test("22. Auto-pair brackets/skip/backspace, :emoji: quick picker, and ~sub~ / ^sup^ / ~~strike~~ coexistence", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    await page.keyboard.press("Control+n");
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toHaveText("");
+    await editor.click();
+
+    // Auto-pair `(` -> `()`, type `a`, type `)` skips closing paren -> `(a)`
+    await page.keyboard.type("(");
+    await expect(editor).toHaveText("()");
+    await page.keyboard.type("a");
+    await page.keyboard.type(")");
+    await expect(editor).toHaveText("(a)");
+
+    // Paired Backspace on empty `()` removes both characters cleanly
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("(");
+    await expect(editor).toHaveText("()");
+    await page.keyboard.press("Backspace");
+    await expect(editor).toHaveText("");
+
+    // `:ro` triggers Emoji picker -> selecting `rocket` inserts `🚀`
+    await page.keyboard.type("Ship :ro");
+    const emojiMenu = page.getByTestId("emoji-picker-menu");
+    await expect(emojiMenu).toBeVisible();
+    await emojiMenu.locator('[data-emoji-item="rocket"]').click();
+    await expect(emojiMenu).toHaveCount(0);
+    await expect(editor).toContainText("Ship 🚀");
+
+    // Coexistence of ~sub~, ^sup^, and ~~strike~~ across WYSIWYG <-> Source round-trip
+    await loadMarkdownViaSourceMode(page, "Water H~2~O, square x^2^, and ~~obsolete~~.\n");
+    await expect(editor.locator("sub")).toHaveText("2");
+    await expect(editor.locator("sup")).toHaveText("2");
+    await expect(editor.locator("del")).toHaveText("obsolete");
+
+    await page.keyboard.press("Control+/");
+    const cmContent = page.locator(".cm-content");
+    await expect(cmContent).toContainText("H~2~O");
+    await expect(cmContent).toContainText("x^2^");
+    await expect(cmContent).toContainText("~~obsolete~~");
+
+    expect(errors).toEqual([]);
+  });
+
+  test("23. Long-Image PNG export (with dark-mode light-paper option) and Mermaid block SVG/PNG exports produce valid files", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    const exportDoc = [
+      "# Export Pipeline Test",
+      "",
+      "Formula $\\ce{CO2}$ and **bold** text.",
+      "",
+      "```mermaid",
+      "graph LR",
+      "  A[Draft] --> B[Export]",
+      "```",
+    ].join("\n");
+    await loadMarkdownViaSourceMode(page, exportDoc);
+    const mermaidSvg = page.locator(".taut-mermaid-preview svg").first();
+    await expect(mermaidSvg).toBeVisible({ timeout: 10_000 });
+
+    // Switch to Nord Dark and enable pngForceLightPaper in Settings -> Export
+    await page.keyboard.press("Control+,");
+    const settingsDialog = page.getByRole("dialog", { name: /Preferences|偏好设置/i });
+    await settingsDialog.getByRole("button", { name: /Appearance|外观/i }).click();
+    await settingsDialog.locator('[data-theme-card="nord"]').click();
+    await settingsDialog.getByRole("button", { name: /Export|导出/i }).click();
+    await settingsDialog.getByTestId("png-light-paper-toggle").click();
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toBeHidden();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "nord");
+
+    // 1. Export Long Image (PNG) -> valid PNG signature and restores dark theme afterward
+    const pngDownloadPromise = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: /^(File|文件)$/ }).click();
+    await page.getByRole("menuitem", { name: /Export Long Image|导出为长图/i }).click();
+    const pngDownload = await pngDownloadPromise;
+    expect(pngDownload.suggestedFilename()).toMatch(/\.png$/i);
+    const pngBytes = await readDownloadBytes(pngDownload);
+    expect(pngBytes.byteLength).toBeGreaterThan(2000);
+    expect(hasPngSignature(pngBytes)).toBe(true);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "nord");
+
+    // 2. Right-click Mermaid block -> Save as SVG produces valid SVG markup
+    await mermaidSvg.click({ button: "right" });
+    const svgDownloadPromise = page.waitForEvent("download");
+    await page.getByTestId("block-save-svg").click();
+    const svgDownload = await svgDownloadPromise;
+    expect(svgDownload.suggestedFilename()).toMatch(/\.svg$/i);
+    const svgBytes = await readDownloadBytes(svgDownload);
+    const svgText = new TextDecoder().decode(svgBytes);
+    expect(svgText).toContain("<svg");
+    expect(svgText).toContain("</svg>");
+
+    // 3. Right-click Mermaid block -> Save as PNG produces valid PNG binary
+    await mermaidSvg.click({ button: "right" });
+    const blockPngPromise = page.waitForEvent("download");
+    await page.getByTestId("block-save-png").click();
+    const blockPng = await blockPngPromise;
+    expect(blockPng.suggestedFilename()).toMatch(/\.png$/i);
+    const blockPngBytes = await readDownloadBytes(blockPng);
+    expect(blockPngBytes.byteLength).toBeGreaterThan(1000);
+    expect(hasPngSignature(blockPngBytes)).toBe(true);
+
+    expect(errors).toEqual([]);
+  });
+
+  test("24. YAML typora-root-url frontmatter round-trips losslessly alongside local assets and sidebar tree shortcuts", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    const blogPost = [
+      "---",
+      "title: Static Blog Post",
+      "typora-root-url: ../public",
+      "---",
+      "",
+      "# Static Blog Post",
+      "",
+      "![Site Banner](/images/banner.png)",
+      "",
+      "![Local Note](./assets/note.png)",
+    ].join("\n");
+    await loadMarkdownViaSourceMode(page, blogPost);
+
+    // Frontmatter block renders cleanly and round-trips to Source Mode without altering URLs
+    await expect(page.locator('pre[data-type="frontmatter"]')).toBeVisible();
+    await page.keyboard.press("Control+/");
+    const cmContent = page.locator(".cm-content");
+    await expect(cmContent).toContainText("typora-root-url: ../public");
+    await expect(cmContent).toContainText("/images/banner.png");
+    await expect(cmContent).toContainText("./assets/note.png");
+    await page.keyboard.press("Control+/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    // Sidebar File Tree (Ctrl+Shift+3) & Outline (Ctrl+Shift+1) lazy-load smoothly with 0 errors
+    await page.keyboard.press("Control+Shift+Digit3");
+    const aside = page.locator('aside[data-sidebar-open="true"]');
+    await expect(aside).toBeVisible();
+    await expect(aside.locator('[data-sidebar-tab="files"]')).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await page.keyboard.press("Control+Shift+Digit1");
+    await expect(aside.locator('[data-sidebar-tab="outline"]')).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(aside.getByText("Static Blog Post")).toBeVisible();
 
     expect(errors).toEqual([]);
   });
