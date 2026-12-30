@@ -216,6 +216,9 @@ export const zhCN: TranslationMessages = {
   "settings.pandocDetect": "检测",
   "settings.pandocChecking": "检测中…",
   "settings.pandocAvailable": "Pandoc 已就绪：{version}",
+  "settings.pngForceLightPaperLabel": "深色主题导出长图时自动切换浅色纸面",
+  "settings.pngForceLightPaperDesc":
+    "在深色主题下导出长图 (PNG) 时，自动临时切换为白底黑字与浅色 Mermaid 图表，分享至微信或飞书更清晰。",
   "settings.close": "关闭",
   "settings.themeGroupLight": "浅色主题",
   "settings.themeGroupDark": "深色主题",
@@ -367,6 +370,7 @@ export const zhCN: TranslationMessages = {
   "export.pdfExporting": "正在导出…",
   "export.htmlTitle": "导出自包含 HTML",
   "export.pngTitle": "导出为长图 (PNG)",
+  "export.pngFallbackImagesNote": "（{count} 张远程图片受跨域限制已替换为文本占位）",
   "export.blockSvgTitle": "另存为 SVG",
   "export.blockPngTitle": "另存为 PNG (2x)",
   "export.blockImageCopied": "已复制图片（PNG）到剪贴板",

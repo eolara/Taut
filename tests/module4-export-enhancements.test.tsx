@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorContextMenu } from "@/components/editor/EditorContextMenu";
+import { ExportTab } from "@/components/settings/ExportTab";
 import { Titlebar } from "@/components/titlebar/Titlebar";
 import { translate } from "@/i18n";
 import { exportAndOverwritePrevious, exportWithPreviousSettings } from "@/services/export-actions";
@@ -14,6 +15,7 @@ import {
 } from "@/services/image-export";
 import { useEditorStore } from "@/stores/editorStore";
 import { getExportFileName, useExportHistoryStore } from "@/stores/exportHistoryStore";
+import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 
 const tEn = (k: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
@@ -31,6 +33,7 @@ describe("Module 4: Long-Image PNG, Single-Block SVG/PNG, and Re-Export/Overwrit
     vi.restoreAllMocks();
     delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
     useExportHistoryStore.getState().clearHistory();
+    await useSettingsStore.getState().setPngForceLightPaper(false);
     await useSettingsStore.getState().setLocaleSetting("system");
   });
 
@@ -194,7 +197,7 @@ describe("Module 4: Long-Image PNG, Single-Block SVG/PNG, and Re-Export/Overwrit
     expect(screen.queryByTestId("block-save-png")).toBeNull();
   });
 
-  it("renders Export PNG and dynamically enables Re-Export / Overwrite Previous items in File menu", () => {
+  it("renders Export PNG and dynamically enables Re-Export / Overwrite Previous items in File menu", async () => {
     render(
       <Titlebar
         onOpenFind={() => {}}
@@ -204,7 +207,14 @@ describe("Module 4: Long-Image PNG, Single-Block SVG/PNG, and Re-Export/Overwrit
       />,
     );
 
-    fireEvent.click(screen.getByRole("menuitem", { name: "File" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: "File" }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(useRecentStore.getState().loaded).toBe(true);
+    });
 
     expect(screen.getByRole("menuitem", { name: /Export Long Image \(PNG\)/ })).toBeTruthy();
     const prevBtn = screen.getByRole("menuitem", {
@@ -232,5 +242,29 @@ describe("Module 4: Long-Image PNG, Single-Block SVG/PNG, and Re-Export/Overwrit
     }) as HTMLButtonElement;
     expect(enabledPrev.disabled).toBe(false);
     expect(enabledOverwrite.disabled).toBe(false);
+  });
+
+  it("toggles pngForceLightPaper preference cleanly in ExportTab", async () => {
+    await useSettingsStore.getState().setPngForceLightPaper(false);
+    render(<ExportTab />);
+    // Wait for initial mount detectPandoc() + finally setCheckingPandoc(false) to settle inside act
+    await screen.findByText(/desktop application/i);
+    await waitFor(() => {
+      const detectBtn = screen.getByRole("button", { name: "Detect" }) as HTMLButtonElement;
+      expect(detectBtn.disabled).toBe(false);
+    });
+
+    const toggle = screen.getByTestId("png-light-paper-toggle");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+
+    await act(async () => {
+      fireEvent.click(toggle);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(useSettingsStore.getState().pngForceLightPaper).toBe(true);
+      expect(toggle.getAttribute("aria-checked")).toBe("true");
+    });
   });
 });

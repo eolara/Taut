@@ -101,7 +101,7 @@ function collectActiveThemeCss(): string {
   const userStyle = document.getElementById("taut-user-theme-style")?.textContent ?? "";
   const katexCss = collectLoadedKatexCss();
 
-  return `:root {\n${varLines.join("\n")}\n}
+  return `:root, .taut-png-canvas {\n${varLines.join("\n")}\n}
 .ProseMirror { font-size: var(--taut-editor-font-size, 16px); }
 .ProseMirror h1, .ProseMirror h2, .ProseMirror h3 { color: var(--taut-heading); font-weight: 600; }
 .ProseMirror h1 { font-size: 2rem; border-bottom: 1px solid var(--taut-border); padding-bottom: 0.35rem; }
@@ -993,7 +993,7 @@ export async function exportCurrentDocumentHtml(
  */
 export async function exportCurrentDocumentPng(
   t: TranslateFn,
-  options?: { targetPathOverride?: string },
+  options?: { targetPathOverride?: string; forceLightPaper?: boolean },
 ): Promise<ExportOutcome> {
   const flush = flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
   if (!flush.ok) {
@@ -1023,6 +1023,21 @@ export async function exportCurrentDocumentPng(
     await waitForWysiwygMount();
   }
 
+  const forceLightPaper =
+    options?.forceLightPaper ?? useSettingsStore.getState().pngForceLightPaper;
+  const root = document.documentElement;
+  const prevTheme = root.dataset.theme;
+  const switchedDarkToLight = forceLightPaper && isDarkBuiltinThemeId(prevTheme);
+  if (switchedDarkToLight) {
+    root.dataset.theme = DEFAULT_THEME_ID;
+    window.dispatchEvent(
+      new CustomEvent("taut:theme-changed", { detail: { themeId: DEFAULT_THEME_ID } }),
+    );
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+  }
+
   try {
     await waitForPrintAssetsReady();
     const rawHtmlBody = snapshotCleanRenderedHtml();
@@ -1048,6 +1063,11 @@ export async function exportCurrentDocumentPng(
       scale: 2,
     });
 
+    const fallbackSuffix =
+      rendered.fallbackImageCount > 0
+        ? t("export.pngFallbackImagesNote", { count: rendered.fallbackImageCount })
+        : "";
+
     if (inTauri && outputPath) {
       const savedPath = await exportBinaryFile({
         outputPath,
@@ -1057,15 +1077,21 @@ export async function exportCurrentDocumentPng(
         format: "png",
         targetPath: savedPath,
       });
-      return { ok: true, message: t("export.success", { path: savedPath }) };
+      return { ok: true, message: `${t("export.success", { path: savedPath })}${fallbackSuffix}` };
     }
 
     const fileName = `${baseName}.png`;
     triggerBrowserDownload(rendered.blob, fileName);
-    return { ok: true, message: t("export.success", { path: fileName }) };
+    return { ok: true, message: `${t("export.success", { path: fileName })}${fallbackSuffix}` };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
   } finally {
+    if (switchedDarkToLight && prevTheme) {
+      root.dataset.theme = prevTheme;
+      window.dispatchEvent(
+        new CustomEvent("taut:theme-changed", { detail: { themeId: prevTheme } }),
+      );
+    }
     if (wasSource) {
       useEditorStore.getState().setMode("source");
     }

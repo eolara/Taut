@@ -44,7 +44,6 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatShortcut, type ShortcutId } from "@/constants/shortcuts";
 import { useI18n } from "@/i18n/useI18n";
-import { copyBlockAsPng, exportBlockAsPng, exportBlockAsSvg } from "@/services/export-actions";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import type { EditorCommandId } from "./editor-commands";
@@ -163,19 +162,21 @@ export function EditorContextMenu({
     }
     const { kind, element } = blockTarget;
     onClose();
-    const runner =
-      action === "copyPng"
-        ? copyBlockAsPng(kind, element, t)
-        : action === "saveSvg"
-          ? exportBlockAsSvg(kind, element, t)
-          : exportBlockAsPng(kind, element, t);
-    void runner.then((res) => {
-      if (res.message) {
-        useEditorStore
-          .getState()
-          .showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-      }
-    });
+    void import("@/services/export-actions")
+      .then((m) =>
+        action === "copyPng"
+          ? m.copyBlockAsPng(kind, element, t)
+          : action === "saveSvg"
+            ? m.exportBlockAsSvg(kind, element, t)
+            : m.exportBlockAsPng(kind, element, t),
+      )
+      .then((res) => {
+        if (res.message) {
+          useEditorStore
+            .getState()
+            .showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+        }
+      });
   };
 
   const handleDeleteBlock = () => {

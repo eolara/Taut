@@ -4,14 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import type { EditorCommandId } from "@/components/editor/editor-commands";
 import { formatShortcut } from "@/constants/shortcuts";
 import { useI18n } from "@/i18n/useI18n";
-import {
-  exportAndOverwritePrevious,
-  exportCurrentDocumentHtml,
-  exportCurrentDocumentPandoc,
-  exportCurrentDocumentPng,
-  exportWithPreviousSettings,
-  importDocumentWithPandoc,
-} from "@/services/export-actions";
 import { isTauriRuntime, openNewWindow } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useExportHistoryStore } from "@/stores/exportHistoryStore";
@@ -160,56 +152,68 @@ export function Titlebar({
 
   const handleExportHtml = () => {
     closeAllMenus();
-    void exportCurrentDocumentHtml(t).then((res) => {
-      if (res.message) {
-        showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-      }
-    });
+    void import("@/services/export-actions")
+      .then((m) => m.exportCurrentDocumentHtml(t))
+      .then((res) => {
+        if (res.message) {
+          showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+        }
+      });
   };
 
   const handleExportPng = () => {
     closeAllMenus();
-    void exportCurrentDocumentPng(t).then((res) => {
-      if (res.message) {
-        showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-      }
-    });
+    void import("@/services/export-actions")
+      .then((m) => m.exportCurrentDocumentPng(t))
+      .then((res) => {
+        if (res.message) {
+          showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+        }
+      });
   };
 
   const handleExportWithPrevious = () => {
     closeAllMenus();
-    void exportWithPreviousSettings(t).then((res) => {
-      if (res.message) {
-        showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-      }
-    });
+    void import("@/services/export-actions")
+      .then((m) => m.exportWithPreviousSettings(t))
+      .then((res) => {
+        if (res.message) {
+          showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+        }
+      });
   };
 
   const handleExportOverwritePrevious = () => {
     closeAllMenus();
-    void exportAndOverwritePrevious(t).then((res) => {
-      if (res.message) {
-        showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-      }
-    });
+    void import("@/services/export-actions")
+      .then((m) => m.exportAndOverwritePrevious(t))
+      .then((res) => {
+        if (res.message) {
+          showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+        }
+      });
   };
 
   const handleExportPandoc = (format: "docx" | "epub") => {
     closeAllMenus();
-    void exportCurrentDocumentPandoc(format, t).then((res) => {
-      if (res.message) {
-        showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-      }
-    });
+    void import("@/services/export-actions")
+      .then((m) => m.exportCurrentDocumentPandoc(format, t))
+      .then((res) => {
+        if (res.message) {
+          showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+        }
+      });
   };
 
   const handleImportPandoc = () => {
     closeAllMenus();
-    void importDocumentWithPandoc(t).then((res) => {
-      if (res.message) {
-        showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-      }
-    });
+    void import("@/services/export-actions")
+      .then((m) => m.importDocumentWithPandoc(t))
+      .then((res) => {
+        if (res.message) {
+          showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+        }
+      });
   };
 
   const runAction = (fn: () => void) => {

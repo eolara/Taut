@@ -8,7 +8,6 @@ import {
   saveCurrentDocument,
   saveDocumentAs,
 } from "@/services/document-actions";
-import { exportPrintToPdf } from "@/services/export-actions";
 import {
   getDocumentationUrl,
   ISSUES_URL,
@@ -227,7 +226,10 @@ export function buildMenuGroups(params: BuildMenuGroupsParams): MenuGroup[] {
           type: "item",
           label: t("menu.print"),
           shortcut: sc("exportPdf"),
-          action: () => runAction(() => void exportPrintToPdf()),
+          action: () =>
+            runAction(
+              () => void import("@/services/export-actions").then((m) => m.exportPrintToPdf()),
+            ),
         },
         { type: "separator" },
         {

@@ -17,6 +17,7 @@ export interface RenderedPngResult {
   pixelWidth: number;
   pixelHeight: number;
   scale: number;
+  fallbackImageCount: number;
 }
 
 const FONT_DATA_URI_CACHE = new Map<string, string>();
@@ -152,11 +153,13 @@ async function fetchUrlAsDataUri(url: string): Promise<string | null> {
 /**
  * Ensures every `<img>` inside a cloned DOM tree uses a safe inline `data:` URI (or a clean
  * fallback label if unreachable/cross-origin) so `<svg><foreignObject>` never taints `<canvas>`.
+ * Returns the number of images that had to be downgraded to a text placeholder.
  */
-async function sanitizeForeignObjectImages(root: HTMLElement): Promise<void> {
+async function sanitizeForeignObjectImages(root: HTMLElement): Promise<number> {
   // Remove `<picture><source>` elements so browsers rely strictly on the sanitized `<img>` src.
   root.querySelectorAll("picture > source").forEach((source) => source.remove());
 
+  let fallbackCount = 0;
   const images = Array.from(root.querySelectorAll<HTMLImageElement>("img"));
   await Promise.all(
     images.map(async (img) => {
@@ -183,6 +186,7 @@ async function sanitizeForeignObjectImages(root: HTMLElement): Promise<void> {
       }
 
       // Prevent cross-origin image from failing or tainting the exported canvas.
+      fallbackCount += 1;
       const fallback = document.createElement("span");
       fallback.textContent = img.alt ? `[${img.alt}]` : "[Image]";
       fallback.setAttribute(
@@ -192,6 +196,7 @@ async function sanitizeForeignObjectImages(root: HTMLElement): Promise<void> {
       img.replaceWith(fallback);
     }),
   );
+  return fallbackCount;
 }
 
 /**
@@ -387,6 +392,30 @@ export async function serializeMathBlockSvg(
   return { svg, width: totalW, height: totalH };
 }
 
+function buildLongImageBaseCss(params: {
+  themeCss: string;
+  width: number;
+  height?: number;
+  paddingX: number;
+  paddingY: number;
+  backgroundColor: string;
+  textColor: string;
+}): string {
+  const heightRule =
+    params.height !== undefined ? `height:${params.height}px;min-height:0;` : "height:auto;";
+  return `*{box-sizing:border-box;}
+.taut-png-canvas{margin:0;padding:${params.paddingY}px ${params.paddingX}px;width:${params.width}px;${heightRule}background:${params.backgroundColor};color:${params.textColor};font-family:var(--taut-font-sans,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif);line-height:1.75;}
+.taut-export-article{width:100%;margin:0 auto;}
+.taut-export-article .ProseMirror{min-height:0!important;height:auto!important;padding:0!important;margin:0!important;}
+.taut-export-article .ProseMirror p,.taut-export-article .ProseMirror ul,.taut-export-article .ProseMirror ol,.taut-export-article .ProseMirror pre,.taut-export-article .ProseMirror blockquote,.taut-export-article .ProseMirror table{margin:0.75em 0;}
+.taut-export-article .ProseMirror h1,.taut-export-article .ProseMirror h2,.taut-export-article .ProseMirror h3,.taut-export-article .ProseMirror h4,.taut-export-article .ProseMirror h5,.taut-export-article .ProseMirror h6{margin:1.25em 0 0.55em;line-height:1.35;}
+.taut-export-article .ProseMirror .taut-mermaid-preview{display:flex;justify-content:center;margin:0.9em 0;}
+.taut-export-article .ProseMirror .taut-math-block-preview{margin:0.9em 0;text-align:center;}
+.taut-export-article .ProseMirror>:first-child{margin-top:0!important;}
+.taut-export-article .ProseMirror>:last-child{margin-bottom:0!important;}
+${params.themeCss}`;
+}
+
 /**
  * Builds a self-contained SVG wrapper around a cleaned document HTML fragment so it can
  * be rasterized cleanly at `@2x` without external resource dependencies.
@@ -413,13 +442,15 @@ export function buildLongImageSvgMarkup(params: {
   } = params;
 
   const fullCss = escapeCdata(
-    `*{box-sizing:border-box;}
-.taut-png-canvas{margin:0;padding:${paddingY}px ${paddingX}px;width:${width}px;min-height:${height}px;background:${backgroundColor};color:${textColor};font-family:var(--taut-font-sans,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif);line-height:1.75;}
-.taut-export-article{width:100%;margin:0 auto;}
-.taut-export-article .ProseMirror{min-height:0!important;height:auto!important;}
-.taut-export-article .ProseMirror>:first-child{margin-top:0!important;}
-.taut-export-article .ProseMirror>:last-child{margin-bottom:0!important;}
-${themeCss}`,
+    buildLongImageBaseCss({
+      themeCss,
+      width,
+      height,
+      paddingX,
+      paddingY,
+      backgroundColor,
+      textColor,
+    }),
   );
 
   return [
@@ -494,11 +525,15 @@ export async function rasterizeSvgToPng(
     pixelWidth,
     pixelHeight,
     scale,
+    fallbackImageCount: 0,
   };
 }
 
 /**
  * Renders cleaned document HTML + theme CSS into a crisp `@2x` PNG long image.
+ * Measures exact content height inside an isolated Shadow DOM using the exact same stylesheet
+ * embedded in the SVG `<foreignObject>`, preventing outer editor rules (`min-height: calc(100vh...)`)
+ * from inflating bottom whitespace on short documents.
  */
 export async function renderDocumentHtmlToLongPng(options: {
   htmlBody: string;
@@ -521,26 +556,32 @@ export async function renderDocumentHtmlToLongPng(options: {
   host.style.left = "-99999px";
   host.style.top = "0";
   host.style.width = `${totalW}px`;
-  host.style.padding = `${paddingY}px ${paddingX}px`;
-  host.style.boxSizing = "border-box";
-  host.style.backgroundColor = options.backgroundColor;
-  host.style.color = options.textColor;
-  host.style.lineHeight = "1.75";
   host.style.visibility = "hidden";
   host.style.pointerEvents = "none";
 
+  // Isolate offscreen layout from global app CSS (Tailwind Preflight + `.taut-editor` rules)
+  // so measured height matches `<svg><foreignObject>` rendering to the pixel.
+  const mountRoot: ShadowRoot | HTMLElement =
+    typeof host.attachShadow === "function" ? host.attachShadow({ mode: "open" }) : host;
+
+  const canvasDiv = document.createElement("div");
+  canvasDiv.className = "taut-png-canvas";
+
   const styleEl = document.createElement("style");
-  styleEl.textContent = `${options.themeCss}
-.taut-export-article .ProseMirror{min-height:0!important;height:auto!important;}
-.taut-export-article .ProseMirror>:first-child{margin-top:0!important;}
-.taut-export-article .ProseMirror>:last-child{margin-bottom:0!important;}`;
-  host.appendChild(styleEl);
+  styleEl.textContent = buildLongImageBaseCss({
+    themeCss: options.themeCss,
+    width: totalW,
+    paddingX,
+    paddingY,
+    backgroundColor: options.backgroundColor,
+    textColor: options.textColor,
+  });
+  canvasDiv.appendChild(styleEl);
 
   const article = document.createElement("article");
   article.className = "taut-export-article taut-editor";
   const prose = document.createElement("div");
   prose.className = "ProseMirror";
-  prose.style.minHeight = "0";
   prose.innerHTML = options.htmlBody;
   // Drop trailing blank ProseMirror cursor paragraphs so short documents have balanced bottom padding.
   while (
@@ -551,15 +592,32 @@ export async function renderDocumentHtmlToLongPng(options: {
     prose.lastElementChild.remove();
   }
   article.appendChild(prose);
-  host.appendChild(article);
+  canvasDiv.appendChild(article);
+  mountRoot.appendChild(canvasDiv);
 
   document.body.appendChild(host);
   try {
-    await sanitizeForeignObjectImages(article);
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const fallbackImageCount = await sanitizeForeignObjectImages(article);
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
 
-    const contentHeight = Math.max(prose.scrollHeight, prose.getBoundingClientRect().height);
+    // Measure exact visual bottom edge of last visible child to avoid stray margin/height bloat.
+    const proseRect = prose.getBoundingClientRect();
+    let maxChildBottom = proseRect.top;
+    for (const child of Array.from(prose.children)) {
+      const r = child.getBoundingClientRect();
+      if (r.height > 0 || r.width > 0) {
+        maxChildBottom = Math.max(maxChildBottom, r.bottom);
+      }
+    }
+    const tightChildHeight = maxChildBottom > proseRect.top ? maxChildBottom - proseRect.top : 0;
+    const contentHeight =
+      tightChildHeight > 0
+        ? Math.max(tightChildHeight, proseRect.height)
+        : Math.max(prose.scrollHeight, proseRect.height);
     const measuredHeight = Math.max(120, Math.ceil(contentHeight + paddingY * 2));
+
     const inlinedCss = await inlineSameOriginFontUrlsInCss(options.themeCss);
     const serializedArticleXhtml = new XMLSerializer().serializeToString(article);
     const svgMarkup = buildLongImageSvgMarkup({
@@ -573,10 +631,11 @@ export async function renderDocumentHtmlToLongPng(options: {
       textColor: options.textColor,
     });
 
-    return await rasterizeSvgToPng(svgMarkup, totalW, measuredHeight, {
+    const rendered = await rasterizeSvgToPng(svgMarkup, totalW, measuredHeight, {
       scale: options.scale ?? 2,
       backgroundColor: options.backgroundColor,
     });
+    return { ...rendered, fallbackImageCount };
   } finally {
     host.remove();
   }

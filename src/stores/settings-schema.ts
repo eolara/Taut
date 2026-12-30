@@ -54,6 +54,7 @@ export interface SyncedSettingsPayload {
   pdfPageBreakBeforeH1: boolean;
   pdfIncludeBookmarks: boolean;
   pdfForceLightPaper: boolean;
+  pngForceLightPaper: boolean;
   imageHostProvider: ImageHostProvider;
   imageAutoUpload: boolean;
   picgoEndpoint: string;
@@ -475,6 +476,14 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
     localKey: "taut.pdfForceLightPaper",
     storeKey: "pdfForceLightPaper",
     defaultValue: true,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: identity,
+  },
+  pngForceLightPaper: {
+    localKey: "taut.pngForceLightPaper",
+    storeKey: "pngForceLightPaper",
+    defaultValue: false,
     parse: parseBoolean,
     toLocalString: String,
     toStoreValue: identity,

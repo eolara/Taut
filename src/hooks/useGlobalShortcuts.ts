@@ -19,7 +19,6 @@ import {
   saveCurrentDocument,
   saveDocumentAs,
 } from "@/services/document-actions";
-import { exportPrintToPdf } from "@/services/export-actions";
 import { openNewWindow } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -226,7 +225,7 @@ export function useGlobalShortcuts({
           case "exportPdf":
             event.preventDefault();
             event.stopPropagation();
-            void exportPrintToPdf();
+            void import("@/services/export-actions").then((m) => m.exportPrintToPdf());
             return;
           case "showSidebar":
             event.preventDefault();

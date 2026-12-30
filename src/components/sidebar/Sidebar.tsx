@@ -5,9 +5,9 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { OutlineHeading } from "@/utils/outline";
 import type { SectionDropPlacement } from "@/utils/section-reorder";
-import { FileTree } from "./FileTree";
-import { Outline } from "./Outline";
 
+const LazyFileTree = lazy(() => import("./FileTree").then((m) => ({ default: m.FileTree })));
+const LazyOutline = lazy(() => import("./Outline").then((m) => ({ default: m.Outline })));
 const LazySearchPanel = lazy(() =>
   import("./SearchPanel").then((m) => ({ default: m.SearchPanel })),
 );
@@ -149,15 +149,13 @@ export function Sidebar({
             </div>
           </div>
 
-          {activeTab === "files" && <FileTree />}
-          {activeTab === "outline" && (
-            <Outline onSelectHeading={onSelectHeading} onReorderSection={onReorderSection} />
-          )}
-          {activeTab === "search" && (
-            <Suspense fallback={null}>
-              <LazySearchPanel onSelectMatch={onSelectSearchMatch} />
-            </Suspense>
-          )}
+          <Suspense fallback={null}>
+            {activeTab === "files" && <LazyFileTree />}
+            {activeTab === "outline" && (
+              <LazyOutline onSelectHeading={onSelectHeading} onReorderSection={onReorderSection} />
+            )}
+            {activeTab === "search" && <LazySearchPanel onSelectMatch={onSelectSearchMatch} />}
+          </Suspense>
 
           {/* Draggable width resize handle */}
           <div

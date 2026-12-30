@@ -48,13 +48,22 @@ function slugifyHeadingText(text: string): string {
     .replace(/\s+/g, "-");
 }
 
+const MODAL_SLASH_COMMANDS = new Set<EditorCommandId>([
+  "paragraph.table",
+  "format.link",
+  "format.image",
+]);
+
 export interface UseFloatingToolbarsParams {
   containerRef: RefObject<HTMLDivElement | null>;
   editorInstanceRef: RefObject<Editor | null>;
   assetTokenRef: RefObject<string | null>;
   rootAssetTokenRef?: RefObject<string | null>;
   scrollContainerRef?: RefObject<HTMLElement | null>;
-  onExecuteCommand?: (commandId: EditorCommandId) => void;
+  onExecuteCommand?: (
+    commandId: EditorCommandId,
+    options?: { pendingDeleteRange?: { from: number; to: number } },
+  ) => void;
 }
 
 /**
@@ -569,9 +578,13 @@ export function useFloatingToolbars({
       return false;
     }
 
-    const parentText = $from.parent.textContent;
-    const textBefore = parentText.slice(0, $from.parentOffset);
-    const textAfter = parentText.slice($from.parentOffset);
+    const textBefore = $from.parent.textBetween(0, $from.parentOffset, "\n", "\uFFFC");
+    const textAfter = $from.parent.textBetween(
+      $from.parentOffset,
+      $from.parent.content.size,
+      "\n",
+      "\uFFFC",
+    );
     const match = parseSlashTriggerInParagraph(textBefore, textAfter);
 
     if (!match) {
@@ -844,6 +857,13 @@ export function useFloatingToolbars({
       setSlashMenuState(null);
       dismissedSlashKeyRef.current = null;
       if (!editor) return;
+
+      // For modal-backed insertions (/table, /link, /image), defer deleting `/query` until
+      // the user confirms the dialog so pressing Esc leaves the original text intact.
+      if (onExecuteCommandRef.current && MODAL_SLASH_COMMANDS.has(commandId)) {
+        onExecuteCommandRef.current(commandId, { pendingDeleteRange: range });
+        return;
+      }
 
       try {
         const view = editor.ctx.get(editorViewCtx);

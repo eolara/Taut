@@ -15,15 +15,6 @@ import {
   saveDocumentAs,
 } from "@/services/document-actions";
 import {
-  exportAndOverwritePrevious,
-  exportCurrentDocumentHtml,
-  exportCurrentDocumentPandoc,
-  exportCurrentDocumentPng,
-  exportPrintToPdf,
-  exportWithPreviousSettings,
-  importDocumentWithPandoc,
-} from "@/services/export-actions";
-import {
   onActiveFileModified,
   onMenuAction,
   onOpenFileFromOs,
@@ -118,52 +109,66 @@ export function useTauriNativeEvents({
             void saveDocumentAs(tr);
             break;
           case "file.import":
-            void importDocumentWithPandoc(tr).then((res) => {
-              if (res.message)
-                showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-            });
+            void import("@/services/export-actions")
+              .then((m) => m.importDocumentWithPandoc(tr))
+              .then((res) => {
+                if (res.message)
+                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+              });
             break;
           case "file.export_html":
-            void exportCurrentDocumentHtml(tr).then((res) => {
-              if (res.message)
-                showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-            });
+            void import("@/services/export-actions")
+              .then((m) => m.exportCurrentDocumentHtml(tr))
+              .then((res) => {
+                if (res.message)
+                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+              });
             break;
           case "file.export_png":
-            void exportCurrentDocumentPng(tr).then((res) => {
-              if (res.message)
-                showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-            });
+            void import("@/services/export-actions")
+              .then((m) => m.exportCurrentDocumentPng(tr))
+              .then((res) => {
+                if (res.message)
+                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+              });
             break;
           case "file.export_pdf":
             openPdfExport();
             break;
           case "file.print":
-            void exportPrintToPdf();
+            void import("@/services/export-actions").then((m) => m.exportPrintToPdf());
             break;
           case "file.export_docx":
-            void exportCurrentDocumentPandoc("docx", tr).then((res) => {
-              if (res.message)
-                showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-            });
+            void import("@/services/export-actions")
+              .then((m) => m.exportCurrentDocumentPandoc("docx", tr))
+              .then((res) => {
+                if (res.message)
+                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+              });
             break;
           case "file.export_epub":
-            void exportCurrentDocumentPandoc("epub", tr).then((res) => {
-              if (res.message)
-                showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-            });
+            void import("@/services/export-actions")
+              .then((m) => m.exportCurrentDocumentPandoc("epub", tr))
+              .then((res) => {
+                if (res.message)
+                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+              });
             break;
           case "file.export_again":
-            void exportWithPreviousSettings(tr).then((res) => {
-              if (res.message)
-                showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-            });
+            void import("@/services/export-actions")
+              .then((m) => m.exportWithPreviousSettings(tr))
+              .then((res) => {
+                if (res.message)
+                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+              });
             break;
           case "file.export_overwrite":
-            void exportAndOverwritePrevious(tr).then((res) => {
-              if (res.message)
-                showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-            });
+            void import("@/services/export-actions")
+              .then((m) => m.exportAndOverwritePrevious(tr))
+              .then((res) => {
+                if (res.message)
+                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+              });
             break;
           case "file.close_tab": {
             const state = useEditorStore.getState();

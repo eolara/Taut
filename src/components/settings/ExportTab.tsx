@@ -6,6 +6,8 @@ import { useSettingsStore } from "@/stores/settingsStore";
 export function ExportTab() {
   const pandocPath = useSettingsStore((s) => s.pandocPath);
   const setPandocPath = useSettingsStore((s) => s.setPandocPath);
+  const pngForceLightPaper = useSettingsStore((s) => s.pngForceLightPaper);
+  const setPngForceLightPaper = useSettingsStore((s) => s.setPngForceLightPaper);
   const { t } = useI18n();
 
   const [pandocDraft, setPandocDraft] = useState(pandocPath);
@@ -30,70 +32,105 @@ export function ExportTab() {
   }, [pandocInfo, pandocPath, runPandocCheck]);
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-1">
-        <label htmlFor="taut-pandoc-path" className="text-sm font-medium">
-          {t("settings.pandocPathLabel")}
-        </label>
-        <p className="text-xs leading-relaxed" style={{ color: "var(--taut-text-muted)" }}>
-          {t("settings.pandocPathDesc")}
-        </p>
-      </div>
-
-      <div className="flex items-center gap-2">
-        <input
-          id="taut-pandoc-path"
-          type="text"
-          value={pandocDraft}
-          onChange={(e) => setPandocDraft(e.target.value)}
-          onBlur={() => void setPandocPath(pandocDraft.trim())}
-          placeholder="pandoc"
-          style={{
-            backgroundColor: "var(--taut-bg)",
-            borderColor: "var(--taut-border)",
-            color: "var(--taut-text)",
-          }}
-          className="h-8 flex-1 rounded-md border px-2.5 font-mono text-xs outline-none"
-        />
+    <div className="space-y-5">
+      <div
+        className="flex items-start justify-between gap-4 rounded-lg border p-3.5"
+        style={{
+          borderColor: "var(--taut-border)",
+          backgroundColor: "var(--taut-bg-subtle)",
+        }}
+      >
+        <div className="min-w-0 space-y-1">
+          <div className="text-sm font-medium">{t("settings.pngForceLightPaperLabel")}</div>
+          <p className="text-xs leading-relaxed" style={{ color: "var(--taut-text-muted)" }}>
+            {t("settings.pngForceLightPaperDesc")}
+          </p>
+        </div>
         <button
           type="button"
-          disabled={checkingPandoc}
-          onClick={() => {
-            const trimmed = pandocDraft.trim();
-            void setPandocPath(trimmed);
-            runPandocCheck(trimmed);
+          role="switch"
+          aria-checked={pngForceLightPaper}
+          aria-label={t("settings.pngForceLightPaperLabel")}
+          data-testid="png-light-paper-toggle"
+          onClick={() => void setPngForceLightPaper(!pngForceLightPaper)}
+          className="relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors"
+          style={{
+            backgroundColor: pngForceLightPaper ? "var(--taut-accent)" : "var(--taut-border)",
           }}
-          style={{ borderColor: "var(--taut-border)" }}
-          className="h-8 rounded-md border px-3 text-xs font-medium"
         >
-          {checkingPandoc ? t("settings.pandocChecking") : t("settings.pandocDetect")}
+          <span
+            className={`block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+              pngForceLightPaper ? "translate-x-4.5" : "translate-x-0.5"
+            }`}
+          />
         </button>
       </div>
 
-      {pandocInfo && (
-        <div
-          style={{ color: "var(--taut-text)" }}
-          className={`rounded-md border p-3 text-xs ${
-            pandocInfo.available
-              ? "border-emerald-500/35 bg-emerald-500/10"
-              : "border-amber-500/35 bg-amber-500/10"
-          }`}
-        >
-          {pandocInfo.available ? (
-            <div>
-              {t("settings.pandocAvailable", {
-                version: pandocInfo.version ?? "pandoc",
-              })}
-            </div>
-          ) : (
-            <div>
-              {!isTauriRuntime()
-                ? t("export.desktopOnly")
-                : (pandocInfo.error ?? t("export.pandocMissing"))}
-            </div>
-          )}
+      <div className="space-y-4">
+        <div className="space-y-1">
+          <label htmlFor="taut-pandoc-path" className="text-sm font-medium">
+            {t("settings.pandocPathLabel")}
+          </label>
+          <p className="text-xs leading-relaxed" style={{ color: "var(--taut-text-muted)" }}>
+            {t("settings.pandocPathDesc")}
+          </p>
         </div>
-      )}
+
+        <div className="flex items-center gap-2">
+          <input
+            id="taut-pandoc-path"
+            type="text"
+            value={pandocDraft}
+            onChange={(e) => setPandocDraft(e.target.value)}
+            onBlur={() => void setPandocPath(pandocDraft.trim())}
+            placeholder="pandoc"
+            style={{
+              backgroundColor: "var(--taut-bg)",
+              borderColor: "var(--taut-border)",
+              color: "var(--taut-text)",
+            }}
+            className="h-8 flex-1 rounded-md border px-2.5 font-mono text-xs outline-none"
+          />
+          <button
+            type="button"
+            disabled={checkingPandoc}
+            onClick={() => {
+              const trimmed = pandocDraft.trim();
+              void setPandocPath(trimmed);
+              runPandocCheck(trimmed);
+            }}
+            style={{ borderColor: "var(--taut-border)" }}
+            className="h-8 rounded-md border px-3 text-xs font-medium"
+          >
+            {checkingPandoc ? t("settings.pandocChecking") : t("settings.pandocDetect")}
+          </button>
+        </div>
+
+        {pandocInfo && (
+          <div
+            style={{ color: "var(--taut-text)" }}
+            className={`rounded-md border p-3 text-xs ${
+              pandocInfo.available
+                ? "border-emerald-500/35 bg-emerald-500/10"
+                : "border-amber-500/35 bg-amber-500/10"
+            }`}
+          >
+            {pandocInfo.available ? (
+              <div>
+                {t("settings.pandocAvailable", {
+                  version: pandocInfo.version ?? "pandoc",
+                })}
+              </div>
+            ) : (
+              <div>
+                {!isTauriRuntime()
+                  ? t("export.desktopOnly")
+                  : (pandocInfo.error ?? t("export.pandocMissing"))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

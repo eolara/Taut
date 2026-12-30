@@ -11,7 +11,6 @@ import {
 } from "react";
 import { TabBar } from "@/components/tabs/TabBar";
 import { useI18n } from "@/i18n/useI18n";
-import { copyCurrentDocumentAsRichText } from "@/services/export-actions";
 import {
   handlePastedImagePersistence,
   uploadSingleLocalImagePreservingWidth,
@@ -105,6 +104,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const [insertDialog, setInsertDialog] = useState<{
       kind: InsertDialogKind;
       initialText: string;
+      pendingDeleteRange?: { from: number; to: number };
     } | null>(null);
     const [rootAssetToken, setRootAssetToken] = useState<string | null>(null);
 
@@ -142,8 +142,13 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     }, []);
 
     const dispatchEditorCommand = useCallback(
-      async (commandId: EditorCommandId, payload?: EditorCommandPayload) => {
+      async (
+        commandId: EditorCommandId,
+        payload?: EditorCommandPayload,
+        options?: { pendingDeleteRange?: { from: number; to: number } },
+      ) => {
         if (commandId === "edit.copyAsRichText") {
+          const { copyCurrentDocumentAsRichText } = await import("@/services/export-actions");
           const outcome = await copyCurrentDocumentAsRichText(t);
           if (outcome.message) {
             showNotice({ kind: outcome.ok ? "info" : "error", text: outcome.message });
@@ -152,16 +157,25 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
         }
 
         if (!payload) {
+          const pendingDeleteRange = options?.pendingDeleteRange;
           if (commandId === "paragraph.table") {
-            setInsertDialog({ kind: "table", initialText: "" });
+            setInsertDialog({ kind: "table", initialText: "", pendingDeleteRange });
             return;
           }
           if (commandId === "format.link") {
-            setInsertDialog({ kind: "link", initialText: getActiveSelectionText() });
+            setInsertDialog({
+              kind: "link",
+              initialText: getActiveSelectionText(),
+              pendingDeleteRange,
+            });
             return;
           }
           if (commandId === "format.image") {
-            setInsertDialog({ kind: "image", initialText: getActiveSelectionText() });
+            setInsertDialog({
+              kind: "image",
+              initialText: getActiveSelectionText(),
+              pendingDeleteRange,
+            });
             return;
           }
         }
@@ -181,12 +195,16 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
     const handleConfirmInsert = useCallback(
       (kind: InsertDialogKind, payload: EditorCommandPayload) => {
+        const pendingRange = insertDialog?.pendingDeleteRange;
         setInsertDialog(null);
+        if (pendingRange) {
+          wysiwygRef.current?.deleteRange(pendingRange.from, pendingRange.to);
+        }
         const commandId: EditorCommandId =
           kind === "table" ? "paragraph.table" : kind === "link" ? "format.link" : "format.image";
         void dispatchEditorCommand(commandId, payload);
       },
-      [dispatchEditorCommand],
+      [dispatchEditorCommand, insertDialog],
     );
 
     const handleEditorContextMenu = useCallback((event: React.MouseEvent<HTMLElement>) => {
@@ -675,7 +693,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
               uploadingImageToHost={uploadingImageToHost}
               onUploadImageToHost={handleUploadImageToHost}
               onSaveImage={handleSavePastedImage}
-              onExecuteCommand={(cmd) => void dispatchEditorCommand(cmd)}
+              onExecuteCommand={(cmd, opts) => void dispatchEditorCommand(cmd, undefined, opts)}
               onChange={handleEditorContentChange}
               onReady={handleEditorReady}
             />
@@ -726,7 +744,10 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
             <LazyInsertDialog
               kind={insertDialog.kind}
               initialText={insertDialog.initialText}
-              onCancel={() => setInsertDialog(null)}
+              onCancel={() => {
+                setInsertDialog(null);
+                wysiwygRef.current?.focus();
+              }}
               onConfirm={handleConfirmInsert}
             />
           )}

@@ -218,6 +218,9 @@ export const en = {
   "settings.pandocDetect": "Detect",
   "settings.pandocChecking": "Checking…",
   "settings.pandocAvailable": "Pandoc ready: {version}",
+  "settings.pngForceLightPaperLabel": "Use light paper for PNG long images in dark themes",
+  "settings.pngForceLightPaperDesc":
+    "Temporarily render crisp white-paper background and light Mermaid diagrams when exporting PNG long images in Dark Mode.",
   "settings.close": "Close",
   "settings.themeGroupLight": "Light",
   "settings.themeGroupDark": "Dark",
@@ -373,6 +376,8 @@ export const en = {
   "export.pdfExporting": "Exporting…",
   "export.htmlTitle": "Export Standalone HTML",
   "export.pngTitle": "Export Long Image (PNG)",
+  "export.pngFallbackImagesNote":
+    " ({count} remote image(s) replaced with text placeholder due to CORS)",
   "export.blockSvgTitle": "Save Block as SVG",
   "export.blockPngTitle": "Save Block as PNG (2x)",
   "export.blockImageCopied": "Copied image (PNG) to clipboard",

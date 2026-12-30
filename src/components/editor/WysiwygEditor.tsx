@@ -50,6 +50,7 @@ const LazySelectionToolbar = lazy(() =>
 
 export interface WysiwygEditorHandle {
   focus: () => void;
+  deleteRange: (from: number, to: number) => void;
   focusDomTarget: (target: Element) => void;
   scrollToHeadingIndex: (index: number) => void;
   reorderSection: (
@@ -85,7 +86,10 @@ export interface WysiwygEditorProps {
   uploadingImageToHost?: boolean;
   onUploadImageToHost?: (rawSrc: string) => Promise<string | null>;
   onSaveImage?: (bytes: number[], ext: string, alt: string) => Promise<string | null>;
-  onExecuteCommand?: (commandId: EditorCommandId) => void;
+  onExecuteCommand?: (
+    commandId: EditorCommandId,
+    options?: { pendingDeleteRange?: { from: number; to: number } },
+  ) => void;
   onChange?: (markdown: string, tabId: string) => void;
   onReady?: () => void;
 }
@@ -152,6 +156,21 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         if (!editor) return;
         try {
           editor.ctx.get(editorViewCtx).focus();
+        } catch {
+          // Editor not yet ready or already destroyed
+        }
+      },
+      deleteRange(from: number, to: number) {
+        const editor = editorInstanceRef.current;
+        if (!editor) return;
+        try {
+          const view = editor.ctx.get(editorViewCtx);
+          const safeFrom = Math.max(0, Math.min(from, view.state.doc.content.size));
+          const safeTo = Math.max(safeFrom, Math.min(to, view.state.doc.content.size));
+          if (safeTo > safeFrom) {
+            view.dispatch(view.state.tr.delete(safeFrom, safeTo).scrollIntoView());
+          }
+          view.focus();
         } catch {
           // Editor not yet ready or already destroyed
         }

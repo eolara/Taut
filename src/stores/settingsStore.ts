@@ -173,6 +173,7 @@ interface SettingsStoreState extends SyncedSettingsPayload {
   setSkippedUpdateVersion: (version: string | null) => Promise<void>;
   setRestoreLastSession: (enabled: boolean) => Promise<void>;
   setOpenFilesInNewTab: (enabled: boolean) => Promise<void>;
+  setPngForceLightPaper: (enabled: boolean) => Promise<void>;
   updatePdfPreset: (patch: Partial<PdfExportPreset>) => Promise<void>;
   updateImageHostSettings: (
     patch: Partial<
@@ -475,6 +476,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
 
     setRestoreLastSession: (restoreLastSession) => updateSynced({ restoreLastSession }),
     setOpenFilesInNewTab: (openFilesInNewTab) => updateSynced({ openFilesInNewTab }),
+    setPngForceLightPaper: (pngForceLightPaper) => updateSynced({ pngForceLightPaper }),
     updatePdfPreset: (patch) => {
       const syncedPatch: Partial<SyncedSettingsPayload> = {};
       if (patch.paperSize !== undefined) syncedPatch.pdfPaperSize = patch.paperSize;
