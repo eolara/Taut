@@ -189,6 +189,8 @@ pub fn run() {
             commands::search_ops::search_workspace,
             commands::export_ops::pick_export_file_dialog,
             commands::export_ops::export_html,
+            commands::export_ops::inline_export_images,
+            commands::export_ops::export_binary_file,
             commands::export_ops::detect_pandoc,
             commands::export_ops::export_with_pandoc,
             commands::export_ops::pick_import_file_dialog,

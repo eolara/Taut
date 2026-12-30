@@ -30,6 +30,7 @@ pub struct ImportPandocResult {
 
 const MAX_PANDOC_IMPORT_BYTES: usize = 32 * 1024 * 1024;
 const MAX_EXPORT_INLINE_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
+const MAX_EXPORT_BINARY_BYTES: usize = 48 * 1024 * 1024;
 const IMPORT_EXTENSIONS: &[&str] = &[
     "docx", "html", "htm", "epub", "rst", "tex", "org", "rtf", "odt",
 ];
@@ -384,6 +385,50 @@ fn export_html_inner(
     atomic_write_bytes(output_path, standalone.as_bytes())
 }
 
+fn inline_export_images_inner(
+    state: &AppState,
+    doc_path: Option<&Path>,
+    html_body: &str,
+) -> String {
+    if let Some(doc) = doc_path {
+        if state.is_path_authorized(doc) {
+            if let Some(parent) = doc.parent() {
+                return inline_html_local_images(html_body, parent);
+            }
+        }
+    }
+    html_body.to_string()
+}
+
+fn export_binary_file_inner(
+    state: &AppState,
+    output_path: &Path,
+    bytes: &[u8],
+) -> Result<String, String> {
+    if bytes.is_empty() {
+        return Err("Export payload is empty".to_string());
+    }
+    if bytes.len() > MAX_EXPORT_BINARY_BYTES {
+        return Err("Export payload exceeds the 48 MB safety limit".to_string());
+    }
+
+    let ext = output_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .ok_or_else(|| "Export file must have a .png or .svg extension".to_string())?;
+    if !matches!(ext.as_str(), "png" | "svg") {
+        return Err(format!("Unsupported binary export extension: .{ext}"));
+    }
+
+    if !state.is_save_target_authorized(output_path) {
+        return Err("Access denied: export output path is outside authorized scope".to_string());
+    }
+
+    atomic_write_bytes(output_path, bytes)?;
+    Ok(output_path.to_string_lossy().to_string())
+}
+
 /// Validates and resolves the Pandoc binary path, strictly requiring the executable
 /// name to be `pandoc` (or `pandoc.exe`) so arbitrary system executables cannot be invoked.
 fn resolve_pandoc_binary(custom_path: Option<&str>) -> Result<String, String> {
@@ -495,6 +540,35 @@ pub async fn export_html(
     })
     .await
     .map_err(|e| format!("HTML export task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn inline_export_images(
+    app: AppHandle,
+    doc_path: Option<String>,
+    html_body: String,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let doc_ref = doc_path.as_deref().map(Path::new);
+        inline_export_images_inner(&state, doc_ref, &html_body)
+    })
+    .await
+    .map_err(|e| format!("Inline export images task failed: {e}"))
+}
+
+#[tauri::command]
+pub async fn export_binary_file(
+    app: AppHandle,
+    output_path: String,
+    bytes: Vec<u8>,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        export_binary_file_inner(&state, Path::new(&output_path), &bytes)
+    })
+    .await
+    .map_err(|e| format!("Binary export task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -832,5 +906,66 @@ mod tests {
 
         // Non-pandoc binary rejected even when file is authorized
         assert!(validate_import_request(&state, &docx, Some("powershell.exe")).is_err());
+    }
+
+    #[test]
+    fn exports_authorized_png_and_svg_atomically_and_rejects_disallowed_targets() {
+        let dir = tempdir().expect("create tempdir");
+        let png_out = dir.path().join("snapshot.png");
+        let svg_out = dir.path().join("diagram.svg");
+        let bad_ext = dir.path().join("payload.exe");
+
+        let state = AppState::new();
+        let png_bytes = b"\x89PNG\r\n\x1a\nfake-png";
+        let svg_bytes = b"<svg xmlns='http://www.w3.org/2000/svg'></svg>";
+
+        // Unauthorized target must be rejected
+        assert!(export_binary_file_inner(&state, &png_out, png_bytes).is_err());
+
+        state
+            .authorize_save_target(&png_out)
+            .expect("authorize png");
+        state
+            .authorize_save_target(&svg_out)
+            .expect("authorize svg");
+        state
+            .authorize_save_target(&bad_ext)
+            .expect("authorize exe");
+
+        // Disallowed extension & empty bytes rejected even when path is authorized
+        assert!(export_binary_file_inner(&state, &bad_ext, b"MZ").is_err());
+        assert!(export_binary_file_inner(&state, &png_out, b"").is_err());
+
+        // Authorized PNG & SVG writes succeed atomically
+        export_binary_file_inner(&state, &png_out, png_bytes).expect("export png");
+        export_binary_file_inner(&state, &svg_out, svg_bytes).expect("export svg");
+        assert_eq!(fs::read(&png_out).expect("read png"), png_bytes);
+        assert_eq!(fs::read(&svg_out).expect("read svg"), svg_bytes);
+
+        // Overwriting an already-authorized target succeeds cleanly
+        let updated_png = b"\x89PNG\r\n\x1a\nupdated-png";
+        export_binary_file_inner(&state, &png_out, updated_png).expect("overwrite png");
+        assert_eq!(fs::read(&png_out).expect("read updated png"), updated_png);
+    }
+
+    #[test]
+    fn inlines_local_images_only_for_authorized_documents() {
+        let dir = tempdir().expect("create tempdir");
+        let assets = dir.path().join("assets");
+        fs::create_dir_all(&assets).expect("create assets");
+        fs::write(assets.join("pic.png"), b"\x89PNG\r\n\x1a\n").expect("write png");
+        let doc = dir.path().join("post.md");
+        fs::write(&doc, "# Post").expect("write doc");
+
+        let html = r#"<img data-raw-src="./assets/pic.png" src="http://taut-img.localhost/tok-1/assets/pic.png" />"#;
+        let state = AppState::new();
+
+        // Unauthorized document must NOT read local images
+        let unauth = inline_export_images_inner(&state, Some(&doc), html);
+        assert!(!unauth.contains("data:image/png;base64,"));
+
+        state.authorize_file(&doc).expect("authorize doc");
+        let auth = inline_export_images_inner(&state, Some(&doc), html);
+        assert!(auth.contains("data:image/png;base64,"));
     }
 }

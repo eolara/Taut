@@ -5,12 +5,16 @@ import type { EditorCommandId } from "@/components/editor/editor-commands";
 import { formatShortcut } from "@/constants/shortcuts";
 import { useI18n } from "@/i18n/useI18n";
 import {
+  exportAndOverwritePrevious,
   exportCurrentDocumentHtml,
   exportCurrentDocumentPandoc,
+  exportCurrentDocumentPng,
+  exportWithPreviousSettings,
   importDocumentWithPandoc,
 } from "@/services/export-actions";
 import { isTauriRuntime, openNewWindow } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
+import { useExportHistoryStore } from "@/stores/exportHistoryStore";
 import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { buildMenuGroups, type MenuGroupKey } from "./menu-config";
@@ -31,6 +35,8 @@ export function Titlebar({
   onExecuteCommand,
 }: TitlebarProps) {
   const platform = useEditorStore((s) => s.platform);
+  const activeTabId = useEditorStore((s) => s.activeTabId);
+  const filePath = useEditorStore((s) => s.filePath);
   const title = useEditorStore((s) => s.title);
   const isDirty = useEditorStore((s) => s.isDirty);
   const focusMode = useEditorStore((s) => s.focusMode);
@@ -50,6 +56,11 @@ export function Titlebar({
   const shortcutOverrides = useSettingsStore((s) => s.shortcutOverrides);
   const compactTitlebar = useSettingsStore((s) => s.compactTitlebar);
   const refreshRecent = useRecentStore((s) => s.refreshRecent);
+  const exportRecords = useExportHistoryStore((s) => s.records);
+  const lastExport =
+    (filePath ? exportRecords[`file:${filePath}`] : undefined) ??
+    exportRecords[`tab:${activeTabId}`] ??
+    null;
 
   const { t, locale } = useI18n();
 
@@ -156,6 +167,33 @@ export function Titlebar({
     });
   };
 
+  const handleExportPng = () => {
+    closeAllMenus();
+    void exportCurrentDocumentPng(t).then((res) => {
+      if (res.message) {
+        showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+      }
+    });
+  };
+
+  const handleExportWithPrevious = () => {
+    closeAllMenus();
+    void exportWithPreviousSettings(t).then((res) => {
+      if (res.message) {
+        showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+      }
+    });
+  };
+
+  const handleExportOverwritePrevious = () => {
+    closeAllMenus();
+    void exportAndOverwritePrevious(t).then((res) => {
+      if (res.message) {
+        showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+      }
+    });
+  };
+
   const handleExportPandoc = (format: "docx" | "epub") => {
     closeAllMenus();
     void exportCurrentDocumentPandoc(format, t).then((res) => {
@@ -199,7 +237,11 @@ export function Titlebar({
     onImportPandoc: handleImportPandoc,
     onExportPdf: openPdfExport,
     onExportHtml: handleExportHtml,
+    onExportPng: handleExportPng,
     onExportPandoc: handleExportPandoc,
+    lastExport,
+    onExportWithPrevious: handleExportWithPrevious,
+    onExportOverwritePrevious: handleExportOverwritePrevious,
     onOpenFind,
     onOpenReplace,
     onOpenWorkspaceSearch,
@@ -241,12 +283,19 @@ export function Titlebar({
           key={`${group.key}-${item.label}`}
           type="button"
           role="menuitem"
+          disabled={item.disabled}
           onMouseDown={(e) => e.preventDefault()}
           onMouseEnter={() => {
             if (recentSubmenuOpen) setRecentSubmenuOpen(false);
           }}
-          onClick={item.action}
-          className="flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left text-xs transition-colors taut-hover"
+          onClick={() => {
+            if (!item.disabled) {
+              item.action();
+            }
+          }}
+          className={`flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left text-xs transition-colors ${
+            item.disabled ? "cursor-default opacity-40" : "taut-hover"
+          }`}
         >
           <span className="flex items-center gap-2 truncate">
             <span className="inline-block w-3 text-center text-[11px] opacity-80">

@@ -15,9 +15,12 @@ import {
   saveDocumentAs,
 } from "@/services/document-actions";
 import {
+  exportAndOverwritePrevious,
   exportCurrentDocumentHtml,
   exportCurrentDocumentPandoc,
+  exportCurrentDocumentPng,
   exportPrintToPdf,
+  exportWithPreviousSettings,
   importDocumentWithPandoc,
 } from "@/services/export-actions";
 import {
@@ -126,6 +129,12 @@ export function useTauriNativeEvents({
                 showNotice({ kind: res.ok ? "success" : "error", text: res.message });
             });
             break;
+          case "file.export_png":
+            void exportCurrentDocumentPng(tr).then((res) => {
+              if (res.message)
+                showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+            });
+            break;
           case "file.export_pdf":
             openPdfExport();
             break;
@@ -140,6 +149,18 @@ export function useTauriNativeEvents({
             break;
           case "file.export_epub":
             void exportCurrentDocumentPandoc("epub", tr).then((res) => {
+              if (res.message)
+                showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+            });
+            break;
+          case "file.export_again":
+            void exportWithPreviousSettings(tr).then((res) => {
+              if (res.message)
+                showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+            });
+            break;
+          case "file.export_overwrite":
+            void exportAndOverwritePrevious(tr).then((res) => {
               if (res.message)
                 showNotice({ kind: res.ok ? "success" : "error", text: res.message });
             });

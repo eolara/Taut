@@ -460,6 +460,23 @@ export async function exportHtml(options: {
   await invoke("export_html", options);
 }
 
+export async function inlineExportImages(options: {
+  docPath: string | null;
+  htmlBody: string;
+}): Promise<string> {
+  if (!isTauriRuntime()) {
+    return options.htmlBody;
+  }
+  return invoke<string>("inline_export_images", options);
+}
+
+export async function exportBinaryFile(options: {
+  outputPath: string;
+  bytes: number[];
+}): Promise<string> {
+  return invoke<string>("export_binary_file", options);
+}
+
 export async function detectPandoc(customPath?: string): Promise<PandocInfo> {
   if (!isTauriRuntime()) {
     return {

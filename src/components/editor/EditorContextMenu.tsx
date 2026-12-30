@@ -15,12 +15,15 @@ import {
   Code2,
   Columns2,
   Copy,
+  Download,
   Eraser,
+  FileCode2,
   Heading1,
   Heading2,
   Heading3,
   Highlighter,
   Image,
+  ImageDown,
   Info,
   Italic,
   Link2,
@@ -41,6 +44,8 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatShortcut, type ShortcutId } from "@/constants/shortcuts";
 import { useI18n } from "@/i18n/useI18n";
+import { copyBlockAsPng, exportBlockAsPng, exportBlockAsSvg } from "@/services/export-actions";
+import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import type { EditorCommandId } from "./editor-commands";
 import { BLOCK_COPY_EVENT, BLOCK_DELETE_EVENT } from "./milkdown/blockNodeUtils";
@@ -148,6 +153,29 @@ export function EditorContextMenu({
     if (!blockTarget) return;
     onClose();
     blockTarget.element.dispatchEvent(new CustomEvent(BLOCK_COPY_EVENT));
+  };
+
+  const canExportVisualBlock = blockTarget?.kind === "mermaid" || blockTarget?.kind === "mathBlock";
+
+  const handleExportBlockVisual = (action: "copyPng" | "saveSvg" | "savePng") => {
+    if (!blockTarget || (blockTarget.kind !== "mermaid" && blockTarget.kind !== "mathBlock")) {
+      return;
+    }
+    const { kind, element } = blockTarget;
+    onClose();
+    const runner =
+      action === "copyPng"
+        ? copyBlockAsPng(kind, element, t)
+        : action === "saveSvg"
+          ? exportBlockAsSvg(kind, element, t)
+          : exportBlockAsPng(kind, element, t);
+    void runner.then((res) => {
+      if (res.message) {
+        useEditorStore
+          .getState()
+          .showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+      }
+    });
   };
 
   const handleDeleteBlock = () => {
@@ -396,6 +424,49 @@ export function EditorContextMenu({
                   {copyBlockLabel}
                 </span>
               </button>
+            )}
+            {canExportVisualBlock && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="block-copy-png"
+                  onMouseDown={preventFocusSteal}
+                  onClick={() => handleExportBlockVisual("copyPng")}
+                  className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
+                >
+                  <span className="flex items-center gap-2">
+                    <ImageDown className="h-3.5 w-3.5 opacity-70" />
+                    {t("block.copyAsImage")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="block-save-svg"
+                  onMouseDown={preventFocusSteal}
+                  onClick={() => handleExportBlockVisual("saveSvg")}
+                  className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
+                >
+                  <span className="flex items-center gap-2">
+                    <FileCode2 className="h-3.5 w-3.5 opacity-70" />
+                    {t("block.saveAsSvg")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="block-save-png"
+                  onMouseDown={preventFocusSteal}
+                  onClick={() => handleExportBlockVisual("savePng")}
+                  className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
+                >
+                  <span className="flex items-center gap-2">
+                    <Download className="h-3.5 w-3.5 opacity-70" />
+                    {t("block.saveAsPng")}
+                  </span>
+                </button>
+              </>
             )}
             <button
               type="button"

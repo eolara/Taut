@@ -91,10 +91,13 @@ mod ids {
     pub const SAVE_AS: &str = "file.save_as";
     pub const IMPORT_FILE: &str = "file.import";
     pub const EXPORT_HTML: &str = "file.export_html";
+    pub const EXPORT_PNG: &str = "file.export_png";
     pub const EXPORT_PDF: &str = "file.export_pdf";
     pub const PRINT: &str = "file.print";
     pub const EXPORT_DOCX: &str = "file.export_docx";
     pub const EXPORT_EPUB: &str = "file.export_epub";
+    pub const EXPORT_AGAIN: &str = "file.export_again";
+    pub const EXPORT_OVERWRITE: &str = "file.export_overwrite";
     pub const CLOSE_TAB: &str = "file.close_tab";
 
     pub const COPY_AS_MARKDOWN: &str = "edit.copyAsMarkdown";
@@ -230,8 +233,11 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
         .separator()
         .item(&item(app, ids::EXPORT_PDF, l.export_pdf, None)?)
         .item(&item(app, ids::EXPORT_HTML, l.export_html, None)?)
+        .item(&item(app, ids::EXPORT_PNG, l.export_png, None)?)
         .item(&item(app, ids::EXPORT_DOCX, l.export_docx, None)?)
         .item(&item(app, ids::EXPORT_EPUB, l.export_epub, None)?)
+        .item(&item(app, ids::EXPORT_AGAIN, l.export_again, None)?)
+        .item(&item(app, ids::EXPORT_OVERWRITE, l.export_overwrite, None)?)
         .separator()
         .item(&item(
             app,

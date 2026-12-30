@@ -16,6 +16,7 @@ import {
   openUpdateDialogAndCheck,
 } from "@/services/updater-actions";
 import type { EditorMode } from "@/stores/editorStore";
+import { getExportFileName, type LastExportRecord } from "@/stores/exportHistoryStore";
 import { useSettingsStore, type SettingsTab } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -26,6 +27,7 @@ export interface MenuEntry {
   label: string;
   shortcut?: string;
   checked?: boolean;
+  disabled?: boolean;
   action: () => void;
 }
 
@@ -63,7 +65,11 @@ export interface BuildMenuGroupsParams {
   onImportPandoc: () => void;
   onExportPdf: () => void;
   onExportHtml: () => void;
+  onExportPng: () => void;
   onExportPandoc: (format: "docx" | "epub") => void;
+  lastExport?: LastExportRecord | null;
+  onExportWithPrevious: () => void;
+  onExportOverwritePrevious: () => void;
   onOpenFind: () => void;
   onOpenReplace: () => void;
   onOpenWorkspaceSearch: () => void;
@@ -92,7 +98,11 @@ export function buildMenuGroups(params: BuildMenuGroupsParams): MenuGroup[] {
     onImportPandoc,
     onExportPdf,
     onExportHtml,
+    onExportPng,
     onExportPandoc,
+    lastExport = null,
+    onExportWithPrevious,
+    onExportOverwritePrevious,
     onOpenFind,
     onOpenReplace,
     onOpenWorkspaceSearch,
@@ -180,6 +190,11 @@ export function buildMenuGroups(params: BuildMenuGroupsParams): MenuGroup[] {
         },
         {
           type: "item",
+          label: t("menu.exportPng"),
+          action: onExportPng,
+        },
+        {
+          type: "item",
           label: t("menu.exportDocx"),
           action: () => onExportPandoc("docx"),
         },
@@ -187,6 +202,25 @@ export function buildMenuGroups(params: BuildMenuGroupsParams): MenuGroup[] {
           type: "item",
           label: t("menu.exportEpub"),
           action: () => onExportPandoc("epub"),
+        },
+        { type: "separator" },
+        {
+          type: "item",
+          label: lastExport
+            ? t("menu.exportWithPreviousFormat", { format: lastExport.format.toUpperCase() })
+            : t("menu.exportWithPrevious"),
+          disabled: !lastExport,
+          action: onExportWithPrevious,
+        },
+        {
+          type: "item",
+          label: lastExport
+            ? t("menu.exportOverwritePreviousFile", {
+                file: getExportFileName(lastExport.targetPath),
+              })
+            : t("menu.exportOverwritePrevious"),
+          disabled: !lastExport,
+          action: onExportOverwritePrevious,
         },
         { type: "separator" },
         {

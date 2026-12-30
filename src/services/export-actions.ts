@@ -6,10 +6,12 @@ import type { TranslationKey } from "@/i18n";
 import { saveCurrentDocument } from "@/services/document-actions";
 import {
   detectPandoc,
+  exportBinaryFile,
   exportHtml,
   exportNativePdf,
   exportWithPandoc,
   importWithPandoc,
+  inlineExportImages,
   isTauriRuntime,
   pickExportFileDialog,
   pickImportFileDialog,
@@ -20,6 +22,7 @@ import {
 } from "@/services/tauri-api";
 import { DEFAULT_THEME_ID, isDarkBuiltinThemeId } from "@/services/theme-manager";
 import { useEditorStore } from "@/stores/editorStore";
+import { useExportHistoryStore } from "@/stores/exportHistoryStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { flushActiveWysiwygEditor } from "@/stores/wysiwyg-sync";
 
@@ -866,6 +869,7 @@ export async function exportPrintToPdf(presetOverride?: PdfExportPreset): Promis
 export async function exportCurrentDocumentNativePdf(
   preset: PdfExportPreset,
   t: TranslateFn,
+  options?: { targetPathOverride?: string },
 ): Promise<ExportOutcome> {
   if (!isTauriRuntime()) {
     return { ok: false, message: t("export.desktopOnly") };
@@ -878,12 +882,9 @@ export async function exportCurrentDocumentNativePdf(
 
   const store = useEditorStore.getState();
   const baseName = stripExtension(store.title ?? t("app.untitled"));
-  const outputPath = await pickExportFileDialog(
-    t("export.pdfTitle"),
-    "PDF Document",
-    ["pdf"],
-    `${baseName}.pdf`,
-  );
+  const outputPath =
+    options?.targetPathOverride ??
+    (await pickExportFileDialog(t("export.pdfTitle"), "PDF Document", ["pdf"], `${baseName}.pdf`));
   if (!outputPath) {
     return { ok: false, message: "" };
   }
@@ -913,6 +914,11 @@ export async function exportCurrentDocumentNativePdf(
       includeBookmarks: preset.includeBookmarks ?? true,
       outlineItems,
     });
+    useExportHistoryStore.getState().recordExport(store.filePath, store.activeTabId, {
+      format: "pdf",
+      targetPath: savedPath,
+      preset: { ...preset },
+    });
     return { ok: true, message: t("export.success", { path: savedPath }) };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
@@ -924,7 +930,10 @@ export async function exportCurrentDocumentNativePdf(
   }
 }
 
-export async function exportCurrentDocumentHtml(t: TranslateFn): Promise<ExportOutcome> {
+export async function exportCurrentDocumentHtml(
+  t: TranslateFn,
+  options?: { targetPathOverride?: string },
+): Promise<ExportOutcome> {
   if (!isTauriRuntime()) {
     return { ok: false, message: t("export.desktopOnly") };
   }
@@ -935,12 +944,9 @@ export async function exportCurrentDocumentHtml(t: TranslateFn): Promise<ExportO
   }
   const store = useEditorStore.getState();
   const baseName = stripExtension(store.title ?? t("app.untitled"));
-  const outputPath = await pickExportFileDialog(
-    t("export.htmlTitle"),
-    "HTML",
-    ["html"],
-    `${baseName}.html`,
-  );
+  const outputPath =
+    options?.targetPathOverride ??
+    (await pickExportFileDialog(t("export.htmlTitle"), "HTML", ["html"], `${baseName}.html`));
   if (!outputPath) {
     return { ok: false, message: "" };
   }
@@ -964,7 +970,93 @@ export async function exportCurrentDocumentHtml(t: TranslateFn): Promise<ExportO
       outputPath,
       inlineImages: true,
     });
+    useExportHistoryStore.getState().recordExport(store.filePath, store.activeTabId, {
+      format: "html",
+      targetPath: outputPath,
+    });
     return { ok: true, message: t("export.success", { path: outputPath }) };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+  } finally {
+    if (wasSource) {
+      useEditorStore.getState().setMode("source");
+    }
+  }
+}
+
+/**
+ * Renders the current document as a high-DPI (`@2x`) PNG long image using a lazily imported
+ * SVG/Canvas rasterizer. In desktop mode, local images are inlined via Rust and written atomically
+ * to the authorized output file; in web preview mode, falls back to a browser file download.
+ */
+export async function exportCurrentDocumentPng(
+  t: TranslateFn,
+  options?: { targetPathOverride?: string },
+): Promise<ExportOutcome> {
+  const flush = flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
+  if (!flush.ok) {
+    return { ok: false, message: t("editor.syncFlushFailed") };
+  }
+
+  const store = useEditorStore.getState();
+  const baseName = stripExtension(store.title ?? t("app.untitled"));
+  const inTauri = isTauriRuntime();
+
+  let outputPath: string | null = options?.targetPathOverride ?? null;
+  if (inTauri && !outputPath) {
+    outputPath = await pickExportFileDialog(
+      t("export.pngTitle"),
+      "PNG Image",
+      ["png"],
+      `${baseName}.png`,
+    );
+    if (!outputPath) {
+      return { ok: false, message: "" };
+    }
+  }
+
+  const wasSource = store.mode === "source";
+  if (wasSource) {
+    store.setMode("wysiwyg");
+    await waitForWysiwygMount();
+  }
+
+  try {
+    await waitForPrintAssetsReady();
+    const rawHtmlBody = snapshotCleanRenderedHtml();
+    const htmlBody = inTauri
+      ? await inlineExportImages({ docPath: store.filePath, htmlBody: rawHtmlBody })
+      : rawHtmlBody;
+    const themeCss = collectActiveThemeCss();
+    const computed = window.getComputedStyle(document.documentElement);
+    const backgroundColor = computed.getPropertyValue("--taut-bg").trim() || "#ffffff";
+    const textColor = computed.getPropertyValue("--taut-text").trim() || "#1f2328";
+
+    const { renderDocumentHtmlToLongPng, triggerBrowserDownload } =
+      await import("@/services/image-export");
+    const rendered = await renderDocumentHtmlToLongPng({
+      htmlBody,
+      themeCss,
+      backgroundColor,
+      textColor,
+      scale: 2,
+    });
+
+    if (inTauri && outputPath) {
+      const savedPath = await exportBinaryFile({
+        outputPath,
+        bytes: Array.from(rendered.bytes),
+      });
+      useExportHistoryStore.getState().recordExport(store.filePath, store.activeTabId, {
+        format: "png",
+        targetPath: savedPath,
+      });
+      return { ok: true, message: t("export.success", { path: savedPath }) };
+    }
+
+    const fileName = `${baseName}.png`;
+    triggerBrowserDownload(rendered.blob, fileName);
+    return { ok: true, message: t("export.success", { path: fileName }) };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
   } finally {
@@ -977,6 +1069,7 @@ export async function exportCurrentDocumentHtml(t: TranslateFn): Promise<ExportO
 export async function exportCurrentDocumentPandoc(
   format: "docx" | "epub",
   t: TranslateFn,
+  options?: { targetPathOverride?: string },
 ): Promise<ExportOutcome> {
   if (!isTauriRuntime()) {
     return { ok: false, message: t("export.desktopOnly") };
@@ -1009,12 +1102,14 @@ export async function exportCurrentDocumentPandoc(
 
   const baseName = stripExtension(state.title ?? t("app.untitled"));
   const filterName = format === "docx" ? "Word Document" : "EPUB Book";
-  const outputPath = await pickExportFileDialog(
-    format === "docx" ? t("export.docxTitle") : t("export.epubTitle"),
-    filterName,
-    [format],
-    `${baseName}.${format}`,
-  );
+  const outputPath =
+    options?.targetPathOverride ??
+    (await pickExportFileDialog(
+      format === "docx" ? t("export.docxTitle") : t("export.epubTitle"),
+      filterName,
+      [format],
+      `${baseName}.${format}`,
+    ));
   if (!outputPath) {
     return { ok: false, message: "" };
   }
@@ -1026,7 +1121,212 @@ export async function exportCurrentDocumentPandoc(
       format,
       pandocPath,
     });
+    useExportHistoryStore.getState().recordExport(state.filePath, state.activeTabId, {
+      format,
+      targetPath: out,
+    });
     return { ok: true, message: t("export.success", { path: out }) };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * Re-runs the current document's last export format & settings (e.g. PDF preset),
+ * prompting for a fresh target path via Save Dialog.
+ */
+export async function exportWithPreviousSettings(t: TranslateFn): Promise<ExportOutcome> {
+  const store = useEditorStore.getState();
+  const last = useExportHistoryStore.getState().getLastExport(store.filePath, store.activeTabId);
+  if (!last) {
+    return { ok: false, message: t("export.noPreviousExport") };
+  }
+
+  switch (last.format) {
+    case "pdf":
+      return exportCurrentDocumentNativePdf(last.preset ?? getStoredPdfExportPreset(), t);
+    case "html":
+      return exportCurrentDocumentHtml(t);
+    case "png":
+      return exportCurrentDocumentPng(t);
+    case "docx":
+    case "epub":
+      return exportCurrentDocumentPandoc(last.format, t);
+  }
+}
+
+/**
+ * Re-runs the current document's last export format & settings and atomically overwrites
+ * the previously user-authorized destination file without re-opening the save dialog.
+ */
+export async function exportAndOverwritePrevious(t: TranslateFn): Promise<ExportOutcome> {
+  const store = useEditorStore.getState();
+  const last = useExportHistoryStore.getState().getLastExport(store.filePath, store.activeTabId);
+  if (!last) {
+    return { ok: false, message: t("export.noPreviousExport") };
+  }
+
+  switch (last.format) {
+    case "pdf":
+      return exportCurrentDocumentNativePdf(last.preset ?? getStoredPdfExportPreset(), t, {
+        targetPathOverride: last.targetPath,
+      });
+    case "html":
+      return exportCurrentDocumentHtml(t, { targetPathOverride: last.targetPath });
+    case "png":
+      return exportCurrentDocumentPng(t, { targetPathOverride: last.targetPath });
+    case "docx":
+    case "epub":
+      return exportCurrentDocumentPandoc(last.format, t, { targetPathOverride: last.targetPath });
+  }
+}
+
+/**
+ * Exports a single rendered Mermaid diagram or KaTeX math block as a standalone `.svg` file.
+ */
+export async function exportBlockAsSvg(
+  kind: "mermaid" | "mathBlock",
+  blockEl: HTMLElement,
+  t: TranslateFn,
+): Promise<ExportOutcome> {
+  try {
+    const { serializeMermaidBlockSvg, serializeMathBlockSvg, triggerBrowserDownload } =
+      await import("@/services/image-export");
+    const serialized =
+      kind === "mermaid"
+        ? serializeMermaidBlockSvg(blockEl)
+        : await serializeMathBlockSvg(blockEl, { katexCss: collectLoadedKatexCss() });
+
+    if (!serialized) {
+      return { ok: false, message: t("export.blockNotRendered") };
+    }
+
+    const defaultStem = kind === "mermaid" ? "diagram" : "formula";
+    if (isTauriRuntime()) {
+      const outputPath = await pickExportFileDialog(
+        t("export.blockSvgTitle"),
+        "SVG Image",
+        ["svg"],
+        `${defaultStem}.svg`,
+      );
+      if (!outputPath) {
+        return { ok: false, message: "" };
+      }
+      const bytes = Array.from(new TextEncoder().encode(serialized.svg));
+      const savedPath = await exportBinaryFile({ outputPath, bytes });
+      return { ok: true, message: t("export.success", { path: savedPath }) };
+    }
+
+    const fileName = `${defaultStem}.svg`;
+    triggerBrowserDownload(
+      new Blob([serialized.svg], { type: "image/svg+xml;charset=utf-8" }),
+      fileName,
+    );
+    return { ok: true, message: t("export.success", { path: fileName }) };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * Exports a single rendered Mermaid diagram or KaTeX math block as a high-DPI (`@2x`) `.png` file.
+ */
+export async function exportBlockAsPng(
+  kind: "mermaid" | "mathBlock",
+  blockEl: HTMLElement,
+  t: TranslateFn,
+): Promise<ExportOutcome> {
+  try {
+    const {
+      serializeMermaidBlockSvg,
+      serializeMathBlockSvg,
+      rasterizeSvgToPng,
+      triggerBrowserDownload,
+    } = await import("@/services/image-export");
+    const computed = window.getComputedStyle(document.documentElement);
+    const backgroundColor = computed.getPropertyValue("--taut-bg").trim() || "#ffffff";
+    const serialized =
+      kind === "mermaid"
+        ? serializeMermaidBlockSvg(blockEl, { backgroundColor })
+        : await serializeMathBlockSvg(blockEl, {
+            backgroundColor,
+            katexCss: collectLoadedKatexCss(),
+          });
+
+    if (!serialized) {
+      return { ok: false, message: t("export.blockNotRendered") };
+    }
+
+    const defaultStem = kind === "mermaid" ? "diagram" : "formula";
+    let outputPath: string | null = null;
+    if (isTauriRuntime()) {
+      outputPath = await pickExportFileDialog(
+        t("export.blockPngTitle"),
+        "PNG Image",
+        ["png"],
+        `${defaultStem}.png`,
+      );
+      if (!outputPath) {
+        return { ok: false, message: "" };
+      }
+    }
+
+    const rendered = await rasterizeSvgToPng(serialized.svg, serialized.width, serialized.height, {
+      scale: 2,
+      backgroundColor,
+    });
+
+    if (isTauriRuntime() && outputPath) {
+      const savedPath = await exportBinaryFile({
+        outputPath,
+        bytes: Array.from(rendered.bytes),
+      });
+      return { ok: true, message: t("export.success", { path: savedPath }) };
+    }
+
+    const fileName = `${defaultStem}.png`;
+    triggerBrowserDownload(rendered.blob, fileName);
+    return { ok: true, message: t("export.success", { path: fileName }) };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * Copies a single rendered Mermaid diagram or KaTeX math block as a `@2x` PNG to the clipboard.
+ */
+export async function copyBlockAsPng(
+  kind: "mermaid" | "mathBlock",
+  blockEl: HTMLElement,
+  t: TranslateFn,
+): Promise<ExportOutcome> {
+  try {
+    const {
+      serializeMermaidBlockSvg,
+      serializeMathBlockSvg,
+      rasterizeSvgToPng,
+      copyPngBlobToClipboard,
+    } = await import("@/services/image-export");
+    const computed = window.getComputedStyle(document.documentElement);
+    const backgroundColor = computed.getPropertyValue("--taut-bg").trim() || "#ffffff";
+    const serialized =
+      kind === "mermaid"
+        ? serializeMermaidBlockSvg(blockEl, { backgroundColor })
+        : await serializeMathBlockSvg(blockEl, {
+            backgroundColor,
+            katexCss: collectLoadedKatexCss(),
+          });
+
+    if (!serialized) {
+      return { ok: false, message: t("export.blockNotRendered") };
+    }
+
+    const rendered = await rasterizeSvgToPng(serialized.svg, serialized.width, serialized.height, {
+      scale: 2,
+      backgroundColor,
+    });
+    await copyPngBlobToClipboard(rendered.blob);
+    return { ok: true, message: t("export.blockImageCopied") };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
   }
