@@ -1,8 +1,10 @@
 import {
-  ArrowDownAZ,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   ChevronDown,
   ChevronRight,
-  Clock,
+  ChevronUp,
   Copy,
   ExternalLink,
   FilePlus,
@@ -14,13 +16,17 @@ import {
   LayoutList,
   Pencil,
   RefreshCw,
+  Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import {
   confirmDiscardIfDirty,
   openDocumentFromPath,
+  openRecentFileWithGuard,
+  openRecentWorkspace,
   syncActiveTabWatchAndCheckConflict,
   syncOpenTabWatchers,
 } from "@/services/document-actions";
@@ -29,6 +35,7 @@ import {
   createWorkspaceFile,
   deleteWorkspaceEntry,
   isTauriRuntime,
+  listRecentFileArticles,
   listWorkspaceArticles,
   moveWorkspaceEntry,
   openNewWindow,
@@ -38,15 +45,22 @@ import {
   renameWorkspaceEntry,
   revealInExplorer,
   type FileNode,
+  type RecentEntry,
   type WorkspaceArticleMeta,
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
+import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import { flattenFileTree, normalizePathForCompare } from "@/utils/file-tree";
+import { formatRelativeArticleDate, splitFileNameAndExtension } from "@/utils/article-format";
+import {
+  filterAndFlattenFileTree,
+  flattenFileTree,
+  normalizePathForCompare,
+} from "@/utils/file-tree";
 
 const ROW_HEIGHT = 28;
-const ARTICLE_ROW_HEIGHT = 68;
+const ARTICLE_ROW_HEIGHT = 82;
 const OVERSCAN = 8;
 const DRAG_AUTO_EXPAND_MS = 450;
 
@@ -70,6 +84,12 @@ interface InlineActionState {
   value: string;
 }
 
+function parentFolderFromPath(rawPath: string, fallback = ""): string {
+  const norm = rawPath.replace(/\\/g, "/").replace(/\/+$/, "");
+  const parts = norm.split("/").filter(Boolean);
+  return parts.length >= 2 ? parts[parts.length - 2] : fallback;
+}
+
 function deriveFallbackArticlesFromTree(root: FileNode): WorkspaceArticleMeta[] {
   const out: WorkspaceArticleMeta[] = [];
   const rootPrefix = root.path.replace(/\\/g, "/").replace(/\/+$/, "");
@@ -82,6 +102,7 @@ function deriveFallbackArticlesFromTree(root: FileNode): WorkspaceArticleMeta[] 
       out.push({
         path: node.path,
         relativePath,
+        parentFolder: parentFolderFromPath(node.path, root.name),
         fileName: node.name,
         title: node.name.replace(/\.[^.]+$/, "") || node.name,
         excerpt: "",
@@ -95,20 +116,16 @@ function deriveFallbackArticlesFromTree(root: FileNode): WorkspaceArticleMeta[] 
   return out;
 }
 
-function formatShortArticleDate(mtimeMs: number, locale: string): string {
-  if (!mtimeMs || mtimeMs <= 0) return "";
-  try {
-    const d = new Date(mtimeMs);
-    const now = new Date();
-    const sameYear = d.getFullYear() === now.getFullYear();
-    return new Intl.DateTimeFormat(locale === "zh-CN" ? "zh-CN" : "en-US", {
-      ...(sameYear ? {} : { year: "2-digit" }),
-      month: "short",
-      day: "numeric",
-    }).format(d);
-  } catch {
-    return "";
-  }
+function deriveFallbackRecentArticles(entries: readonly RecentEntry[]): WorkspaceArticleMeta[] {
+  return entries.map((entry) => ({
+    path: entry.path,
+    relativePath: entry.name,
+    parentFolder: parentFolderFromPath(entry.path),
+    fileName: entry.name,
+    title: entry.name.replace(/\.[^.]+$/, "") || entry.name,
+    excerpt: "",
+    mtimeMs: entry.lastOpenedMs,
+  }));
 }
 
 function computeRelativeWorkspacePath(rootPath: string, fullPath: string): string {
@@ -131,8 +148,13 @@ export function FileTree() {
 
   const fileListViewMode = useSettingsStore((s) => s.fileListViewMode);
   const fileListSort = useSettingsStore((s) => s.fileListSort);
+  const fileListSortAsc = useSettingsStore((s) => s.fileListSortAsc);
   const setFileListViewMode = useSettingsStore((s) => s.setFileListViewMode);
   const setFileListSort = useSettingsStore((s) => s.setFileListSort);
+  const toggleFileListSortOrder = useSettingsStore((s) => s.toggleFileListSortOrder);
+
+  const recentFiles = useRecentStore((s) => s.files);
+  const recentWorkspaces = useRecentStore((s) => s.workspaces);
 
   const activeFilePath = useEditorStore((s) => s.filePath);
   const showNotice = useEditorStore((s) => s.showNotice);
@@ -151,9 +173,22 @@ export function FileTree() {
   const [dropTargetPath, setDropTargetPath] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [articles, setArticles] = useState<WorkspaceArticleMeta[]>([]);
-  const [articleFilter, setArticleFilter] = useState("");
+  const [recentArticles, setRecentArticles] = useState<WorkspaceArticleMeta[]>([]);
+  const [filterQuery, setFilterQuery] = useState("");
+  const [openPopover, setOpenPopover] = useState<"workspace" | "sort" | null>(null);
 
-  const rows = useMemo(() => flattenFileTree(tree, expandedPaths), [tree, expandedPaths]);
+  const hasWorkspace = Boolean(tree && rootPath);
+  const isArticlesView = !hasWorkspace || fileListViewMode === "articles";
+  const isFiltering = filterQuery.trim().length > 0;
+
+  const rows = useMemo(() => {
+    if (!tree) return [];
+    if (isFiltering) {
+      return filterAndFlattenFileTree(tree, filterQuery);
+    }
+    return flattenFileTree(tree, expandedPaths);
+  }, [expandedPaths, filterQuery, isFiltering, tree]);
+
   const normalizedActive = activeFilePath ? normalizePathForCompare(activeFilePath) : null;
 
   const clearHoverExpandTimer = useCallback(() => {
@@ -168,7 +203,7 @@ export function FileTree() {
     return () => clearHoverExpandTimer();
   }, [clearHoverExpandTimer]);
 
-  const loadArticles = useCallback(async () => {
+  const loadWorkspaceArticles = useCallback(async () => {
     if (!rootPath || !tree) {
       setArticles([]);
       return;
@@ -185,34 +220,59 @@ export function FileTree() {
     }
   }, [rootPath, tree]);
 
-  useEffect(() => {
-    if (fileListViewMode === "articles") {
-      void loadArticles();
+  const loadRecentArticles = useCallback(async () => {
+    if (hasWorkspace) return;
+    if (!isTauriRuntime()) {
+      setRecentArticles(deriveFallbackRecentArticles(recentFiles));
+      return;
     }
-  }, [fileListViewMode, loadArticles]);
+    try {
+      const list = await listRecentFileArticles();
+      setRecentArticles(list.length > 0 ? list : deriveFallbackRecentArticles(recentFiles));
+    } catch {
+      setRecentArticles(deriveFallbackRecentArticles(recentFiles));
+    }
+  }, [hasWorkspace, recentFiles]);
+
+  useEffect(() => {
+    if (hasWorkspace && fileListViewMode === "articles") {
+      void loadWorkspaceArticles();
+    }
+  }, [fileListViewMode, hasWorkspace, loadWorkspaceArticles]);
+
+  useEffect(() => {
+    if (!hasWorkspace) {
+      void loadRecentArticles();
+    }
+  }, [hasWorkspace, loadRecentArticles]);
+
+  const sourceArticles = hasWorkspace ? articles : recentArticles;
 
   const filteredArticles = useMemo(() => {
-    const q = articleFilter.trim().toLowerCase();
+    const q = filterQuery.trim().toLowerCase();
     const base = q
-      ? articles.filter(
+      ? sourceArticles.filter(
           (a) =>
             a.title.toLowerCase().includes(q) ||
             a.fileName.toLowerCase().includes(q) ||
             a.excerpt.toLowerCase().includes(q) ||
+            a.parentFolder.toLowerCase().includes(q) ||
             a.relativePath.toLowerCase().includes(q),
         )
-      : articles;
+      : sourceArticles;
 
+    const dir = fileListSortAsc ? 1 : -1;
     return [...base].sort((a, b) => {
       if (fileListSort === "name") {
-        return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+        const cmp = a.fileName.localeCompare(b.fileName, undefined, { sensitivity: "base" });
+        return cmp * dir;
       }
-      if (b.mtimeMs !== a.mtimeMs) {
-        return b.mtimeMs - a.mtimeMs;
+      if (a.mtimeMs !== b.mtimeMs) {
+        return (a.mtimeMs - b.mtimeMs) * dir;
       }
-      return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+      return a.fileName.localeCompare(b.fileName, undefined, { sensitivity: "base" });
     });
-  }, [articleFilter, articles, fileListSort]);
+  }, [fileListSort, fileListSortAsc, filterQuery, sourceArticles]);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -227,7 +287,7 @@ export function FileTree() {
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [tree, fileListViewMode]);
+  }, [tree, fileListViewMode, hasWorkspace]);
 
   useLayoutEffect(() => {
     if (inlineAction) {
@@ -237,17 +297,26 @@ export function FileTree() {
   }, [inlineAction]);
 
   useEffect(() => {
-    if (!contextMenu) return;
-    const close = () => setContextMenu(null);
+    if (!contextMenu && !openPopover) return;
+    const close = () => {
+      setContextMenu(null);
+      setOpenPopover(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
     window.addEventListener("mousedown", close);
     window.addEventListener("blur", close);
+    window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("mousedown", close);
       window.removeEventListener("blur", close);
+      window.removeEventListener("keydown", onKeyDown);
     };
-  }, [contextMenu]);
+  }, [contextMenu, openPopover]);
 
   const handleOpenFolder = async () => {
+    setOpenPopover(null);
     if (!isTauriRuntime()) return;
     setErrorMessage(null);
     try {
@@ -261,13 +330,16 @@ export function FileTree() {
   };
 
   const handleRefresh = async () => {
-    if (!rootPath) return;
+    if (!rootPath) {
+      void loadRecentArticles();
+      return;
+    }
     try {
       const updated = await refreshWorkspaceTree(rootPath);
       updateTree(updated);
       setErrorMessage(null);
       if (fileListViewMode === "articles") {
-        void loadArticles();
+        void loadWorkspaceArticles();
       }
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err));
@@ -281,6 +353,10 @@ export function FileTree() {
     const existingTab = useEditorStore.getState().findTabByPath(targetPath);
     if (existingTab) {
       useEditorStore.getState().switchTab(existingTab.id);
+      return;
+    }
+    if (!hasWorkspace) {
+      await openRecentFileWithGuard(targetPath, t);
       return;
     }
     if (!useSettingsStore.getState().openFilesInNewTab) {
@@ -300,6 +376,7 @@ export function FileTree() {
 
   const startCreate = (kind: "create-file" | "create-dir", targetDir: string) => {
     setContextMenu(null);
+    setOpenPopover(null);
     expandPath(targetDir);
     setInlineAction({
       kind,
@@ -409,27 +486,18 @@ export function FileTree() {
     });
   };
 
-  if (!tree || !rootPath) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-5 text-center">
-        <FolderOpen className="h-8 w-8 opacity-35" />
-        <p className="text-xs leading-relaxed opacity-75">{t("sidebar.noWorkspaceHint")}</p>
-        <button
-          type="button"
-          onClick={() => void handleOpenFolder()}
-          className="rounded-md border px-3 py-1.5 text-xs font-medium transition-colors taut-hover"
-          style={{
-            borderColor: "var(--taut-border)",
-            color: "var(--taut-text)",
-          }}
-        >
-          {t("sidebar.openFolder")}
-        </button>
-      </div>
-    );
-  }
+  const handleSortChoice = (sortKey: "mtime" | "name") => {
+    if (fileListSort === sortKey) {
+      void toggleFileListSortOrder();
+    } else {
+      void setFileListSort(sortKey);
+    }
+    setOpenPopover(null);
+  };
 
-  const isArticlesView = fileListViewMode === "articles";
+  // Empty state ONLY when neither a workspace folder nor any recent files exist.
+  const showEmptyWorkspaceLanding = !hasWorkspace && recentArticles.length === 0;
+
   const activeRowHeight = isArticlesView ? ARTICLE_ROW_HEIGHT : ROW_HEIGHT;
   const activeItemCount = isArticlesView ? filteredArticles.length : rows.length;
   const totalHeight = activeItemCount * activeRowHeight;
@@ -440,116 +508,55 @@ export function FileTree() {
   const visibleArticles = isArticlesView ? filteredArticles.slice(startIndex, endIndex) : [];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {/* Workspace header toolbar */}
-      <div
-        className="flex h-8 shrink-0 items-center justify-between border-b px-2.5"
-        style={{ borderColor: "var(--taut-border)" }}
-      >
-        <span
-          className="truncate text-[11px] font-semibold uppercase tracking-wide"
-          title={rootPath}
-          style={{ color: "var(--taut-text)" }}
-        >
-          {tree.name}
-        </span>
-        <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            data-testid="file-view-toggle"
-            title={isArticlesView ? t("tree.viewTree") : t("tree.viewArticles")}
-            aria-label={isArticlesView ? t("tree.viewTree") : t("tree.viewArticles")}
-            onClick={() => {
-              setScrollTop(0);
-              void setFileListViewMode(isArticlesView ? "tree" : "articles");
-            }}
-            style={{
-              color: isArticlesView ? "var(--taut-accent)" : undefined,
-            }}
-            className="flex h-6 w-6 items-center justify-center rounded taut-hover"
-          >
-            {isArticlesView ? (
-              <FolderTree className="h-3.5 w-3.5" />
-            ) : (
-              <LayoutList className="h-3.5 w-3.5" />
-            )}
-          </button>
-          <button
-            type="button"
-            title={t("tree.newFile")}
-            aria-label={t("tree.newFile")}
-            onClick={() => startCreate("create-file", rootPath)}
-            className="flex h-6 w-6 items-center justify-center rounded taut-hover"
-          >
-            <FilePlus className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title={t("tree.newFolder")}
-            aria-label={t("tree.newFolder")}
-            onClick={() => startCreate("create-dir", rootPath)}
-            className="flex h-6 w-6 items-center justify-center rounded taut-hover"
-          >
-            <FolderPlus className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title={t("tree.refresh")}
-            aria-label={t("tree.refresh")}
-            onClick={() => void handleRefresh()}
-            className="flex h-6 w-6 items-center justify-center rounded taut-hover"
-          >
-            <RefreshCw className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            title={t("sidebar.openFolder")}
-            aria-label={t("sidebar.openFolder")}
-            onClick={() => void handleOpenFolder()}
-            className="flex h-6 w-6 items-center justify-center rounded taut-hover"
-          >
-            <FolderOpen className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Articles view filter + sort bar */}
-      {isArticlesView && (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {/* Subtle top search/filter bar shared by Articles List and File Tree */}
+      {!showEmptyWorkspaceLanding && (
         <div
-          className="flex shrink-0 items-center gap-1.5 border-b px-2 py-1.5"
-          style={{ borderColor: "var(--taut-border)" }}
+          className="flex shrink-0 items-center border-b px-2 py-1.5"
+          style={{ borderColor: "color-mix(in srgb, var(--taut-border) 65%, transparent)" }}
         >
-          <input
-            type="text"
-            value={articleFilter}
-            onChange={(e) => setArticleFilter(e.target.value)}
-            placeholder={t("tree.filterPlaceholder")}
-            aria-label={t("tree.filterPlaceholder")}
+          <div
+            className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2"
             style={{
               backgroundColor: "var(--taut-bg)",
               borderColor: "var(--taut-border)",
-              color: "var(--taut-text)",
             }}
-            className="h-6 min-w-0 flex-1 rounded border px-2 text-[11px] outline-none"
-          />
-          <button
-            type="button"
-            data-testid="article-sort-toggle"
-            title={fileListSort === "mtime" ? t("tree.sortByName") : t("tree.sortByModified")}
-            aria-label={fileListSort === "mtime" ? t("tree.sortByName") : t("tree.sortByModified")}
-            onClick={() => void setFileListSort(fileListSort === "mtime" ? "name" : "mtime")}
-            style={{
-              borderColor: "var(--taut-border)",
-              color: "var(--taut-text-muted)",
-            }}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded border taut-hover"
           >
-            {fileListSort === "mtime" ? (
-              <Clock className="h-3 w-3" />
-            ) : (
-              <ArrowDownAZ className="h-3.5 w-3.5" />
+            <Search
+              className="h-3 w-3 shrink-0 opacity-55"
+              style={{ color: "var(--taut-text-muted)" }}
+            />
+            <input
+              type="text"
+              data-testid="file-filter-input"
+              value={filterQuery}
+              onChange={(e) => {
+                setFilterQuery(e.target.value);
+                setScrollTop(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && filterQuery) {
+                  e.preventDefault();
+                  setFilterQuery("");
+                }
+              }}
+              placeholder={t("tree.filterPlaceholder")}
+              aria-label={t("tree.filterPlaceholder")}
+              style={{ color: "var(--taut-text)" }}
+              className="min-w-0 flex-1 bg-transparent text-[11.5px] outline-none placeholder:opacity-55"
+            />
+            {isFiltering && (
+              <button
+                type="button"
+                aria-label={t("outline.clearSearch")}
+                onClick={() => setFilterQuery("")}
+                style={{ color: "var(--taut-text-muted)" }}
+                className="flex h-4 w-4 shrink-0 items-center justify-center rounded taut-hover"
+              >
+                <X className="h-3 w-3" />
+              </button>
             )}
-          </button>
+          </div>
         </div>
       )}
 
@@ -604,7 +611,7 @@ export function FileTree() {
       )}
 
       {/* Explicit root drop target hint while dragging in tree view */}
-      {!isArticlesView && draggedPath && (
+      {hasWorkspace && rootPath && !isArticlesView && draggedPath && (
         <div
           data-testid="tree-root-dropzone"
           onDragOver={(e) => {
@@ -632,198 +639,463 @@ export function FileTree() {
         </div>
       )}
 
-      {/* Virtualized scroll viewport */}
-      <div
-        ref={viewportRef}
-        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-        onContextMenu={(e) => {
-          if (isArticlesView) return;
-          e.preventDefault();
-          setContextMenu({ x: e.clientX, y: e.clientY, node: null });
-        }}
-        onDragOver={(e) => {
-          if (!draggedPath || isArticlesView || e.target !== e.currentTarget) return;
-          e.preventDefault();
-          clearHoverExpandTimer();
-          setDropTargetPath(rootPath);
-        }}
-        onDrop={(e) => {
-          if (isArticlesView || e.target !== e.currentTarget) return;
-          e.preventDefault();
-          void handleDropOnFolder(rootPath);
-        }}
-        className="relative min-h-0 flex-1 overflow-y-auto py-1"
-      >
-        {activeItemCount === 0 ? (
-          <div className="px-3 py-6 text-center text-xs opacity-60">{t("tree.emptyFolder")}</div>
-        ) : isArticlesView ? (
-          <div style={{ height: totalHeight, position: "relative" }}>
-            {visibleArticles.map((article, idx) => {
-              const absoluteIndex = startIndex + idx;
-              const isSelected = normalizedActive === normalizePathForCompare(article.path);
-              const dateLabel = formatShortArticleDate(article.mtimeMs, locale);
+      {/* Main content area */}
+      {showEmptyWorkspaceLanding ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-5 text-center">
+          <FolderOpen className="h-8 w-8 opacity-35" />
+          <p className="text-xs leading-relaxed opacity-75">{t("sidebar.noWorkspaceHint")}</p>
+          <button
+            type="button"
+            onClick={() => void handleOpenFolder()}
+            className="rounded-md border px-3 py-1.5 text-xs font-medium transition-colors taut-hover"
+            style={{
+              borderColor: "var(--taut-border)",
+              color: "var(--taut-text)",
+            }}
+          >
+            {t("sidebar.openFolder")}
+          </button>
+        </div>
+      ) : (
+        <div
+          ref={viewportRef}
+          onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+          onContextMenu={(e) => {
+            if (!hasWorkspace || isArticlesView) return;
+            e.preventDefault();
+            setContextMenu({ x: e.clientX, y: e.clientY, node: null });
+          }}
+          onDragOver={(e) => {
+            if (!hasWorkspace || !rootPath || !draggedPath || isArticlesView) return;
+            if (e.target !== e.currentTarget) return;
+            e.preventDefault();
+            clearHoverExpandTimer();
+            setDropTargetPath(rootPath);
+          }}
+          onDrop={(e) => {
+            if (!hasWorkspace || !rootPath || isArticlesView) return;
+            if (e.target !== e.currentTarget) return;
+            e.preventDefault();
+            void handleDropOnFolder(rootPath);
+          }}
+          className={`relative min-h-0 flex-1 overflow-y-auto ${isArticlesView ? "" : "py-1"}`}
+        >
+          {activeItemCount === 0 ? (
+            <div className="px-3 py-6 text-center text-xs opacity-60">
+              {isFiltering ? t("tree.noMatches") : t("tree.emptyFolder")}
+            </div>
+          ) : isArticlesView ? (
+            <div style={{ height: totalHeight, position: "relative" }}>
+              {visibleArticles.map((article, idx) => {
+                const absoluteIndex = startIndex + idx;
+                const isSelected = normalizedActive === normalizePathForCompare(article.path);
+                const dateLabel = formatRelativeArticleDate(article.mtimeMs, locale);
+                const { stem, ext } = splitFileNameAndExtension(article.fileName);
 
-              return (
-                <button
-                  key={article.path}
-                  type="button"
-                  data-article-card={article.relativePath}
-                  onClick={() => void openPathFromSidebar(article.path)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setContextMenu({
-                      x: e.clientX,
-                      y: e.clientY,
-                      node: { path: article.path, name: article.fileName, isDir: false },
-                    });
-                  }}
-                  style={{
-                    position: "absolute",
-                    top: absoluteIndex * ARTICLE_ROW_HEIGHT,
-                    left: 6,
-                    right: 6,
-                    height: ARTICLE_ROW_HEIGHT - 4,
-                    borderColor: isSelected
-                      ? "color-mix(in srgb, var(--taut-accent) 45%, transparent)"
-                      : "transparent",
-                    backgroundColor: isSelected
-                      ? "color-mix(in srgb, var(--taut-accent) 10%, transparent)"
-                      : undefined,
-                  }}
-                  className="flex flex-col justify-between rounded-md border px-2.5 py-1.5 text-left transition-colors taut-hover"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className="truncate text-xs font-medium"
-                      style={{ color: isSelected ? "var(--taut-accent)" : "var(--taut-text)" }}
-                      title={article.title}
-                    >
-                      {article.title}
-                    </span>
-                    {dateLabel && (
-                      <span
-                        className="shrink-0 text-[10px] opacity-65"
-                        style={{ color: "var(--taut-text-muted)" }}
-                      >
-                        {dateLabel}
-                      </span>
-                    )}
-                  </div>
-                  <p
-                    className="line-clamp-2 text-[11px] leading-snug opacity-75"
-                    style={{ color: "var(--taut-text-muted)" }}
+                return (
+                  <button
+                    key={article.path}
+                    type="button"
+                    data-article-card={article.relativePath}
+                    onClick={() => void openPathFromSidebar(article.path)}
+                    onContextMenu={(e) => {
+                      if (!hasWorkspace) return;
+                      e.preventDefault();
+                      setContextMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        node: { path: article.path, name: article.fileName, isDir: false },
+                      });
+                    }}
+                    style={{
+                      position: "absolute",
+                      top: absoluteIndex * ARTICLE_ROW_HEIGHT,
+                      left: 0,
+                      right: 0,
+                      height: ARTICLE_ROW_HEIGHT,
+                      borderColor: "color-mix(in srgb, var(--taut-border) 62%, transparent)",
+                      backgroundColor: isSelected
+                        ? "color-mix(in srgb, var(--taut-text) 8%, transparent)"
+                        : undefined,
+                    }}
+                    className="flex flex-col justify-start border-b px-3.5 py-2 text-left transition-colors taut-hover"
                   >
-                    {article.excerpt || article.relativePath || t("tree.noExcerpt")}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div style={{ height: totalHeight, position: "relative" }}>
-            {visibleRows.map((row, idx) => {
-              const absoluteIndex = startIndex + idx;
-              const isSelected =
-                !row.node.isDir && normalizedActive === normalizePathForCompare(row.node.path);
-              const isDropHighlight =
-                row.node.isDir && dropTargetPath === row.node.path && draggedPath !== row.node.path;
+                    {/* Row 1: muted parent folder left + smart relative date right */}
+                    <div
+                      className="flex items-center justify-between gap-2 text-[10.5px] leading-tight"
+                      style={{ color: "var(--taut-text-muted)" }}
+                    >
+                      <span className="truncate opacity-75">
+                        {article.parentFolder || tree?.name || ""}
+                      </span>
+                      {dateLabel && (
+                        <span className="shrink-0 opacity-75" title={dateLabel}>
+                          {dateLabel}
+                        </span>
+                      )}
+                    </div>
 
-              return (
-                <div
-                  key={row.node.path}
-                  role="treeitem"
-                  aria-selected={isSelected}
-                  draggable
-                  onDragStart={(e) => {
-                    e.stopPropagation();
-                    setDraggedPath(row.node.path);
-                    e.dataTransfer.effectAllowed = "move";
-                  }}
-                  onDragEnd={() => {
-                    clearHoverExpandTimer();
-                    setDraggedPath(null);
-                    setDropTargetPath(null);
-                  }}
-                  onDragOver={(e) => {
-                    if (!draggedPath) return;
-                    e.stopPropagation();
-                    if (!row.node.isDir || isSameOrDescendantPath(row.node.path, draggedPath)) {
+                    {/* Row 2: bold filename stem + muted extension */}
+                    <div
+                      className="mt-0.5 truncate text-[12.5px] leading-snug"
+                      title={article.fileName}
+                    >
+                      <span className="font-semibold" style={{ color: "var(--taut-text)" }}>
+                        {stem || article.title}
+                      </span>
+                      {ext && (
+                        <span
+                          className="font-normal opacity-45"
+                          style={{ color: "var(--taut-text-muted)" }}
+                        >
+                          {ext}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Row 3: crisp 2-line excerpt */}
+                    <p
+                      className="mt-0.5 line-clamp-2 text-[11px] leading-[1.35] opacity-75"
+                      style={{ color: "var(--taut-text-muted)" }}
+                    >
+                      {article.excerpt || t("tree.noExcerpt")}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div style={{ height: totalHeight, position: "relative" }}>
+              {visibleRows.map((row, idx) => {
+                const absoluteIndex = startIndex + idx;
+                const isSelected =
+                  !row.node.isDir && normalizedActive === normalizePathForCompare(row.node.path);
+                const isDropHighlight =
+                  row.node.isDir &&
+                  dropTargetPath === row.node.path &&
+                  draggedPath !== row.node.path;
+
+                return (
+                  <div
+                    key={row.node.path}
+                    role="treeitem"
+                    aria-selected={isSelected}
+                    draggable={!isFiltering}
+                    onDragStart={(e) => {
+                      if (isFiltering) return;
+                      e.stopPropagation();
+                      setDraggedPath(row.node.path);
+                      e.dataTransfer.effectAllowed = "move";
+                    }}
+                    onDragEnd={() => {
                       clearHoverExpandTimer();
-                      setDropTargetPath(null);
-                      return;
-                    }
-                    e.preventDefault();
-                    setDropTargetPath(row.node.path);
-                    if (!row.isExpanded && hoverExpandTargetRef.current !== row.node.path) {
-                      clearHoverExpandTimer();
-                      hoverExpandTargetRef.current = row.node.path;
-                      hoverExpandTimerRef.current = window.setTimeout(() => {
-                        expandPath(row.node.path);
-                        hoverExpandTimerRef.current = null;
-                      }, DRAG_AUTO_EXPAND_MS);
-                    }
-                  }}
-                  onDrop={(e) => {
-                    e.stopPropagation();
-                    clearHoverExpandTimer();
-                    if (
-                      !draggedPath ||
-                      !row.node.isDir ||
-                      isSameOrDescendantPath(row.node.path, draggedPath)
-                    ) {
                       setDraggedPath(null);
                       setDropTargetPath(null);
-                      return;
-                    }
-                    e.preventDefault();
-                    void handleDropOnFolder(row.node.path);
-                  }}
-                  onClick={() => void handleSelectFile(row.node)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setContextMenu({ x: e.clientX, y: e.clientY, node: row.node });
-                  }}
-                  style={{
-                    position: "absolute",
-                    top: absoluteIndex * ROW_HEIGHT,
-                    left: 0,
-                    right: 0,
-                    height: ROW_HEIGHT,
-                    paddingLeft: 8 + row.depth * 14,
-                    paddingRight: 8,
-                    color: isSelected ? "var(--taut-accent)" : "var(--taut-text)",
-                    backgroundColor: isSelected
-                      ? "color-mix(in srgb, var(--taut-accent) 12%, transparent)"
-                      : isDropHighlight
-                        ? "color-mix(in srgb, var(--taut-accent) 16%, transparent)"
-                        : undefined,
-                    outline: isDropHighlight ? "1px solid var(--taut-accent)" : undefined,
-                    outlineOffset: isDropHighlight ? "-1px" : undefined,
-                  }}
-                  className={`flex cursor-pointer select-none items-center gap-1.5 text-xs transition-colors ${
-                    isSelected ? "font-medium" : "taut-hover"
-                  }`}
+                    }}
+                    onDragOver={(e) => {
+                      if (!draggedPath) return;
+                      e.stopPropagation();
+                      if (!row.node.isDir || isSameOrDescendantPath(row.node.path, draggedPath)) {
+                        clearHoverExpandTimer();
+                        setDropTargetPath(null);
+                        return;
+                      }
+                      e.preventDefault();
+                      setDropTargetPath(row.node.path);
+                      if (!row.isExpanded && hoverExpandTargetRef.current !== row.node.path) {
+                        clearHoverExpandTimer();
+                        hoverExpandTargetRef.current = row.node.path;
+                        hoverExpandTimerRef.current = window.setTimeout(() => {
+                          expandPath(row.node.path);
+                          hoverExpandTimerRef.current = null;
+                        }, DRAG_AUTO_EXPAND_MS);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.stopPropagation();
+                      clearHoverExpandTimer();
+                      if (
+                        !draggedPath ||
+                        !row.node.isDir ||
+                        isSameOrDescendantPath(row.node.path, draggedPath)
+                      ) {
+                        setDraggedPath(null);
+                        setDropTargetPath(null);
+                        return;
+                      }
+                      e.preventDefault();
+                      void handleDropOnFolder(row.node.path);
+                    }}
+                    onClick={() => void handleSelectFile(row.node)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setContextMenu({ x: e.clientX, y: e.clientY, node: row.node });
+                    }}
+                    style={{
+                      position: "absolute",
+                      top: absoluteIndex * ROW_HEIGHT,
+                      left: 0,
+                      right: 0,
+                      height: ROW_HEIGHT,
+                      paddingLeft: 8 + row.depth * 14,
+                      paddingRight: 8,
+                      color: isSelected ? "var(--taut-accent)" : "var(--taut-text)",
+                      backgroundColor: isSelected
+                        ? "color-mix(in srgb, var(--taut-accent) 12%, transparent)"
+                        : isDropHighlight
+                          ? "color-mix(in srgb, var(--taut-accent) 16%, transparent)"
+                          : undefined,
+                      outline: isDropHighlight ? "1px solid var(--taut-accent)" : undefined,
+                      outlineOffset: isDropHighlight ? "-1px" : undefined,
+                    }}
+                    className={`flex cursor-pointer select-none items-center gap-1.5 text-xs transition-colors ${
+                      isSelected ? "font-medium" : "taut-hover"
+                    }`}
+                  >
+                    {row.node.isDir ? (
+                      <>
+                        {row.isExpanded ? (
+                          <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
+                        ) : (
+                          <ChevronRight className="h-3 w-3 shrink-0 opacity-60" />
+                        )}
+                        <Folder className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                      </>
+                    ) : (
+                      <>
+                        <span className="w-3 shrink-0" />
+                        <FileText className="h-3.5 w-3.5 shrink-0 opacity-65" />
+                      </>
+                    )}
+                    <span className="truncate" title={row.node.name}>
+                      {row.node.name}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Typora-style compact bottom footer bar: workspace switcher + view/sort/file controls */}
+      <div
+        className="relative flex h-9 shrink-0 items-center justify-between border-t px-2"
+        style={{
+          borderColor: "color-mix(in srgb, var(--taut-border) 68%, transparent)",
+          backgroundColor: "var(--taut-bg-subtle)",
+        }}
+      >
+        {/* Left: Workspace / Recent Files switcher */}
+        <button
+          type="button"
+          data-testid="sidebar-workspace-menu"
+          title={rootPath || t("sidebar.switchWorkspace")}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={() => setOpenPopover((prev) => (prev === "workspace" ? null : "workspace"))}
+          style={{ color: "var(--taut-text)" }}
+          className="flex h-6 min-w-0 max-w-[55%] items-center gap-1 rounded px-1.5 text-[11px] font-medium taut-hover"
+        >
+          <span className="truncate">{tree?.name ?? t("sidebar.recentFiles")}</span>
+          <ChevronUp className="h-3 w-3 shrink-0 opacity-55" />
+        </button>
+
+        {/* Right: compact view / sort / CRUD icons */}
+        <div className="flex shrink-0 items-center gap-0.5">
+          {hasWorkspace && (
+            <button
+              type="button"
+              data-testid="file-view-toggle"
+              title={isArticlesView ? t("tree.viewTree") : t("tree.viewArticles")}
+              aria-label={isArticlesView ? t("tree.viewTree") : t("tree.viewArticles")}
+              onClick={() => {
+                setScrollTop(0);
+                void setFileListViewMode(isArticlesView ? "tree" : "articles");
+              }}
+              style={{
+                color: isArticlesView ? "var(--taut-accent)" : "var(--taut-text-muted)",
+              }}
+              className="flex h-6 w-6 items-center justify-center rounded taut-hover"
+            >
+              {isArticlesView ? (
+                <FolderTree className="h-3.5 w-3.5" />
+              ) : (
+                <LayoutList className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
+
+          {isArticlesView && !showEmptyWorkspaceLanding && (
+            <button
+              type="button"
+              data-testid="article-sort-toggle"
+              title={t("tree.sortMenu")}
+              aria-label={t("tree.sortMenu")}
+              aria-expanded={openPopover === "sort"}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={() => setOpenPopover((prev) => (prev === "sort" ? null : "sort"))}
+              style={{
+                color: openPopover === "sort" ? "var(--taut-accent)" : "var(--taut-text-muted)",
+              }}
+              className="flex h-6 w-6 items-center justify-center rounded taut-hover"
+            >
+              <ArrowUpDown className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {hasWorkspace && rootPath && (
+            <>
+              <button
+                type="button"
+                title={t("tree.newFile")}
+                aria-label={t("tree.newFile")}
+                onClick={() => startCreate("create-file", rootPath)}
+                style={{ color: "var(--taut-text-muted)" }}
+                className="flex h-6 w-6 items-center justify-center rounded taut-hover"
+              >
+                <FilePlus className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                title={t("tree.newFolder")}
+                aria-label={t("tree.newFolder")}
+                onClick={() => startCreate("create-dir", rootPath)}
+                style={{ color: "var(--taut-text-muted)" }}
+                className="flex h-6 w-6 items-center justify-center rounded taut-hover"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            title={t("tree.refresh")}
+            aria-label={t("tree.refresh")}
+            onClick={() => void handleRefresh()}
+            style={{ color: "var(--taut-text-muted)" }}
+            className="flex h-6 w-6 items-center justify-center rounded taut-hover"
+          >
+            <RefreshCw className="h-3 w-3" />
+          </button>
+        </div>
+
+        {/* Upward workspace switcher popover */}
+        {openPopover === "workspace" && (
+          <div
+            role="menu"
+            data-testid="workspace-switcher-popover"
+            onMouseDown={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: "var(--taut-bg)",
+              borderColor: "var(--taut-border)",
+              color: "var(--taut-text)",
+              boxShadow: "var(--taut-shadow-popover)",
+            }}
+            className="taut-animate-popover absolute right-2 bottom-10 left-2 z-40 rounded-lg border py-1 text-xs"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => void handleOpenFolder()}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left taut-hover"
+            >
+              <FolderOpen className="h-3.5 w-3.5 opacity-70" />
+              <span>{t("sidebar.openFolder")}</span>
+            </button>
+            {hasWorkspace && rootPath && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenPopover(null);
+                  void revealInExplorer(rootPath);
+                }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left taut-hover"
+              >
+                <ExternalLink className="h-3.5 w-3.5 opacity-70" />
+                <span>{t("tree.revealInExplorer")}</span>
+              </button>
+            )}
+            {recentWorkspaces.length > 0 && (
+              <>
+                <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
+                <div
+                  className="px-3 py-1 text-[10px] font-medium opacity-60"
+                  style={{ color: "var(--taut-text-muted)" }}
                 >
-                  {row.node.isDir ? (
-                    <>
-                      {row.isExpanded ? (
-                        <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
-                      ) : (
-                        <ChevronRight className="h-3 w-3 shrink-0 opacity-60" />
-                      )}
-                      <Folder className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                    </>
-                  ) : (
-                    <>
-                      <span className="w-3 shrink-0" />
-                      <FileText className="h-3.5 w-3.5 shrink-0 opacity-65" />
-                    </>
-                  )}
-                  <span className="truncate" title={row.node.name}>
-                    {row.node.name}
-                  </span>
+                  {t("sidebar.recentWorkspaces")}
                 </div>
+                {recentWorkspaces.slice(0, 6).map((ws) => {
+                  const isCurrent =
+                    rootPath &&
+                    normalizePathForCompare(ws.path) === normalizePathForCompare(rootPath);
+                  return (
+                    <button
+                      key={ws.path}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenPopover(null);
+                        void openRecentWorkspace(ws.path);
+                      }}
+                      title={ws.path}
+                      style={{ color: isCurrent ? "var(--taut-accent)" : "var(--taut-text)" }}
+                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left taut-hover"
+                    >
+                      <Folder className="h-3.5 w-3.5 shrink-0 opacity-65" />
+                      <span className="truncate">{ws.name}</span>
+                    </button>
+                  );
+                })}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Upward sort options popover (Modified / Name + Asc/Desc flip) */}
+        {openPopover === "sort" && (
+          <div
+            role="menu"
+            data-testid="article-sort-popover"
+            onMouseDown={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: "var(--taut-bg)",
+              borderColor: "var(--taut-border)",
+              color: "var(--taut-text)",
+              boxShadow: "var(--taut-shadow-popover)",
+            }}
+            className="taut-animate-popover absolute right-2 bottom-10 z-40 w-44 rounded-lg border py-1 text-xs"
+          >
+            {(
+              [
+                { id: "mtime", label: t("tree.sortByModified") },
+                { id: "name", label: t("tree.sortByName") },
+              ] as const
+            ).map((opt) => {
+              const active = fileListSort === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={active}
+                  onClick={() => handleSortChoice(opt.id)}
+                  style={{ color: active ? "var(--taut-accent)" : "var(--taut-text)" }}
+                  className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left taut-hover"
+                >
+                  <span>{opt.label}</span>
+                  {active && (
+                    <span className="flex items-center gap-0.5 text-[10.5px] opacity-85">
+                      {fileListSortAsc ? (
+                        <ArrowUp className="h-3 w-3" />
+                      ) : (
+                        <ArrowDown className="h-3 w-3" />
+                      )}
+                    </span>
+                  )}
+                </button>
               );
             })}
           </div>
@@ -831,7 +1103,7 @@ export function FileTree() {
       </div>
 
       {/* Right-click context menu */}
-      {contextMenu && (
+      {contextMenu && rootPath && (
         <div
           role="menu"
           onMouseDown={(e) => e.stopPropagation()}

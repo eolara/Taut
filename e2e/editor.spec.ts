@@ -1141,4 +1141,79 @@ test.describe("Taut core editor E2E regressions", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("19. Typora-style sidebar: underline Files/Outline tabs, Ctrl+Shift+1/2/3 shortcuts, Outline search with highlight, and collapsible heading tree", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    const md = [
+      "# System Architecture",
+      "",
+      "## Storage Layer",
+      "",
+      "### Write-Ahead Log",
+      "",
+      "## Release Workflow",
+      "",
+      "### GitHub Actions Matrix",
+      "",
+    ].join("\n");
+
+    await page.keyboard.press("Control+/");
+    const cm = page.locator(".cm-content");
+    await expect(cm).toBeVisible();
+    await cm.click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText(md);
+    await page.keyboard.press("Control+/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    // 1. Ctrl+Shift+1 opens sidebar directly to Outline panel with clean underline header
+    await page.keyboard.press("Control+Shift+Digit1");
+    const aside = page.locator('aside[data-sidebar-open="true"]');
+    await expect(aside).toBeVisible();
+    await expect(aside.locator('[data-sidebar-tab="outline"]')).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // 2. Collapsing "Storage Layer" (index 1) hides its child "Write-Ahead Log"
+    await expect(aside.getByText("Write-Ahead Log")).toBeVisible();
+    await aside.locator('[data-outline-toggle="1"]').click();
+    await expect(aside.getByText("Write-Ahead Log")).toHaveCount(0);
+
+    // 3. Searching "Write-Ahead" inside Outline reveals it with highlighted mark & ancestor context
+    const outlineSearch = aside.getByTestId("outline-search-input");
+    await outlineSearch.fill("Write-Ahead");
+    await expect(aside.getByTestId("outline-match-count")).toHaveText("1");
+    await expect(aside.locator("mark").first()).toHaveText("Write-Ahead");
+    await expect(aside.getByText("Storage Layer")).toBeVisible();
+    await outlineSearch.press("Enter");
+
+    // Pressing Escape clears the outline filter cleanly
+    await outlineSearch.press("Escape");
+    await expect(outlineSearch).toHaveValue("");
+
+    // 4. Collapse All / Expand All button toggles nested headings cleanly
+    const collapseAllBtn = aside.getByTestId("outline-collapse-all");
+    await collapseAllBtn.click();
+    await expect(aside.getByText("GitHub Actions Matrix")).toHaveCount(0);
+    await collapseAllBtn.click();
+    await expect(aside.getByText("GitHub Actions Matrix")).toBeVisible();
+
+    // 5. Right-side search icon switches to Workspace Search; Ctrl+Shift+2 switches back to Files
+    await aside.getByTestId("sidebar-search-btn").click();
+    await expect(aside.getByTestId("sidebar-search-btn")).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Control+Shift+Digit2");
+    await expect(aside.locator('[data-sidebar-tab="files"]')).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(aside.getByTestId("sidebar-workspace-menu")).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
 });

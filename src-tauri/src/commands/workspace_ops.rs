@@ -35,10 +35,19 @@ const MAX_EXCERPT_CHARS: usize = 110;
 pub struct WorkspaceArticleMeta {
     pub path: String,
     pub relative_path: String,
+    pub parent_folder: String,
     pub file_name: String,
     pub title: String,
     pub excerpt: String,
     pub mtime_ms: u64,
+}
+
+fn parent_folder_name(path: &Path) -> String {
+    path.parent()
+        .and_then(|p| p.file_name())
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_string()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -822,6 +831,7 @@ fn collect_articles_recursive(
             out.push(WorkspaceArticleMeta {
                 path: child_path.to_string_lossy().to_string(),
                 relative_path,
+                parent_folder: parent_folder_name(&child_path),
                 file_name: entry_name,
                 title,
                 excerpt,
@@ -848,6 +858,40 @@ pub fn list_workspace_articles_inner(dir: &Path) -> Result<Vec<WorkspaceArticleM
     Ok(articles)
 }
 
+pub fn build_articles_for_paths(paths: &[PathBuf]) -> Vec<WorkspaceArticleMeta> {
+    let mut articles = Vec::with_capacity(paths.len());
+    for raw_path in paths {
+        if articles.len() >= MAX_ARTICLES {
+            break;
+        }
+        let Ok(meta) = fs::symlink_metadata(raw_path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() || !meta.is_file() || !is_supported_note_file(raw_path) {
+            continue;
+        }
+        let Some(file_name) = raw_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(ToOwned::to_owned)
+        else {
+            continue;
+        };
+        let head = read_head_utf8(raw_path);
+        let (title, excerpt) = extract_article_title_and_excerpt(&head, &file_name);
+        articles.push(WorkspaceArticleMeta {
+            path: raw_path.to_string_lossy().to_string(),
+            relative_path: file_name.clone(),
+            parent_folder: parent_folder_name(raw_path),
+            file_name,
+            title,
+            excerpt,
+            mtime_ms: file_mtime_ms(raw_path),
+        });
+    }
+    articles
+}
+
 #[tauri::command]
 pub async fn list_workspace_articles(
     state: State<'_, AppState>,
@@ -860,6 +904,23 @@ pub async fn list_workspace_articles(
     tokio::task::spawn_blocking(move || list_workspace_articles_inner(&root_path))
         .await
         .map_err(|e| format!("Workspace article scan failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn list_recent_file_articles(
+    app: AppHandle,
+) -> Result<Vec<WorkspaceArticleMeta>, String> {
+    tokio::task::spawn_blocking(move || {
+        let recent = recent_ops::load_recent_snapshot(&app);
+        let paths: Vec<PathBuf> = recent
+            .files
+            .into_iter()
+            .map(|entry| PathBuf::from(entry.path))
+            .collect();
+        build_articles_for_paths(&paths)
+    })
+    .await
+    .map_err(|e| format!("Recent article scan failed: {e}"))
 }
 
 #[cfg(test)]
@@ -982,6 +1043,7 @@ mod tests {
             .expect("fm article");
         assert_eq!(fm.title, "架构设计笔记");
         assert_eq!(fm.relative_path, "notes/frontmatter.md");
+        assert_eq!(fm.parent_folder, "notes");
         assert!(fm.excerpt.contains("核心"));
         assert!(fm.excerpt.contains("链接"));
         assert!(!fm.excerpt.contains("https://example.com"));
@@ -992,5 +1054,14 @@ mod tests {
             .expect("guide article");
         assert_eq!(guide.title, "Quick Start");
         assert!(guide.excerpt.contains("First paragraph"));
+
+        // Recent standalone file list builder extracts parent folder & skips missing files cleanly
+        let recent_list = build_articles_for_paths(&[
+            dir.path().join("notes/frontmatter.md"),
+            dir.path().join("missing.md"),
+        ]);
+        assert_eq!(recent_list.len(), 1);
+        assert_eq!(recent_list[0].parent_folder, "notes");
+        assert_eq!(recent_list[0].title, "架构设计笔记");
     }
 }

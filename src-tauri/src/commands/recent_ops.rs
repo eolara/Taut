@@ -281,6 +281,12 @@ pub fn record_recent_file(app: &AppHandle, path_str: &str) {
     }
 }
 
+pub fn load_recent_snapshot(app: &AppHandle) -> RecentStoreData {
+    recent_store_path(app)
+        .map(|store_path| get_recent_at(&store_path))
+        .unwrap_or_default()
+}
+
 pub fn record_recent_workspace(app: &AppHandle, path_str: &str) {
     if let Ok(store_path) = recent_store_path(app) {
         if let Ok(updated) = record_workspace_at(&store_path, path_str) {

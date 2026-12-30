@@ -3,13 +3,18 @@ import { editorViewCtx } from "@milkdown/kit/core";
 import { undo } from "@milkdown/kit/prose/history";
 import { getMarkdown } from "@milkdown/kit/utils";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMilkdownEditor } from "@/components/editor/milkdown/createMilkdownEditor";
 import { GeneralTab } from "@/components/settings/GeneralTab";
 import { FileTree } from "@/components/sidebar/FileTree";
+import { Outline } from "@/components/sidebar/Outline";
+import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { formatRelativeArticleDate, splitFileNameAndExtension } from "@/utils/article-format";
+import { filterAndFlattenFileTree } from "@/utils/file-tree";
 import { extractHeadingsFromMarkdown } from "@/utils/outline";
+import { buildVisibleOutlineItems, collectCollapsibleHeadingIndices } from "@/utils/outline-tree";
 import {
   canDropOutlineSection,
   reorderMarkdownSection,
@@ -46,13 +51,15 @@ beforeEach(() => {
     locale: "en",
     fileListViewMode: "tree",
     fileListSort: "mtime",
+    fileListSortAsc: false,
     spellcheckEnabled: false,
   });
 });
 
 afterEach(() => {
   cleanup();
-  useWorkspaceStore.setState({ rootPath: null, tree: null });
+  useWorkspaceStore.setState({ rootPath: null, tree: null, headings: [], activeHeadingIndex: -1 });
+  useRecentStore.setState({ files: [], workspaces: [], lastFile: null, lastWorkspace: null });
 });
 
 describe("Module 3: Workspace articles view, spellcheck, and outline section reorder", () => {
@@ -244,23 +251,144 @@ describe("Module 3: Workspace articles view, spellcheck, and outline section reo
 
     await waitFor(() => {
       expect(useSettingsStore.getState().fileListViewMode).toBe("articles");
-      expect(screen.getByPlaceholderText("Filter articles…")).toBeTruthy();
+      expect(screen.getByPlaceholderText("Filter files…")).toBeTruthy();
     });
 
     expect(screen.getByText("zebra")).toBeTruthy();
     expect(screen.getByText("alpha")).toBeTruthy();
 
     // Filter down to alpha
-    fireEvent.change(screen.getByPlaceholderText("Filter articles…"), {
+    fireEvent.change(screen.getByPlaceholderText("Filter files…"), {
       target: { value: "alp" },
     });
     expect(screen.queryByText("zebra")).toBeNull();
     expect(screen.getByText("alpha")).toBeTruthy();
 
-    // Toggle sort mode
+    // Open upward sort popover, switch to Name (defaults ascending), then click Name again to flip descending
     fireEvent.click(screen.getByTestId("article-sort-toggle"));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Sort by Name/i }));
     await waitFor(() => {
       expect(useSettingsStore.getState().fileListSort).toBe("name");
+      expect(useSettingsStore.getState().fileListSortAsc).toBe(true);
+    });
+    fireEvent.click(screen.getByTestId("article-sort-toggle"));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Sort by Name/i }));
+    await waitFor(() => {
+      expect(useSettingsStore.getState().fileListSortAsc).toBe(false);
+    });
+  });
+
+  it("supports Outline real-time search with ancestor breadcrumbs, keyboard Enter jump, and collapsible heading tree", () => {
+    const md = [
+      "# Architecture",
+      "",
+      "## Storage Engine",
+      "",
+      "### WAL Recovery",
+      "",
+      "## Network Layer",
+      "",
+      "### TLS Handshake",
+      "",
+    ].join("\n");
+    const headings = extractHeadingsFromMarkdown(md);
+    expect(collectCollapsibleHeadingIndices(headings)).toEqual([0, 1, 3]);
+
+    // Pure model: collapsing Storage Engine (index 1) hides WAL Recovery (index 2)
+    const collapsedModel = buildVisibleOutlineItems(headings, new Set([1]), "");
+    expect(collapsedModel.items.map((i) => i.heading.text)).toEqual([
+      "Architecture",
+      "Storage Engine",
+      "Network Layer",
+      "TLS Handshake",
+    ]);
+
+    // Pure model: searching "WAL" reveals Architecture -> Storage Engine (ancestor context) -> WAL Recovery (direct match)
+    const filteredModel = buildVisibleOutlineItems(headings, new Set([0, 1]), "wal");
+    expect(filteredModel.directMatchCount).toBe(1);
+    expect(
+      filteredModel.items.map((i) => ({
+        text: i.heading.text,
+        direct: i.isDirectMatch,
+        ancestor: i.isAncestorContext,
+      })),
+    ).toEqual([
+      { text: "Architecture", direct: false, ancestor: true },
+      { text: "Storage Engine", direct: false, ancestor: true },
+      { text: "WAL Recovery", direct: true, ancestor: false },
+    ]);
+
+    // Component interaction: collapse, search, keyboard Enter select, and Escape clear
+    useWorkspaceStore.setState({ headings, activeHeadingIndex: 0 });
+    const onSelect = vi.fn();
+    render(<Outline onSelectHeading={onSelect} />);
+
+    // Click collapse button on Storage Engine -> WAL Recovery disappears
+    fireEvent.click(document.querySelector('[data-outline-toggle="1"]')!);
+    expect(screen.queryByText("WAL Recovery")).toBeNull();
+
+    // Typing into Outline search overrides collapse, highlights match, and Enter jumps to matched heading
+    const searchInput = screen.getByTestId("outline-search-input");
+    fireEvent.change(searchInput, { target: { value: "TLS" } });
+    expect(screen.getByTestId("outline-match-count").textContent).toBe("1");
+    expect(document.querySelector("mark")?.textContent).toBe("TLS");
+    fireEvent.keyDown(searchInput, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ text: "TLS Handshake" }));
+
+    // Escape clears search cleanly
+    fireEvent.keyDown(searchInput, { key: "Escape" });
+    expect((searchInput as HTMLInputElement).value).toBe("");
+  });
+
+  it("renders Recent Files cards when no workspace folder is open, filters File Tree, and formats Typora-style dates & extensions", async () => {
+    const now = Date.UTC(2026, 11, 30, 12, 0, 0);
+    expect(formatRelativeArticleDate(now - 20_000, "en", now)).toBe("Just now");
+    expect(formatRelativeArticleDate(now - 4 * 86_400_000, "en", now)).toBe("4 days ago");
+    expect(formatRelativeArticleDate(now - 4 * 86_400_000, "zh-CN", now)).toBe("4 天前");
+    expect(formatRelativeArticleDate(Date.UTC(2024, 7, 18, 12, 0, 0), "en", now)).toBe(
+      "2024-08-18",
+    );
+    expect(splitFileNameAndExtension("oxidedb_rust_tauri_2.md")).toEqual({
+      stem: "oxidedb_rust_tauri_2",
+      ext: ".md",
+    });
+
+    // Tree filter prunes unmatched files and auto-expands matched ancestor directories
+    const filteredRows = filterAndFlattenFileTree(
+      {
+        path: "D:/vault",
+        name: "vault",
+        isDir: true,
+        children: [
+          { path: "D:/vault/other.md", name: "other.md", isDir: false },
+          {
+            path: "D:/vault/guides",
+            name: "guides",
+            isDir: true,
+            children: [{ path: "D:/vault/guides/release.md", name: "release.md", isDir: false }],
+          },
+        ],
+      },
+      "release",
+    );
+    expect(filteredRows.map((r) => r.node.name)).toEqual(["guides", "release.md"]);
+    expect(filteredRows[0].isExpanded).toBe(true);
+
+    // No workspace open + recent files present -> shows Recent Files cards instead of empty workspace wall
+    useRecentStore.setState({
+      files: [
+        {
+          path: "C:/Users/demo/Desktop/design-notes.md",
+          name: "design-notes.md",
+          lastOpenedMs: now - 3 * 86_400_000,
+        },
+      ],
+    });
+    render(<FileTree />);
+    await waitFor(() => {
+      expect(screen.getByText("design-notes")).toBeTruthy();
+      expect(screen.getByText("Desktop")).toBeTruthy();
+      expect(screen.getByText(".md")).toBeTruthy();
     });
   });
 

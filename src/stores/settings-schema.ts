@@ -22,6 +22,7 @@ export interface SyncedSettingsPayload {
   sidebarOpen: boolean;
   fileListViewMode: FileListViewMode;
   fileListSort: FileListSort;
+  fileListSortAsc: boolean;
   spellcheckEnabled: boolean;
   themeId: string;
   imageSaveStrategy: ImageSaveStrategy;
@@ -233,6 +234,14 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
     parse: (raw) => (raw === "mtime" || raw === "name" ? raw : undefined),
     toLocalString: identity,
     toStoreValue: identity,
+  },
+  fileListSortAsc: {
+    localKey: "taut.fileListSortAsc",
+    storeKey: "fileListSortAsc",
+    defaultValue: false,
+    parse: parseBoolean,
+    toLocalString: (v) => String(v),
+    toStoreValue: (v) => v,
   },
   spellcheckEnabled: {
     localKey: "taut.spellcheckEnabled",

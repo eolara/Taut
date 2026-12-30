@@ -148,6 +148,7 @@ export interface FileNode {
 export interface WorkspaceArticleMeta {
   path: string;
   relativePath: string;
+  parentFolder: string;
   fileName: string;
   title: string;
   excerpt: string;
@@ -305,6 +306,13 @@ export async function listWorkspaceArticles(root: string): Promise<WorkspaceArti
     return [];
   }
   return invoke<WorkspaceArticleMeta[]>("list_workspace_articles", { root });
+}
+
+export async function listRecentFileArticles(): Promise<WorkspaceArticleMeta[]> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+  return invoke<WorkspaceArticleMeta[]>("list_recent_file_articles");
 }
 
 export interface WatchFileResult {

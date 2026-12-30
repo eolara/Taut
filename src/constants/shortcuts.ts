@@ -65,6 +65,9 @@ export const SHORTCUTS = {
   // View
   sourceMode: "{mod}+/",
   showSidebar: "{mod}+Shift+L",
+  showOutline: "{mod}+Shift+1",
+  showFileList: "{mod}+Shift+2",
+  showFileTree: "{mod}+Shift+3",
 } as const satisfies Record<string, ShortcutSpec>;
 
 export type ShortcutId = keyof typeof SHORTCUTS;
@@ -455,6 +458,9 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     items: [
       { labelKey: "menu.sourceMode", shortcutId: "sourceMode" },
       { labelKey: "menu.showSidebar", shortcutId: "showSidebar" },
+      { labelKey: "menu.showOutline", shortcutId: "showOutline" },
+      { labelKey: "menu.showFileList", shortcutId: "showFileList" },
+      { labelKey: "menu.showFileTree", shortcutId: "showFileTree" },
     ],
   },
 ];
@@ -509,4 +515,7 @@ export const SHORTCUT_LABEL_KEYS: Readonly<Record<ShortcutId, TranslationKey>> =
   clearFormat: "menu.clearFormat",
   sourceMode: "menu.sourceMode",
   showSidebar: "menu.showSidebar",
+  showOutline: "menu.showOutline",
+  showFileList: "menu.showFileList",
+  showFileTree: "menu.showFileTree",
 };

@@ -23,6 +23,7 @@ import { exportPrintToPdf } from "@/services/export-actions";
 import { openNewWindow } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 type TranslateFn = (key: TranslationKey, params?: Record<string, string | number>) => string;
 
@@ -43,6 +44,9 @@ const APP_SHORTCUT_IDS: readonly ShortcutId[] = [
   "replace",
   "exportPdf",
   "showSidebar",
+  "showOutline",
+  "showFileList",
+  "showFileTree",
   "newWindow",
   "newDocument",
   "openFolder",
@@ -228,6 +232,26 @@ export function useGlobalShortcuts({
             event.preventDefault();
             event.stopPropagation();
             void toggleSidebarOpen();
+            return;
+          case "showOutline":
+            event.preventDefault();
+            event.stopPropagation();
+            useWorkspaceStore.getState().setActiveTab("outline");
+            void useSettingsStore.getState().setSidebarOpen(true);
+            return;
+          case "showFileList":
+            event.preventDefault();
+            event.stopPropagation();
+            useWorkspaceStore.getState().setActiveTab("files");
+            void useSettingsStore.getState().setFileListViewMode("articles");
+            void useSettingsStore.getState().setSidebarOpen(true);
+            return;
+          case "showFileTree":
+            event.preventDefault();
+            event.stopPropagation();
+            useWorkspaceStore.getState().setActiveTab("files");
+            void useSettingsStore.getState().setFileListViewMode("tree");
+            void useSettingsStore.getState().setSidebarOpen(true);
             return;
           case "newWindow":
             event.preventDefault();

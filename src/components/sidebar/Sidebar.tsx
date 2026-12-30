@@ -1,4 +1,4 @@
-import { FolderTree, ListTree, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -69,6 +69,8 @@ export function Sidebar({
     window.addEventListener("mouseup", handleUp);
   };
 
+  const isSearchActive = activeTab === "search";
+
   return (
     <aside
       aria-hidden={!open}
@@ -86,40 +88,64 @@ export function Sidebar({
     >
       {open && (
         <>
-          {/* Segmented Files / Outline / Search pill switcher */}
-          <div className="flex h-10 shrink-0 items-center px-2">
-            <div
-              className="flex w-full items-center gap-0.5 rounded-md p-0.5"
-              style={{
-                backgroundColor: "color-mix(in srgb, var(--taut-border) 28%, transparent)",
-              }}
-            >
+          {/* Typora-inspired minimalist underline header: Files | Outline + subtle Workspace Search icon */}
+          <div
+            className="flex h-10 shrink-0 items-stretch border-b px-2"
+            style={{ borderColor: "color-mix(in srgb, var(--taut-border) 68%, transparent)" }}
+          >
+            <div className="flex min-w-0 flex-1 items-stretch">
               {(
                 [
-                  { id: "files", icon: FolderTree, label: t("sidebar.tabFiles") },
-                  { id: "outline", icon: ListTree, label: t("sidebar.tabOutline") },
-                  { id: "search", icon: Search, label: t("sidebar.tabSearch") },
+                  { id: "files", label: t("sidebar.tabFiles") },
+                  { id: "outline", label: t("sidebar.tabOutline") },
                 ] as const
               ).map((tab) => {
-                const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
                 return (
                   <button
                     key={tab.id}
                     type="button"
+                    data-sidebar-tab={tab.id}
+                    aria-pressed={isActive}
                     onClick={() => setActiveTab(tab.id)}
                     style={{
-                      backgroundColor: isActive ? "var(--taut-bg)" : "transparent",
                       color: isActive ? "var(--taut-text)" : "var(--taut-text-muted)",
-                      boxShadow: isActive ? "0 1px 2px rgba(15, 23, 42, 0.08)" : "none",
                     }}
-                    className="flex flex-1 items-center justify-center gap-1 rounded-[5px] py-1 text-[11px] font-medium transition-all"
+                    className={`relative flex flex-1 items-center justify-center text-[12.5px] transition-colors ${
+                      isActive ? "font-semibold" : "font-normal opacity-80 hover:opacity-100"
+                    }`}
                   >
-                    <Icon className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">{tab.label}</span>
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-4 bottom-0 left-4 h-[2px] rounded-full"
+                        style={{ backgroundColor: "var(--taut-text)" }}
+                      />
+                    )}
                   </button>
                 );
               })}
+            </div>
+
+            <div className="flex shrink-0 items-center pl-1">
+              <button
+                type="button"
+                data-testid="sidebar-search-btn"
+                title={t("sidebar.searchWorkspaceBtn")}
+                aria-label={t("sidebar.searchWorkspaceBtn")}
+                aria-pressed={isSearchActive}
+                onClick={() => setActiveTab(isSearchActive ? "files" : "search")}
+                style={{
+                  color: isSearchActive ? "var(--taut-accent)" : "var(--taut-text-muted)",
+                  backgroundColor: isSearchActive
+                    ? "color-mix(in srgb, var(--taut-accent) 12%, transparent)"
+                    : undefined,
+                }}
+                className="flex h-7 w-7 items-center justify-center rounded-md transition-colors taut-hover"
+              >
+                <Search className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
 
@@ -139,7 +165,7 @@ export function Sidebar({
             aria-orientation="vertical"
             aria-label={t("sidebar.resizeAria")}
             onMouseDown={handleResizeStart}
-            className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize transition-colors hover:bg-[var(--taut-accent)]/40"
+            className="absolute top-0 right-0 bottom-0 w-1 cursor-col-resize transition-colors hover:bg-[var(--taut-accent)]/40"
           />
         </>
       )}

@@ -16,7 +16,8 @@ import {
   openUpdateDialogAndCheck,
 } from "@/services/updater-actions";
 import type { EditorMode } from "@/stores/editorStore";
-import type { SettingsTab } from "@/stores/settingsStore";
+import { useSettingsStore, type SettingsTab } from "@/stores/settingsStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 export type MenuGroupKey = "file" | "edit" | "paragraph" | "format" | "view" | "help";
 
@@ -486,6 +487,39 @@ export function buildMenuGroups(params: BuildMenuGroupsParams): MenuGroup[] {
           checked: sidebarOpen,
           action: () => runAction(onToggleSidebar),
         },
+        {
+          type: "item",
+          label: t("menu.showOutline"),
+          shortcut: sc("showOutline"),
+          action: () =>
+            runAction(() => {
+              useWorkspaceStore.getState().setActiveTab("outline");
+              void useSettingsStore.getState().setSidebarOpen(true);
+            }),
+        },
+        {
+          type: "item",
+          label: t("menu.showFileList"),
+          shortcut: sc("showFileList"),
+          action: () =>
+            runAction(() => {
+              useWorkspaceStore.getState().setActiveTab("files");
+              void useSettingsStore.getState().setFileListViewMode("articles");
+              void useSettingsStore.getState().setSidebarOpen(true);
+            }),
+        },
+        {
+          type: "item",
+          label: t("menu.showFileTree"),
+          shortcut: sc("showFileTree"),
+          action: () =>
+            runAction(() => {
+              useWorkspaceStore.getState().setActiveTab("files");
+              void useSettingsStore.getState().setFileListViewMode("tree");
+              void useSettingsStore.getState().setSidebarOpen(true);
+            }),
+        },
+        { type: "separator" },
         {
           type: "item",
           label: mode === "source" ? t("menu.wysiwygMode") : t("menu.sourceMode"),

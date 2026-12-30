@@ -85,5 +85,8 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 | :----------------------------------------------- | :------------------- | :------------------- |
 | Toggle Source Code Mode (WYSIWYG ↔ CodeMirror 6) | `Ctrl + /`           | `⌘ + /`              |
 | Toggle Sidebar (Files / Outline / Search)        | `Ctrl + Shift + L`   | `⌘ + Shift + L`      |
+| Outline Panel (Search & Collapsible Tree)        | `Ctrl + Shift + 1`   | `⌘ + Shift + 1`      |
+| Articles List View                               | `Ctrl + Shift + 2`   | `⌘ + Shift + 2`      |
+| File Tree View                                   | `Ctrl + Shift + 3`   | `⌘ + Shift + 3`      |
 | Toggle Focus Mode                                | View Menu / Titlebar | View Menu / Titlebar |
 | Toggle Typewriter Mode                           | View Menu / Titlebar | View Menu / Titlebar |

@@ -136,7 +136,8 @@ interface SettingsStoreState extends SyncedSettingsPayload {
   setSidebarOpen: (open: boolean) => Promise<void>;
   toggleSidebarOpen: () => Promise<void>;
   setFileListViewMode: (mode: FileListViewMode) => Promise<void>;
-  setFileListSort: (sort: FileListSort) => Promise<void>;
+  setFileListSort: (sort: FileListSort, asc?: boolean) => Promise<void>;
+  toggleFileListSortOrder: () => Promise<void>;
   setSpellcheckEnabled: (enabled: boolean) => Promise<void>;
   setThemeId: (themeId: string) => Promise<void>;
   setImageSaveStrategy: (strategy: ImageSaveStrategy) => Promise<void>;
@@ -258,7 +259,11 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
     setSidebarOpen: (sidebarOpen) => updateSynced({ sidebarOpen }),
     toggleSidebarOpen: () => get().setSidebarOpen(!get().sidebarOpen),
     setFileListViewMode: (fileListViewMode) => updateSynced({ fileListViewMode }),
-    setFileListSort: (fileListSort) => updateSynced({ fileListSort }),
+    setFileListSort: (fileListSort, asc) => {
+      const nextAsc = asc !== undefined ? asc : fileListSort === "name";
+      return updateSynced({ fileListSort, fileListSortAsc: nextAsc });
+    },
+    toggleFileListSortOrder: () => updateSynced({ fileListSortAsc: !get().fileListSortAsc }),
     setSpellcheckEnabled: (spellcheckEnabled) => updateSynced({ spellcheckEnabled }),
 
     setThemeId: async (rawThemeId) => {

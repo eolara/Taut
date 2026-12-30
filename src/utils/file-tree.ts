@@ -106,3 +106,51 @@ export function collectWorkspaceFiles(root: FileNode | null): WorkspaceFileItem[
   visit(root.children, "");
   return results;
 }
+
+/**
+ * Filters a workspace tree by case-insensitive filename/folder substring, pruning non-matching
+ * branches while returning flattened rows with every matching ancestor folder expanded.
+ */
+export function filterAndFlattenFileTree(root: FileNode | null, rawQuery: string): FlatTreeRow[] {
+  if (!root || !root.children) {
+    return [];
+  }
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) {
+    return [];
+  }
+
+  const prune = (nodes: FileNode[]): FileNode[] => {
+    const kept: FileNode[] = [];
+    for (const node of nodes) {
+      const selfMatches = node.name.toLowerCase().includes(query);
+      if (node.isDir) {
+        if (selfMatches) {
+          kept.push(node);
+        } else if (node.children && node.children.length > 0) {
+          const matchedChildren = prune(node.children);
+          if (matchedChildren.length > 0) {
+            kept.push({ ...node, children: matchedChildren });
+          }
+        }
+      } else if (selfMatches) {
+        kept.push(node);
+      }
+    }
+    return kept;
+  };
+
+  const prunedChildren = prune(root.children);
+  const rows: FlatTreeRow[] = [];
+  const visit = (nodes: FileNode[], depth: number) => {
+    for (const node of nodes) {
+      const hasKids = Boolean(node.isDir && node.children && node.children.length > 0);
+      rows.push({ node, depth, isExpanded: hasKids });
+      if (hasKids && node.children) {
+        visit(node.children, depth + 1);
+      }
+    }
+  };
+  visit(prunedChildren, 0);
+  return rows;
+}

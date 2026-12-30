@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Search, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { OutlineHeading } from "@/utils/outline";
+import { buildVisibleOutlineItems, collectCollapsibleHeadingIndices } from "@/utils/outline-tree";
 import { canDropOutlineSection, type SectionDropPlacement } from "@/utils/section-reorder";
 
 const ROW_HEIGHT = 28;
@@ -16,19 +18,92 @@ export interface OutlineProps {
   ) => void;
 }
 
+function renderHighlightedText(text: string, start: number, length: number) {
+  if (start < 0 || length <= 0) {
+    return text;
+  }
+  const before = text.slice(0, start);
+  const hit = text.slice(start, start + length);
+  const after = text.slice(start + length);
+  return (
+    <>
+      {before}
+      <mark
+        className="rounded-xs px-0.5 font-medium"
+        style={{
+          backgroundColor: "var(--taut-search-match-bg)",
+          color: "var(--taut-text)",
+        }}
+      >
+        {hit}
+      </mark>
+      {after}
+    </>
+  );
+}
+
 export function Outline({ onSelectHeading, onReorderSection }: OutlineProps) {
   const headings = useWorkspaceStore((s) => s.headings);
   const activeHeadingIndex = useWorkspaceStore((s) => s.activeHeadingIndex);
   const { t } = useI18n();
 
   const containerRef = useRef<HTMLElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(500);
+  const [query, setQuery] = useState("");
+  const [selectedMatchPos, setSelectedMatchPos] = useState(0);
+  const [collapsedSet, setCollapsedSet] = useState<Set<number>>(() => new Set());
   const [dragSourceIdx, setDragSourceIdx] = useState<number | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{
     targetIdx: number;
     placement: SectionDropPlacement;
   } | null>(null);
+
+  const isFiltering = query.trim().length > 0;
+
+  const collapsibleIndices = useMemo(() => collectCollapsibleHeadingIndices(headings), [headings]);
+
+  // Prune stale collapsed heading indices if document headings shrink.
+  useEffect(() => {
+    const valid = new Set(collapsibleIndices);
+    setCollapsedSet((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<number>();
+      for (const idx of prev) {
+        if (valid.has(idx)) {
+          next.add(idx);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [collapsibleIndices]);
+
+  const { items: visibleModel, directMatchCount } = useMemo(
+    () => buildVisibleOutlineItems(headings, collapsedSet, query),
+    [collapsedSet, headings, query],
+  );
+
+  const directMatchPositions = useMemo(() => {
+    if (!isFiltering) return [] as number[];
+    const list: number[] = [];
+    visibleModel.forEach((item, idx) => {
+      if (item.isDirectMatch) list.push(idx);
+    });
+    return list;
+  }, [isFiltering, visibleModel]);
+
+  useEffect(() => {
+    setSelectedMatchPos(0);
+    setScrollTop(0);
+    if (containerRef.current) {
+      containerRef.current.scrollTop = 0;
+    }
+  }, [query]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -43,6 +118,77 @@ export function Outline({ onSelectHeading, onReorderSection }: OutlineProps) {
     return () => observer.disconnect();
   }, [headings.length]);
 
+  const toggleCollapseHeading = (headingIndex: number) => {
+    setCollapsedSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(headingIndex)) {
+        next.delete(headingIndex);
+      } else {
+        next.add(headingIndex);
+      }
+      return next;
+    });
+  };
+
+  const allCollapsed =
+    collapsibleIndices.length > 0 && collapsibleIndices.every((idx) => collapsedSet.has(idx));
+
+  const toggleCollapseAll = () => {
+    if (allCollapsed) {
+      setCollapsedSet(new Set());
+    } else {
+      setCollapsedSet(new Set(collapsibleIndices));
+    }
+  };
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (query) {
+        setQuery("");
+      } else {
+        searchInputRef.current?.blur();
+      }
+      return;
+    }
+    if (directMatchPositions.length === 0) return;
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      const next = (selectedMatchPos + 1) % directMatchPositions.length;
+      setSelectedMatchPos(next);
+      const rowIdx = directMatchPositions[next];
+      if (containerRef.current) {
+        const targetTop = rowIdx * ROW_HEIGHT;
+        const viewTop = containerRef.current.scrollTop;
+        const viewBottom = viewTop + viewportHeight;
+        if (targetTop < viewTop || targetTop + ROW_HEIGHT > viewBottom) {
+          containerRef.current.scrollTop = Math.max(0, targetTop - ROW_HEIGHT * 2);
+        }
+      }
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      const next =
+        (selectedMatchPos - 1 + directMatchPositions.length) % directMatchPositions.length;
+      setSelectedMatchPos(next);
+      const rowIdx = directMatchPositions[next];
+      if (containerRef.current) {
+        const targetTop = rowIdx * ROW_HEIGHT;
+        const viewTop = containerRef.current.scrollTop;
+        if (targetTop < viewTop) {
+          containerRef.current.scrollTop = Math.max(0, targetTop - ROW_HEIGHT);
+        }
+      }
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      const rowIdx = directMatchPositions[selectedMatchPos] ?? directMatchPositions[0];
+      const chosen = visibleModel[rowIdx];
+      if (chosen) {
+        onSelectHeading(chosen.heading);
+      }
+    }
+  };
+
   if (headings.length === 0) {
     return (
       <div className="flex flex-1 items-center justify-center p-5 text-center text-xs opacity-60">
@@ -52,107 +198,230 @@ export function Outline({ onSelectHeading, onReorderSection }: OutlineProps) {
   }
 
   let minLevel = 6;
-  for (let i = 0; i < headings.length; i++) {
+  for (let i = 0; i < headings.length; i += 1) {
     if (headings[i].level < minLevel) minLevel = headings[i].level;
   }
 
-  const totalHeight = headings.length * ROW_HEIGHT;
+  const totalHeight = visibleModel.length * ROW_HEIGHT;
   const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN_ROWS);
   const endIndex = Math.min(
-    headings.length,
+    visibleModel.length,
     Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + OVERSCAN_ROWS,
   );
-  const visibleHeadings = headings.slice(startIndex, endIndex);
+  const renderedRows = visibleModel.slice(startIndex, endIndex);
 
-  const canDrag = Boolean(onReorderSection) && headings.length > 1;
+  const canDrag = Boolean(onReorderSection) && headings.length > 1 && !isFiltering;
+  const keyboardFocusedRowIdx =
+    isFiltering && directMatchPositions.length > 0
+      ? (directMatchPositions[selectedMatchPos] ?? -1)
+      : -1;
 
   return (
-    <nav
-      ref={containerRef}
-      aria-label={t("sidebar.tabOutline")}
-      onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-      className="min-h-0 flex-1 overflow-y-auto px-1.5 py-2"
-    >
-      <div className="relative w-full" style={{ height: totalHeight }}>
-        {visibleHeadings.map((heading, offset) => {
-          const rowIndex = startIndex + offset;
-          const isActive = heading.index === activeHeadingIndex;
-          const isDragging = dragSourceIdx === heading.index;
-          const showTopLine =
-            dropIndicator?.targetIdx === heading.index && dropIndicator.placement === "before";
-          const showBottomLine =
-            dropIndicator?.targetIdx === heading.index && dropIndicator.placement === "after";
-          const indentPx = Math.max(0, heading.level - minLevel) * 12 + 8;
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Typora-inspired outline search + expand/collapse all bar */}
+      <div
+        className="flex shrink-0 items-center gap-1 border-b px-2 py-1.5"
+        style={{ borderColor: "color-mix(in srgb, var(--taut-border) 65%, transparent)" }}
+      >
+        <div
+          className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 transition-colors"
+          style={{
+            backgroundColor: "var(--taut-bg)",
+            borderColor: "var(--taut-border)",
+          }}
+        >
+          <Search
+            className="h-3 w-3 shrink-0 opacity-55"
+            style={{ color: "var(--taut-text-muted)" }}
+          />
+          <input
+            ref={searchInputRef}
+            type="text"
+            data-testid="outline-search-input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            placeholder={t("outline.searchPlaceholder")}
+            aria-label={t("outline.searchPlaceholder")}
+            style={{ color: "var(--taut-text)" }}
+            className="min-w-0 flex-1 bg-transparent text-[11.5px] outline-none placeholder:opacity-55"
+          />
+          {isFiltering && (
+            <>
+              <span
+                data-testid="outline-match-count"
+                className="shrink-0 font-mono text-[10px] opacity-60"
+                style={{ color: "var(--taut-text-muted)" }}
+                title={t("outline.matchesCount", { count: directMatchCount })}
+              >
+                {directMatchCount}
+              </span>
+              <button
+                type="button"
+                aria-label={t("outline.clearSearch")}
+                title={t("outline.clearSearch")}
+                onClick={() => {
+                  setQuery("");
+                  searchInputRef.current?.focus();
+                }}
+                style={{ color: "var(--taut-text-muted)" }}
+                className="flex h-4 w-4 shrink-0 items-center justify-center rounded taut-hover"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </>
+          )}
+        </div>
 
-          return (
-            <button
-              key={`${heading.index}-${heading.line}`}
-              type="button"
-              draggable={canDrag}
-              data-outline-index={heading.index}
-              onDragStart={(e) => {
-                if (!canDrag) return;
-                setDragSourceIdx(heading.index);
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", String(heading.index));
-              }}
-              onDragOver={(e) => {
-                if (dragSourceIdx === null) return;
-                const rect = e.currentTarget.getBoundingClientRect();
-                const placement: SectionDropPlacement =
-                  e.clientY < rect.top + rect.height / 2 ? "before" : "after";
-                if (!canDropOutlineSection(headings, dragSourceIdx, heading.index, placement)) {
-                  setDropIndicator(null);
-                  return;
-                }
-                e.preventDefault();
-                e.dataTransfer.dropEffect = "move";
-                setDropIndicator({ targetIdx: heading.index, placement });
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (dragSourceIdx === null || !dropIndicator) {
-                  setDragSourceIdx(null);
-                  setDropIndicator(null);
-                  return;
-                }
-                const src = dragSourceIdx;
-                const { targetIdx, placement } = dropIndicator;
-                setDragSourceIdx(null);
-                setDropIndicator(null);
-                if (canDropOutlineSection(headings, src, targetIdx, placement)) {
-                  onReorderSection?.(src, targetIdx, placement);
-                }
-              }}
-              onDragEnd={() => {
-                setDragSourceIdx(null);
-                setDropIndicator(null);
-              }}
-              onClick={() => onSelectHeading(heading)}
-              style={{
-                position: "absolute",
-                top: rowIndex * ROW_HEIGHT,
-                left: 0,
-                right: 0,
-                height: ROW_HEIGHT,
-                paddingLeft: indentPx,
-                color: isActive ? "var(--taut-accent)" : "var(--taut-text)",
-                backgroundColor: isActive
-                  ? "color-mix(in srgb, var(--taut-accent) 12%, transparent)"
-                  : undefined,
-                borderTop: showTopLine ? "2px solid var(--taut-accent)" : undefined,
-                borderBottom: showBottomLine ? "2px solid var(--taut-accent)" : undefined,
-              }}
-              className={`block w-full truncate rounded px-2 text-left text-xs transition-colors ${
-                isActive ? "font-medium" : "opacity-80 taut-hover hover:opacity-100"
-              } ${isDragging ? "opacity-40" : ""}`}
-              title={canDrag ? `${heading.text} — ${t("outline.dragHint")}` : heading.text}
-            >
-              {heading.text}
-            </button>
-          );
-        })}
+        {collapsibleIndices.length > 0 && !isFiltering && (
+          <button
+            type="button"
+            data-testid="outline-collapse-all"
+            title={allCollapsed ? t("outline.expandAll") : t("outline.collapseAll")}
+            aria-label={allCollapsed ? t("outline.expandAll") : t("outline.collapseAll")}
+            onClick={toggleCollapseAll}
+            style={{ color: "var(--taut-text-muted)" }}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md taut-hover"
+          >
+            {allCollapsed ? (
+              <ChevronsUpDown className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronsDownUp className="h-3.5 w-3.5" />
+            )}
+          </button>
+        )}
       </div>
-    </nav>
+
+      {/* Heading tree viewport */}
+      <nav
+        ref={containerRef}
+        aria-label={t("sidebar.tabOutline")}
+        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+        className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5"
+      >
+        {visibleModel.length === 0 ? (
+          <div className="px-3 py-6 text-center text-xs opacity-60">{t("outline.noMatches")}</div>
+        ) : (
+          <div className="relative w-full" style={{ height: totalHeight }}>
+            {renderedRows.map((item, offset) => {
+              const rowIndex = startIndex + offset;
+              const { heading } = item;
+              const isActive = heading.index === activeHeadingIndex;
+              const isKeyboardFocus = rowIndex === keyboardFocusedRowIdx;
+              const isDragging = dragSourceIdx === heading.index;
+              const showTopLine =
+                dropIndicator?.targetIdx === heading.index && dropIndicator.placement === "before";
+              const showBottomLine =
+                dropIndicator?.targetIdx === heading.index && dropIndicator.placement === "after";
+              const indentPx = Math.max(0, heading.level - minLevel) * 12 + 4;
+
+              return (
+                <div
+                  key={`${heading.index}-${heading.line}`}
+                  draggable={canDrag}
+                  data-outline-index={heading.index}
+                  onDragStart={(e) => {
+                    if (!canDrag) return;
+                    setDragSourceIdx(heading.index);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", String(heading.index));
+                  }}
+                  onDragOver={(e) => {
+                    if (dragSourceIdx === null || !canDrag) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const placement: SectionDropPlacement =
+                      e.clientY < rect.top + rect.height / 2 ? "before" : "after";
+                    if (!canDropOutlineSection(headings, dragSourceIdx, heading.index, placement)) {
+                      setDropIndicator(null);
+                      return;
+                    }
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    setDropIndicator({ targetIdx: heading.index, placement });
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragSourceIdx === null || !dropIndicator) {
+                      setDragSourceIdx(null);
+                      setDropIndicator(null);
+                      return;
+                    }
+                    const src = dragSourceIdx;
+                    const { targetIdx, placement } = dropIndicator;
+                    setDragSourceIdx(null);
+                    setDropIndicator(null);
+                    if (canDropOutlineSection(headings, src, targetIdx, placement)) {
+                      onReorderSection?.(src, targetIdx, placement);
+                    }
+                  }}
+                  onDragEnd={() => {
+                    setDragSourceIdx(null);
+                    setDropIndicator(null);
+                  }}
+                  style={{
+                    position: "absolute",
+                    top: rowIndex * ROW_HEIGHT,
+                    left: 0,
+                    right: 0,
+                    height: ROW_HEIGHT,
+                    paddingLeft: indentPx,
+                    paddingRight: 6,
+                    color: isActive || isKeyboardFocus ? "var(--taut-accent)" : "var(--taut-text)",
+                    backgroundColor: isKeyboardFocus
+                      ? "color-mix(in srgb, var(--taut-accent) 16%, transparent)"
+                      : isActive
+                        ? "color-mix(in srgb, var(--taut-accent) 11%, transparent)"
+                        : undefined,
+                    borderTop: showTopLine ? "2px solid var(--taut-accent)" : undefined,
+                    borderBottom: showBottomLine ? "2px solid var(--taut-accent)" : undefined,
+                  }}
+                  className={`flex items-center gap-0.5 rounded text-xs transition-colors ${
+                    isActive || isKeyboardFocus
+                      ? "font-medium"
+                      : item.isAncestorContext
+                        ? "opacity-50 taut-hover hover:opacity-85"
+                        : "opacity-85 taut-hover hover:opacity-100"
+                  } ${isDragging ? "opacity-40" : ""}`}
+                >
+                  {item.hasChildren && !isFiltering ? (
+                    <button
+                      type="button"
+                      data-outline-toggle={heading.index}
+                      aria-label={t("outline.toggleSection")}
+                      aria-expanded={!item.isCollapsed}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleCollapseHeading(heading.index);
+                      }}
+                      style={{ color: "var(--taut-text-muted)" }}
+                      className="flex h-5 w-4 shrink-0 items-center justify-center rounded opacity-70 hover:opacity-100"
+                    >
+                      {item.isCollapsed ? (
+                        <ChevronRight className="h-3 w-3" />
+                      ) : (
+                        <ChevronDown className="h-3 w-3" />
+                      )}
+                    </button>
+                  ) : (
+                    <span className="w-4 shrink-0" aria-hidden="true" />
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => onSelectHeading(heading)}
+                    className={`min-w-0 flex-1 truncate py-1 text-left ${
+                      heading.level === minLevel && !item.isAncestorContext ? "font-medium" : ""
+                    }`}
+                    title={canDrag ? `${heading.text} — ${t("outline.dragHint")}` : heading.text}
+                  >
+                    {renderHighlightedText(heading.text, item.matchStart, item.matchLength)}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </nav>
+    </div>
   );
 }
