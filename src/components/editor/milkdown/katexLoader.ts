@@ -8,9 +8,11 @@ let katexLoaderPromise: Promise<KatexModule> | null = null;
  */
 export function loadKatex(): Promise<KatexModule> {
   if (!katexLoaderPromise) {
-    katexLoaderPromise = Promise.all([import("katex"), import("katex/dist/katex.min.css")]).then(
-      ([mod]) => mod.default,
-    );
+    katexLoaderPromise = Promise.all([
+      import("katex"),
+      import("katex/contrib/mhchem"),
+      import("katex/dist/katex.min.css"),
+    ]).then(([mod]) => mod.default);
   }
   return katexLoaderPromise;
 }

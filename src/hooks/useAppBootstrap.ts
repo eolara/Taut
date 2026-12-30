@@ -85,4 +85,17 @@ export function useAppBootstrap(): void {
       },
     });
   }, [settingsInitialized]);
+
+  // Listen for OS Light / Dark mode changes so follow-system theme switches live.
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = (event: MediaQueryListEvent) => {
+      void useSettingsStore.getState().syncSystemColorScheme(event.matches);
+    };
+    media.addEventListener("change", handleChange);
+    return () => media.removeEventListener("change", handleChange);
+  }, []);
 }

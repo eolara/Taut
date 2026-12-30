@@ -19,9 +19,13 @@ import {
 } from "@/services/tauri-api";
 import {
   applyActiveTheme,
+  detectSystemPrefersDark,
+  isDarkBuiltinThemeId,
+  isLightBuiltinThemeId,
   normalizeThemeId,
   resolveEditorFontFamilyCss,
   resolveEditorMonoFamilyCss,
+  resolveEffectiveThemeId,
   sanitizeFontFamilySetting,
 } from "@/services/theme-manager";
 import {
@@ -108,6 +112,14 @@ async function persistAndBroadcast(payload: SyncedSettingsPayload, locale: Local
 
 const initialSynced = readLocalSettings();
 const initialLocale = resolveLocale(initialSynced.localeSetting);
+const initialSystemPrefersDark = detectSystemPrefersDark();
+const initialEffectiveThemeId = resolveEffectiveThemeId({
+  themeId: initialSynced.themeId,
+  followSystemTheme: initialSynced.followSystemTheme,
+  lightThemeId: initialSynced.lightThemeId,
+  darkThemeId: initialSynced.darkThemeId,
+  systemPrefersDark: initialSystemPrefersDark,
+});
 
 applyDocumentLang(initialLocale);
 applyTypographyVars(
@@ -117,10 +129,11 @@ applyTypographyVars(
   initialSynced.editorFontFamily,
   initialSynced.editorMonoFamily,
 );
-void applyActiveTheme(initialSynced.themeId);
+void applyActiveTheme(initialEffectiveThemeId);
 
 interface SettingsStoreState extends SyncedSettingsPayload {
   locale: Locale;
+  systemPrefersDark: boolean;
   initialized: boolean;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
@@ -140,6 +153,10 @@ interface SettingsStoreState extends SyncedSettingsPayload {
   toggleFileListSortOrder: () => Promise<void>;
   setSpellcheckEnabled: (enabled: boolean) => Promise<void>;
   setThemeId: (themeId: string) => Promise<void>;
+  setFollowSystemTheme: (enabled: boolean) => Promise<void>;
+  setLightThemeId: (themeId: string) => Promise<void>;
+  setDarkThemeId: (themeId: string) => Promise<void>;
+  syncSystemColorScheme: (prefersDark: boolean) => Promise<void>;
   setImageSaveStrategy: (strategy: ImageSaveStrategy) => Promise<void>;
   setEditorFontSize: (fontSize: number) => Promise<void>;
   setEditorMaxWidth: (maxWidth: number) => Promise<void>;
@@ -213,7 +230,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
 
   return {
     ...initialSynced,
+    themeId: initialEffectiveThemeId,
     locale: initialLocale,
+    systemPrefersDark: initialSystemPrefersDark,
     initialized: false,
     settingsOpen: false,
     settingsTab: "general",
@@ -235,11 +254,20 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         resolved.editorFontFamily,
         resolved.editorMonoFamily,
       );
-      await applyActiveTheme(resolved.themeId);
-      writeLocalSettings(resolved);
+      const systemPrefersDark = detectSystemPrefersDark();
+      const effectiveThemeId = resolveEffectiveThemeId({
+        themeId: resolved.themeId,
+        followSystemTheme: resolved.followSystemTheme,
+        lightThemeId: resolved.lightThemeId,
+        darkThemeId: resolved.darkThemeId,
+        systemPrefersDark,
+      });
+      await applyActiveTheme(effectiveThemeId);
+      const normalizedResolved = { ...resolved, themeId: effectiveThemeId };
+      writeLocalSettings(normalizedResolved);
       void syncNativeLocale(locale).catch(() => undefined);
       void syncNativeMenuShortcuts(resolved.shortcutOverrides).catch(() => undefined);
-      set({ ...resolved, locale, initialized: true });
+      set({ ...normalizedResolved, locale, systemPrefersDark, initialized: true });
     },
 
     setLocaleSetting: async (localeSetting) => {
@@ -267,10 +295,92 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
     setSpellcheckEnabled: (spellcheckEnabled) => updateSynced({ spellcheckEnabled }),
 
     setThemeId: async (rawThemeId) => {
-      const themeId = normalizeThemeId(rawThemeId);
-      set({ themeId });
-      await applyActiveTheme(themeId);
+      const normalized = normalizeThemeId(rawThemeId);
+      const state = get();
+
+      if (state.followSystemTheme) {
+        if (isLightBuiltinThemeId(normalized)) {
+          await get().setLightThemeId(normalized);
+          return;
+        }
+        if (isDarkBuiltinThemeId(normalized)) {
+          await get().setDarkThemeId(normalized);
+          return;
+        }
+        // Selecting a custom CSS theme exits follow-system mode cleanly.
+        set({ themeId: normalized, followSystemTheme: false });
+        await applyActiveTheme(normalized);
+        await persistAndBroadcast(snapshotSynced(get()), get().locale);
+        return;
+      }
+
+      const patch: Partial<SyncedSettingsPayload> = { themeId: normalized };
+      if (isLightBuiltinThemeId(normalized)) {
+        patch.lightThemeId = normalized;
+      } else if (isDarkBuiltinThemeId(normalized)) {
+        patch.darkThemeId = normalized;
+      }
+      set(patch);
+      await applyActiveTheme(normalized);
       await persistAndBroadcast(snapshotSynced(get()), get().locale);
+    },
+
+    setFollowSystemTheme: async (followSystemTheme) => {
+      const state = get();
+      const systemPrefersDark = detectSystemPrefersDark();
+      const effectiveThemeId = resolveEffectiveThemeId({
+        themeId: state.themeId,
+        followSystemTheme,
+        lightThemeId: state.lightThemeId,
+        darkThemeId: state.darkThemeId,
+        systemPrefersDark,
+      });
+      set({ followSystemTheme, systemPrefersDark, themeId: effectiveThemeId });
+      await applyActiveTheme(effectiveThemeId);
+      await persistAndBroadcast(snapshotSynced(get()), get().locale);
+    },
+
+    setLightThemeId: async (rawThemeId) => {
+      const lightThemeId = normalizeThemeId(rawThemeId);
+      const state = get();
+      const nextThemeId =
+        state.followSystemTheme && !state.systemPrefersDark ? lightThemeId : state.themeId;
+      set({ lightThemeId, themeId: nextThemeId });
+      if (state.followSystemTheme && !state.systemPrefersDark) {
+        await applyActiveTheme(lightThemeId);
+      }
+      await persistAndBroadcast(snapshotSynced(get()), get().locale);
+    },
+
+    setDarkThemeId: async (rawThemeId) => {
+      const darkThemeId = normalizeThemeId(rawThemeId);
+      const state = get();
+      const nextThemeId =
+        state.followSystemTheme && state.systemPrefersDark ? darkThemeId : state.themeId;
+      set({ darkThemeId, themeId: nextThemeId });
+      if (state.followSystemTheme && state.systemPrefersDark) {
+        await applyActiveTheme(darkThemeId);
+      }
+      await persistAndBroadcast(snapshotSynced(get()), get().locale);
+    },
+
+    syncSystemColorScheme: async (prefersDark) => {
+      const state = get();
+      if (!state.followSystemTheme) {
+        if (state.systemPrefersDark !== prefersDark) {
+          set({ systemPrefersDark: prefersDark });
+        }
+        return;
+      }
+      const effectiveThemeId = resolveEffectiveThemeId({
+        themeId: state.themeId,
+        followSystemTheme: true,
+        lightThemeId: state.lightThemeId,
+        darkThemeId: state.darkThemeId,
+        systemPrefersDark: prefersDark,
+      });
+      set({ systemPrefersDark: prefersDark, themeId: effectiveThemeId });
+      await applyActiveTheme(effectiveThemeId);
     },
 
     setImageSaveStrategy: (imageSaveStrategy) => updateSynced({ imageSaveStrategy }),
@@ -437,9 +547,18 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         merged.editorFontFamily,
         merged.editorMonoFamily,
       );
-      void applyActiveTheme(merged.themeId);
-      writeLocalSettings(merged);
-      set({ ...merged, locale });
+      const systemPrefersDark = get().systemPrefersDark;
+      const effectiveThemeId = resolveEffectiveThemeId({
+        themeId: merged.themeId,
+        followSystemTheme: merged.followSystemTheme,
+        lightThemeId: merged.lightThemeId,
+        darkThemeId: merged.darkThemeId,
+        systemPrefersDark,
+      });
+      const finalMerged = { ...merged, themeId: effectiveThemeId };
+      void applyActiveTheme(effectiveThemeId);
+      writeLocalSettings(finalMerged);
+      set({ ...finalMerged, locale });
     },
 
     openSettings: (tab) =>

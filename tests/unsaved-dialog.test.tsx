@@ -20,15 +20,18 @@ describe("UnsavedChangesModal & dialogStore confirmation queue", () => {
   it("renders themed modal with filename, detail, and multi-tab progress badge, resolving save/discard/cancel cleanly", async () => {
     render(<UnsavedChangesModal />);
 
-    const pending = confirmUnsavedChanges({
-      title: "是否保存对文档的更改？",
-      fileName: "retest-report.md",
-      message: "是否保存对“retest-report.md”所做的更改？",
-      detail: "如果不保存，自上次保存以来的修改将会丢失。",
-      saveLabel: "保存",
-      discardLabel: "不保存",
-      cancelLabel: "取消",
-      progress: { current: 1, total: 3 },
+    let pending!: Promise<string>;
+    act(() => {
+      pending = confirmUnsavedChanges({
+        title: "是否保存对文档的更改？",
+        fileName: "retest-report.md",
+        message: "是否保存对“retest-report.md”所做的更改？",
+        detail: "如果不保存，自上次保存以来的修改将会丢失。",
+        saveLabel: "保存",
+        discardLabel: "不保存",
+        cancelLabel: "取消",
+        progress: { current: 1, total: 3 },
+      });
     });
 
     const modal = await screen.findByTestId("unsaved-changes-modal");
@@ -57,14 +60,17 @@ describe("UnsavedChangesModal & dialogStore confirmation queue", () => {
     render(<UnsavedChangesModal />);
 
     // 1. Escape -> cancel
-    const p1 = confirmUnsavedChanges({
-      title: "Save changes?",
-      fileName: "notes.md",
-      message: "Save notes.md?",
-      detail: "Changes will be lost.",
-      saveLabel: "Save",
-      discardLabel: "Don't Save",
-      cancelLabel: "Cancel",
+    let p1!: Promise<string>;
+    act(() => {
+      p1 = confirmUnsavedChanges({
+        title: "Save changes?",
+        fileName: "notes.md",
+        message: "Save notes.md?",
+        detail: "Changes will be lost.",
+        saveLabel: "Save",
+        discardLabel: "Don't Save",
+        cancelLabel: "Cancel",
+      });
     });
     await screen.findByTestId("unsaved-changes-modal");
     expect(screen.queryByTestId("unsaved-dialog-progress")).toBeNull();
@@ -72,26 +78,32 @@ describe("UnsavedChangesModal & dialogStore confirmation queue", () => {
     await expect(p1).resolves.toBe("cancel");
 
     // 2. Backdrop click -> cancel
-    const p2 = confirmUnsavedChanges({
-      title: "Save changes?",
-      fileName: "notes.md",
-      message: "Save notes.md?",
-      saveLabel: "Save",
-      discardLabel: "Don't Save",
-      cancelLabel: "Cancel",
+    let p2!: Promise<string>;
+    act(() => {
+      p2 = confirmUnsavedChanges({
+        title: "Save changes?",
+        fileName: "notes.md",
+        message: "Save notes.md?",
+        saveLabel: "Save",
+        discardLabel: "Don't Save",
+        cancelLabel: "Cancel",
+      });
     });
     const backdrop = await screen.findByTestId("unsaved-changes-modal");
     fireEvent.click(backdrop);
     await expect(p2).resolves.toBe("cancel");
 
     // 3. Discard button -> discard
-    const p3 = confirmUnsavedChanges({
-      title: "Save changes?",
-      fileName: "notes.md",
-      message: "Save notes.md?",
-      saveLabel: "Save",
-      discardLabel: "Don't Save",
-      cancelLabel: "Cancel",
+    let p3!: Promise<string>;
+    act(() => {
+      p3 = confirmUnsavedChanges({
+        title: "Save changes?",
+        fileName: "notes.md",
+        message: "Save notes.md?",
+        saveLabel: "Save",
+        discardLabel: "Don't Save",
+        cancelLabel: "Cancel",
+      });
     });
     await screen.findByTestId("unsaved-changes-modal");
     fireEvent.click(screen.getByTestId("unsaved-dialog-discard"));

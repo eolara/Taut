@@ -116,6 +116,10 @@ function ThemePreviewCard({
 export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProps) {
   const platform = useEditorStore((s) => s.platform);
   const themeId = useSettingsStore((s) => s.themeId);
+  const followSystemTheme = useSettingsStore((s) => s.followSystemTheme);
+  const lightThemeId = useSettingsStore((s) => s.lightThemeId);
+  const darkThemeId = useSettingsStore((s) => s.darkThemeId);
+  const systemPrefersDark = useSettingsStore((s) => s.systemPrefersDark);
   const editorFontSize = useSettingsStore((s) => s.editorFontSize);
   const editorMaxWidth = useSettingsStore((s) => s.editorMaxWidth);
   const editorLineHeight = useSettingsStore((s) => s.editorLineHeight);
@@ -124,6 +128,9 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
   const compactTitlebar = useSettingsStore((s) => s.compactTitlebar);
   const inlineSyntaxReveal = useSettingsStore((s) => s.inlineSyntaxReveal);
   const setThemeId = useSettingsStore((s) => s.setThemeId);
+  const setFollowSystemTheme = useSettingsStore((s) => s.setFollowSystemTheme);
+  const setLightThemeId = useSettingsStore((s) => s.setLightThemeId);
+  const setDarkThemeId = useSettingsStore((s) => s.setDarkThemeId);
   const setEditorFontSize = useSettingsStore((s) => s.setEditorFontSize);
   const setEditorMaxWidth = useSettingsStore((s) => s.setEditorMaxWidth);
   const setEditorLineHeight = useSettingsStore((s) => s.setEditorLineHeight);
@@ -137,15 +144,66 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
   return (
     <div className="space-y-5">
       <div className="space-y-3">
-        <div className="text-sm font-medium">{t("settings.themeBuiltinTitle")}</div>
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-0.5">
+            <div className="text-sm font-medium">{t("settings.themeBuiltinTitle")}</div>
+            <label htmlFor="taut-follow-system-theme-toggle" className="block text-xs font-medium">
+              {t("settings.followSystemThemeLabel")}
+            </label>
+            <p className="text-xs leading-relaxed" style={{ color: "var(--taut-text-muted)" }}>
+              {t("settings.followSystemThemeDesc")}
+            </p>
+          </div>
+
+          <button
+            id="taut-follow-system-theme-toggle"
+            type="button"
+            role="switch"
+            aria-checked={followSystemTheme}
+            data-testid="follow-system-theme-toggle"
+            onClick={() => void setFollowSystemTheme(!followSystemTheme)}
+            style={{
+              backgroundColor: followSystemTheme
+                ? "var(--taut-accent)"
+                : "rgba(148, 163, 184, 0.55)",
+            }}
+            className="relative mt-1 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+          >
+            <span
+              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                followSystemTheme ? "translate-x-4.5" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
 
         {/* Light themes */}
         <div className="space-y-1.5">
-          <div
-            className="text-[11px] font-medium tracking-wide uppercase"
-            style={{ color: "var(--taut-text-muted)" }}
-          >
-            {t("settings.themeGroupLight")}
+          <div className="flex items-center justify-between gap-2">
+            <div
+              className="text-[11px] font-medium tracking-wide uppercase"
+              style={{ color: "var(--taut-text-muted)" }}
+            >
+              {t("settings.themeGroupLight")}
+            </div>
+            {followSystemTheme && (
+              <span className="flex items-center gap-1.5 text-[11px]">
+                <span style={{ color: "var(--taut-text-muted)" }}>
+                  {t("settings.themeGroupLightPairHint")}
+                </span>
+                {!systemPrefersDark && (
+                  <span
+                    className="rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                    style={{
+                      backgroundColor: "color-mix(in srgb, var(--taut-accent) 14%, transparent)",
+                      color: "var(--taut-accent)",
+                    }}
+                  >
+                    {t("settings.themeGroupActiveNow")}
+                  </span>
+                )}
+              </span>
+            )}
           </div>
           <div className="grid grid-cols-3 gap-2.5">
             {LIGHT_THEMES.map((item) => (
@@ -153,8 +211,10 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
                 key={item.id}
                 item={item}
                 label={t(BUILTIN_THEME_LABELS[item.id])}
-                active={themeId === item.id}
-                onSelect={() => void setThemeId(item.id)}
+                active={followSystemTheme ? lightThemeId === item.id : themeId === item.id}
+                onSelect={() =>
+                  void (followSystemTheme ? setLightThemeId(item.id) : setThemeId(item.id))
+                }
               />
             ))}
           </div>
@@ -162,11 +222,31 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
 
         {/* Dark themes */}
         <div className="space-y-1.5">
-          <div
-            className="text-[11px] font-medium tracking-wide uppercase"
-            style={{ color: "var(--taut-text-muted)" }}
-          >
-            {t("settings.themeGroupDark")}
+          <div className="flex items-center justify-between gap-2">
+            <div
+              className="text-[11px] font-medium tracking-wide uppercase"
+              style={{ color: "var(--taut-text-muted)" }}
+            >
+              {t("settings.themeGroupDark")}
+            </div>
+            {followSystemTheme && (
+              <span className="flex items-center gap-1.5 text-[11px]">
+                <span style={{ color: "var(--taut-text-muted)" }}>
+                  {t("settings.themeGroupDarkPairHint")}
+                </span>
+                {systemPrefersDark && (
+                  <span
+                    className="rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                    style={{
+                      backgroundColor: "color-mix(in srgb, var(--taut-accent) 14%, transparent)",
+                      color: "var(--taut-accent)",
+                    }}
+                  >
+                    {t("settings.themeGroupActiveNow")}
+                  </span>
+                )}
+              </span>
+            )}
           </div>
           <div className="grid grid-cols-3 gap-2.5">
             {DARK_THEMES.map((item) => (
@@ -174,8 +254,10 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
                 key={item.id}
                 item={item}
                 label={t(BUILTIN_THEME_LABELS[item.id])}
-                active={themeId === item.id}
-                onSelect={() => void setThemeId(item.id)}
+                active={followSystemTheme ? darkThemeId === item.id : themeId === item.id}
+                onSelect={() =>
+                  void (followSystemTheme ? setDarkThemeId(item.id) : setThemeId(item.id))
+                }
               />
             ))}
           </div>

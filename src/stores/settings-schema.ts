@@ -25,6 +25,9 @@ export interface SyncedSettingsPayload {
   fileListSortAsc: boolean;
   spellcheckEnabled: boolean;
   themeId: string;
+  followSystemTheme: boolean;
+  lightThemeId: string;
+  darkThemeId: string;
   imageSaveStrategy: ImageSaveStrategy;
   editorFontSize: number;
   editorMaxWidth: number;
@@ -259,6 +262,33 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
       const parsed = parseNonEmptyString(raw);
       return parsed === "taut-light" ? "github" : parsed;
     },
+    toLocalString: (v) => v,
+    toStoreValue: (v) => v,
+  },
+  followSystemTheme: {
+    localKey: "taut.followSystemTheme",
+    storeKey: "followSystemTheme",
+    defaultValue: false,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: identity,
+  },
+  lightThemeId: {
+    localKey: "taut.lightThemeId",
+    storeKey: "lightThemeId",
+    defaultValue: "github",
+    parse: (raw) => {
+      const parsed = parseNonEmptyString(raw);
+      return parsed === "taut-light" ? "github" : parsed;
+    },
+    toLocalString: (v) => v,
+    toStoreValue: (v) => v,
+  },
+  darkThemeId: {
+    localKey: "taut.darkThemeId",
+    storeKey: "darkThemeId",
+    defaultValue: "nord",
+    parse: parseNonEmptyString,
     toLocalString: (v) => v,
     toStoreValue: (v) => v,
   },

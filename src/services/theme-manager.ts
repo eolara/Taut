@@ -3,6 +3,8 @@ import { readThemeCss } from "@/services/tauri-api";
 export type BuiltinThemeId = "github" | "lapis" | "academic" | "newsprint" | "taut-dark" | "nord";
 
 export const DEFAULT_THEME_ID: BuiltinThemeId = "github";
+export const DEFAULT_LIGHT_THEME_ID: BuiltinThemeId = "github";
+export const DEFAULT_DARK_THEME_ID: BuiltinThemeId = "nord";
 
 export type EditorFontPreset = "theme" | "sans" | "serif" | "lxgw";
 export type EditorMonoPreset = "default" | "jetbrains" | "cascadia" | "fira" | "system";
@@ -137,6 +139,9 @@ export const BUILTIN_THEMES: readonly BuiltinThemeOption[] = [
 ] as const;
 
 const BUILTIN_THEME_ID_SET = new Set<string>(BUILTIN_THEMES.map((t) => t.id));
+const LIGHT_BUILTIN_THEME_ID_SET = new Set<string>(
+  BUILTIN_THEMES.filter((t) => t.group === "light").map((t) => t.id),
+);
 const DARK_BUILTIN_THEME_ID_SET = new Set<string>(
   BUILTIN_THEMES.filter((t) => t.group === "dark").map((t) => t.id),
 );
@@ -161,8 +166,34 @@ export function isBuiltinThemeId(id: string): id is BuiltinThemeId {
   return BUILTIN_THEME_ID_SET.has(id);
 }
 
+export function isLightBuiltinThemeId(id: string | undefined | null): boolean {
+  return typeof id === "string" && LIGHT_BUILTIN_THEME_ID_SET.has(id);
+}
+
 export function isDarkBuiltinThemeId(id: string | undefined | null): boolean {
   return typeof id === "string" && DARK_BUILTIN_THEME_ID_SET.has(id);
+}
+
+export function detectSystemPrefersDark(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+export function resolveEffectiveThemeId(params: {
+  themeId: string;
+  followSystemTheme: boolean;
+  lightThemeId: string;
+  darkThemeId: string;
+  systemPrefersDark?: boolean;
+}): string {
+  if (!params.followSystemTheme) {
+    return normalizeThemeId(params.themeId);
+  }
+  const prefersDark = params.systemPrefersDark ?? detectSystemPrefersDark();
+  const chosen = prefersDark ? params.darkThemeId : params.lightThemeId;
+  return normalizeThemeId(chosen || (prefersDark ? DEFAULT_DARK_THEME_ID : DEFAULT_LIGHT_THEME_ID));
 }
 
 async function ensureBuiltinThemeCssLoaded(themeId: BuiltinThemeId): Promise<void> {

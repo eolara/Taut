@@ -213,6 +213,12 @@ export const en = {
   "settings.close": "Close",
   "settings.themeGroupLight": "Light",
   "settings.themeGroupDark": "Dark",
+  "settings.followSystemThemeLabel": "Follow System Light / Dark Mode",
+  "settings.followSystemThemeDesc":
+    "Automatically switch between your paired Light and Dark themes when your OS appearance changes.",
+  "settings.themeGroupLightPairHint": "Used in Light mode",
+  "settings.themeGroupDarkPairHint": "Used in Dark mode",
+  "settings.themeGroupActiveNow": "Active now",
   "settings.compactTitlebarLabel": "Minimalist Titlebar",
   "settings.compactTitlebarDesc":
     "Collapse the menu bar into a compact corner button for a distraction-free canvas.",

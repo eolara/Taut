@@ -4,6 +4,7 @@ import { Fragment, Slice } from "@milkdown/kit/prose/model";
 import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import { isInTable } from "@milkdown/kit/prose/tables";
 import type { EditorView } from "@milkdown/kit/prose/view";
+import { normalizeAiLatexDelimiters } from "./mathSyntax";
 import { buildProseMirrorTableFromGrid } from "./tableUtils";
 
 const smartPastePluginKey = new PluginKey("taut-smart-paste");
@@ -234,6 +235,8 @@ export function shouldParsePastedPlainMarkdown(plainText: string): boolean {
   if (listItems && listItems.length >= 2) return true;
   // Multi-line blockquote / GitHub callout
   if (/^>\s+\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/im.test(normalized)) return true;
+  // Display math block (`$$...$$`)
+  if (/^\s*\$\$\s*\n[\s\S]+?\n\s*\$\$\s*$/m.test(normalized)) return true;
 
   return false;
 }
@@ -351,19 +354,27 @@ export const smartPastePlugin: MilkdownPlugin = (ctx) => async () => {
           }
         }
 
-        // 3. Plain-text Markdown snippet (no HTML clipboard payload) -> parse via Milkdown parser.
-        if (!inTable && !html && plain && shouldParsePastedPlainMarkdown(plain)) {
-          try {
-            const parser = ctx.get(parserCtx);
-            const parsedDoc = parser(plain);
-            if (parsedDoc && parsedDoc.content.size > 0) {
-              event.preventDefault();
-              const tr = view.state.tr.replaceSelection(new Slice(parsedDoc.content, 0, 0));
-              view.dispatch(tr.scrollIntoView());
-              return true;
+        // 3. Plain-text Markdown or AI LaTeX snippet -> normalize `\(...\)`/`\[...\]` and parse via Milkdown.
+        if (!inTable && plain) {
+          const normalizedPlain = normalizeAiLatexDelimiters(plain);
+          const convertedAiLatex = normalizedPlain !== plain;
+          const shouldParse =
+            (convertedAiLatex && (!html || !/<table\b/i.test(html))) ||
+            (!html && shouldParsePastedPlainMarkdown(normalizedPlain));
+
+          if (shouldParse) {
+            try {
+              const parser = ctx.get(parserCtx);
+              const parsedDoc = parser(normalizedPlain);
+              if (parsedDoc && parsedDoc.content.size > 0) {
+                event.preventDefault();
+                const tr = view.state.tr.replaceSelection(new Slice(parsedDoc.content, 0, 0));
+                view.dispatch(tr.scrollIntoView());
+                return true;
+              }
+            } catch {
+              // Fall back cleanly to default paste on parse edge cases.
             }
-          } catch {
-            // Fall back cleanly to default paste on parse edge cases.
           }
         }
 
