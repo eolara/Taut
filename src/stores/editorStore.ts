@@ -116,6 +116,7 @@ interface EditorStoreState {
   switchTab: (tabId: string) => void;
   cycleTab: (delta: -1 | 1) => void;
   closeTab: (tabId: string) => void;
+  closeTabs: (tabIds: string[], preferActiveTabId?: string) => void;
   reorderTabs: (fromId: string, toId: string) => void;
   popClosedTab: () => ClosedTabRecord | null;
   pushClosedTabBack: (record: ClosedTabRecord) => void;
@@ -481,6 +482,64 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       }
 
       const nextActive = remaining[Math.min(idx, remaining.length - 1)];
+      return {
+        tabs: remaining,
+        closedTabs: nextClosedTabs,
+        ...projectTabToActiveFields(nextActive),
+        documentVersion: state.documentVersion + 1,
+      };
+    });
+  },
+
+  closeTabs: (tabIds, preferActiveTabId) => {
+    if (tabIds.length === 0) return;
+    const toCloseSet = new Set(tabIds);
+    if (toCloseSet.has(get().activeTabId)) {
+      const flush = flushActiveWysiwygEditor(get().activeTabId);
+      if (!flush.ok) {
+        set({ notice: { kind: "error", text: getSyncFlushErrorMessage(flush.error) } });
+        return;
+      }
+    }
+    set((state) => {
+      const closingTabs = state.tabs.filter((t) => toCloseSet.has(t.id));
+      if (closingTabs.length === 0) return state;
+      clearPendingMetricsTimer();
+
+      let nextClosedTabs = state.closedTabs;
+      for (const closing of closingTabs) {
+        nextClosedTabs = pushClosedTabRecord(nextClosedTabs, closing);
+      }
+
+      const remaining = state.tabs.filter((t) => !toCloseSet.has(t.id));
+      if (remaining.length === 0) {
+        const osEnding: LineEnding = state.platform === "windows" ? "crlf" : "lf";
+        const blank = createBlankTab(osEnding);
+        return {
+          tabs: [blank],
+          closedTabs: nextClosedTabs,
+          ...projectTabToActiveFields(blank),
+          documentVersion: state.documentVersion + 1,
+        };
+      }
+
+      const preferred =
+        preferActiveTabId !== undefined
+          ? remaining.find((t) => t.id === preferActiveTabId)
+          : undefined;
+      const activeSurvives = !toCloseSet.has(state.activeTabId);
+
+      if (preferred && preferred.id === state.activeTabId) {
+        return { tabs: remaining, closedTabs: nextClosedTabs };
+      }
+      if (!preferred && activeSurvives) {
+        return { tabs: remaining, closedTabs: nextClosedTabs };
+      }
+
+      const activeIdx = state.tabs.findIndex((t) => t.id === state.activeTabId);
+      const fallbackIdx = activeIdx === -1 ? 0 : Math.min(activeIdx, remaining.length - 1);
+      const nextActive = preferred ?? remaining[fallbackIdx];
+
       return {
         tabs: remaining,
         closedTabs: nextClosedTabs,

@@ -192,3 +192,30 @@ export function reorderTabList(tabs: DocumentTab[], fromId: string, toId: string
   next.splice(toIdx, 0, moved);
   return next;
 }
+
+export type TabCloseScope = "self" | "others" | "left" | "right" | "saved" | "all";
+
+export function getTabIdsForCloseScope(
+  tabs: readonly DocumentTab[],
+  anchorTabId: string,
+  scope: TabCloseScope,
+): string[] {
+  const idx = tabs.findIndex((t) => t.id === anchorTabId);
+  if (idx === -1 && scope !== "saved" && scope !== "all") {
+    return [];
+  }
+  switch (scope) {
+    case "self":
+      return [anchorTabId];
+    case "others":
+      return tabs.filter((t) => t.id !== anchorTabId).map((t) => t.id);
+    case "left":
+      return tabs.slice(0, idx).map((t) => t.id);
+    case "right":
+      return tabs.slice(idx + 1).map((t) => t.id);
+    case "saved":
+      return tabs.filter((t) => !t.isDirty).map((t) => t.id);
+    case "all":
+      return tabs.map((t) => t.id);
+  }
+}

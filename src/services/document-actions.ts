@@ -17,6 +17,7 @@ import {
 import { useEditorStore } from "@/stores/editorStore";
 import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { getTabIdsForCloseScope, type TabCloseScope } from "@/stores/tab-helpers";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { flushActiveWysiwygEditor } from "@/stores/wysiwyg-sync";
 
@@ -397,6 +398,76 @@ export async function closeTabWithGuard(tabId: string, t: TranslateFn): Promise<
   useEditorStore.getState().closeTab(tabId);
   syncOpenTabWatchers();
   return true;
+}
+
+export async function closeTabsWithGuard(
+  tabIds: string[],
+  t: TranslateFn,
+  options?: { preferActiveTabId?: string },
+): Promise<boolean> {
+  if (tabIds.length === 0) return true;
+
+  const currentActiveTabId = useEditorStore.getState().activeTabId;
+  const flush = flushActiveWysiwygEditor(currentActiveTabId);
+  if (!flush.ok) {
+    reportFlushFailure(currentActiveTabId, flush.error, t);
+    return false;
+  }
+
+  const targetSet = new Set(tabIds);
+  const snapshot = useEditorStore.getState();
+  const originalActiveTabId = snapshot.activeTabId;
+  const confirmedIds = snapshot.tabs.filter((tab) => targetSet.has(tab.id)).map((tab) => tab.id);
+  if (confirmedIds.length === 0) return true;
+
+  // Confirm every dirty tab upfront so cancelling any prompt aborts the batch cleanly
+  // without silently closing other tabs behind the user's back.
+  for (const tabId of confirmedIds) {
+    const liveTab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
+    if (!liveTab || !liveTab.isDirty) continue;
+    if (useEditorStore.getState().activeTabId !== tabId) {
+      useEditorStore.getState().switchTab(tabId);
+    }
+    const canClose = await confirmDiscardIfDirty(t, tabId);
+    if (!canClose) {
+      return false;
+    }
+  }
+
+  const preferActive =
+    options?.preferActiveTabId ??
+    (!targetSet.has(originalActiveTabId) ? originalActiveTabId : undefined);
+
+  useEditorStore.getState().closeTabs(confirmedIds, preferActive);
+  syncOpenTabWatchers();
+  return true;
+}
+
+export async function closeTabsByScopeWithGuard(
+  anchorTabId: string,
+  scope: TabCloseScope,
+  t: TranslateFn,
+): Promise<boolean> {
+  const currentActiveTabId = useEditorStore.getState().activeTabId;
+  const flush = flushActiveWysiwygEditor(currentActiveTabId);
+  if (!flush.ok) {
+    reportFlushFailure(currentActiveTabId, flush.error, t);
+    return false;
+  }
+
+  const tabs = useEditorStore.getState().tabs;
+  const tabIds = getTabIdsForCloseScope(tabs, anchorTabId, scope);
+  if (tabIds.length === 0) return true;
+
+  const targetSet = new Set(tabIds);
+  const preferActiveTabId =
+    scope === "others" || scope === "left" || scope === "right"
+      ? !targetSet.has(currentActiveTabId)
+        ? currentActiveTabId
+        : anchorTabId
+      : undefined;
+
+  return closeTabsWithGuard(tabIds, t, { preferActiveTabId });
 }
 
 export async function confirmCloseWindowWithDirtyTabs(t: TranslateFn): Promise<boolean> {

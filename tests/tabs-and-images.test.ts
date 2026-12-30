@@ -10,6 +10,7 @@ import {
 } from "@/services/asset-url";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { getTabIdsForCloseScope } from "@/stores/tab-helpers";
 
 describe("Multi-tab document lifecycle & image width utilities", () => {
   beforeEach(() => {
@@ -122,6 +123,78 @@ describe("Multi-tab document lifecycle & image width utilities", () => {
     expect(useSettingsStore.getState().openFilesInNewTab).toBe(false);
     await useSettingsStore.getState().setOpenFilesInNewTab(true);
     expect(useSettingsStore.getState().openFilesInNewTab).toBe(true);
+  });
+
+  it("computes close scopes and batch-closes tabs atomically while preserving active focus and history", () => {
+    const load = (name: string) => {
+      useEditorStore.getState().loadDocument(
+        {
+          path: `D:/docs/${name}`,
+          fileName: name,
+          content: `# ${name}\n`,
+          mtimeMs: 1,
+          lineEnding: "lf",
+          hasBom: false,
+          assetToken: `tok-${name}`,
+        },
+        { openInNewTab: true },
+      );
+    };
+
+    load("a.md");
+    load("b.md");
+    useEditorStore.getState().updateContent("# b dirty\n");
+    load("c.md");
+    load("d.md");
+    load("e.md");
+
+    const tabs = useEditorStore.getState().tabs;
+    expect(tabs.map((t) => t.title)).toEqual(["a.md", "b.md", "c.md", "d.md", "e.md"]);
+    const [tabA, tabB, tabC, tabD, tabE] = tabs;
+
+    expect(getTabIdsForCloseScope(tabs, tabA.id, "left")).toEqual([]);
+    expect(getTabIdsForCloseScope(tabs, tabE.id, "right")).toEqual([]);
+    expect(getTabIdsForCloseScope(tabs, tabC.id, "left")).toEqual([tabA.id, tabB.id]);
+    expect(getTabIdsForCloseScope(tabs, tabC.id, "right")).toEqual([tabD.id, tabE.id]);
+    expect(getTabIdsForCloseScope(tabs, tabC.id, "others")).toEqual([
+      tabA.id,
+      tabB.id,
+      tabD.id,
+      tabE.id,
+    ]);
+    expect(getTabIdsForCloseScope(tabs, tabC.id, "saved")).toEqual([
+      tabA.id,
+      tabC.id,
+      tabD.id,
+      tabE.id,
+    ]);
+    expect(getTabIdsForCloseScope(tabs, tabC.id, "all")).toEqual(tabs.map((t) => t.id));
+    expect(getTabIdsForCloseScope(tabs, "missing-id", "left")).toEqual([]);
+
+    // Active tab is tabE; closing tabs to the left of tabC (a, b) keeps tabE active with zero documentVersion bump
+    const docVersionBefore = useEditorStore.getState().documentVersion;
+    useEditorStore.getState().closeTabs([tabA.id, tabB.id]);
+    expect(useEditorStore.getState().tabs.map((t) => t.title)).toEqual(["c.md", "d.md", "e.md"]);
+    expect(useEditorStore.getState().activeTabId).toBe(tabE.id);
+    expect(useEditorStore.getState().documentVersion).toBe(docVersionBefore);
+    // Most recently pushed closed tab is b.md, followed by a.md
+    expect(
+      useEditorStore
+        .getState()
+        .closedTabs.slice(0, 2)
+        .map((r) => r.title),
+    ).toEqual(["b.md", "a.md"]);
+
+    // Closing others relative to inactive tabC activates preferred tabC
+    useEditorStore.getState().closeTabs([tabD.id, tabE.id], tabC.id);
+    expect(useEditorStore.getState().tabs.map((t) => t.title)).toEqual(["c.md"]);
+    expect(useEditorStore.getState().activeTabId).toBe(tabC.id);
+
+    // Closing all remaining tabs creates a fresh blank untitled tab
+    useEditorStore.getState().closeTabs([tabC.id]);
+    expect(useEditorStore.getState().tabs.length).toBe(1);
+    expect(useEditorStore.getState().tabs[0].filePath).toBeNull();
+    expect(useEditorStore.getState().content).toBe("");
   });
 
   it("parses, updates, renders, and round-trips Markdown image display width presets cleanly", async () => {
