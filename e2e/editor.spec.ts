@@ -479,12 +479,15 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(page.locator(".ProseMirror")).toContainText("TabThreeGamma");
     await expect(page.locator(".ProseMirror")).not.toContainText("TabTwoAlpha");
 
-    // Append in Tab 3 and immediately close Tab 3 via Ctrl+W (auto-accept browser confirm dialog)
+    // Append in Tab 3 and immediately close Tab 3 via Ctrl+W -> confirm via in-app UnsavedChangesModal
     await page.locator(".ProseMirror").click();
     await page.keyboard.press("End");
     await page.keyboard.type(" DeltaThree");
-    page.once("dialog", (dialog) => void dialog.accept());
     await page.keyboard.press("Control+w");
+    const unsavedModal = page.getByTestId("unsaved-changes-modal");
+    await expect(unsavedModal).toBeVisible();
+    await unsavedModal.getByTestId("unsaved-dialog-discard").click();
+    await expect(unsavedModal).toBeHidden();
     await expect(page.getByRole("tab")).toHaveCount(2);
 
     // Tab 2 must remain intact after closing Tab 3
