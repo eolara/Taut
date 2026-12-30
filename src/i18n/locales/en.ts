@@ -296,6 +296,7 @@ export const en = {
   "tree.copyRelativePath": "Copy Relative Path",
   "tree.copiedRelativePath": "Copied relative path",
   "tree.revealInExplorer": "Reveal in File Manager",
+  "tree.showHiddenFiles": "Show Hidden Files",
   "tree.moveToTrash": "Move to Trash",
   "tree.viewTree": "File Tree View",
   "tree.viewArticles": "Articles List View",

@@ -33,6 +33,7 @@ const BLOCK_HTML_TAG_RE =
 
 export interface RawHtmlViewOptions {
   getAssetToken: () => string | null;
+  getRootAssetToken?: () => string | null;
   getPlatform: () => Platform;
 }
 
@@ -52,11 +53,12 @@ function hydrateRawHtmlAssets(
   root: HTMLElement,
   assetToken: string | null,
   platform: Platform,
+  rootAssetToken: string | null,
 ): void {
   root.querySelectorAll<HTMLImageElement>("img[src]").forEach((img) => {
     const rawSrc = img.getAttribute("src") ?? "";
     img.dataset.rawSrc = rawSrc;
-    const resolved = resolveAssetUrl(rawSrc, assetToken, platform);
+    const resolved = resolveAssetUrl(rawSrc, assetToken, platform, rootAssetToken);
     if (resolved !== rawSrc) {
       img.setAttribute("src", resolved);
     }
@@ -65,7 +67,7 @@ function hydrateRawHtmlAssets(
   root.querySelectorAll<HTMLSourceElement>("source[srcset]").forEach((source) => {
     const rawSrcset = source.getAttribute("srcset") ?? "";
     source.dataset.rawSrcset = rawSrcset;
-    const resolved = resolveSrcset(rawSrcset, assetToken, platform);
+    const resolved = resolveSrcset(rawSrcset, assetToken, platform, rootAssetToken);
     if (resolved !== rawSrcset) {
       source.setAttribute("srcset", resolved);
     }
@@ -101,6 +103,7 @@ export function createRawHtmlViewPlugin(options?: RawHtmlViewOptions): MilkdownP
             wrapper,
             options?.getAssetToken() ?? null,
             options?.getPlatform() ?? "web",
+            options?.getRootAssetToken?.() ?? null,
           );
         } else {
           wrapper.textContent = rawValue.startsWith("<!--") ? "<!-- comment -->" : "[HTML]";

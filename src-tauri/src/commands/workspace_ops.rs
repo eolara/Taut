@@ -72,8 +72,11 @@ fn is_supported_note_file(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn should_skip_entry_name(name: &str) -> bool {
-    name.starts_with('.') || IGNORED_NAMES.contains(&name)
+fn should_skip_entry_name(name: &str, include_hidden: bool) -> bool {
+    if IGNORED_NAMES.contains(&name) {
+        return true;
+    }
+    !include_hidden && name.starts_with('.')
 }
 
 pub fn validate_entry_name(name: &str) -> Result<String, String> {
@@ -126,7 +129,15 @@ pub fn validate_entry_name(name: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
+#[cfg(test)]
 pub fn scan_workspace_tree(dir: &Path) -> Result<FileNode, String> {
+    scan_workspace_tree_with_options(dir, false)
+}
+
+pub fn scan_workspace_tree_with_options(
+    dir: &Path,
+    include_hidden: bool,
+) -> Result<FileNode, String> {
     let canonical = dir
         .canonicalize()
         .map_err(|e| format!("Failed to canonicalize workspace directory: {e}"))?;
@@ -135,13 +146,14 @@ pub fn scan_workspace_tree(dir: &Path) -> Result<FileNode, String> {
     }
 
     let mut total_nodes = 0usize;
-    scan_dir_recursive(&canonical, 0, &mut total_nodes)
+    scan_dir_recursive(&canonical, 0, &mut total_nodes, include_hidden)
 }
 
 fn scan_dir_recursive(
     canonical_dir: &Path,
     depth: usize,
     total_nodes: &mut usize,
+    include_hidden: bool,
 ) -> Result<FileNode, String> {
     let name = canonical_dir
         .file_name()
@@ -162,7 +174,7 @@ fn scan_dir_recursive(
                 continue;
             };
 
-            if should_skip_entry_name(&entry_name) {
+            if should_skip_entry_name(&entry_name, include_hidden) {
                 continue;
             }
 
@@ -180,7 +192,9 @@ fn scan_dir_recursive(
 
             if file_type.is_dir() {
                 *total_nodes += 1;
-                if let Ok(child_dir) = scan_dir_recursive(&child_path, depth + 1, total_nodes) {
+                if let Ok(child_dir) =
+                    scan_dir_recursive(&child_path, depth + 1, total_nodes, include_hidden)
+                {
                     children.push(child_dir);
                 }
             } else if file_type.is_file() && is_supported_note_file(&child_path) {
@@ -446,6 +460,7 @@ pub async fn open_workspace(
     state: State<'_, AppState>,
     watcher: State<'_, WatcherManager>,
     path: String,
+    include_hidden: Option<bool>,
 ) -> Result<FileNode, String> {
     let root = PathBuf::from(&path);
     if !state.is_path_authorized(&root) {
@@ -455,9 +470,10 @@ pub async fn open_workspace(
     let canonical = root
         .canonicalize()
         .map_err(|e| format!("Failed to resolve workspace directory: {e}"))?;
+    let show_hidden = include_hidden.unwrap_or(false);
     let tree = tokio::task::spawn_blocking({
         let scan_root = canonical.clone();
-        move || scan_workspace_tree(&scan_root)
+        move || scan_workspace_tree_with_options(&scan_root, show_hidden)
     })
     .await
     .map_err(|e| format!("Workspace scan task failed: {e}"))??;
@@ -471,13 +487,15 @@ pub async fn open_workspace(
 pub async fn refresh_workspace_tree(
     state: State<'_, AppState>,
     root: String,
+    include_hidden: Option<bool>,
 ) -> Result<FileNode, String> {
     let root_path = PathBuf::from(&root);
     if !state.is_path_authorized(&root_path) {
         return Err("Access denied: workspace folder is outside authorized scope".to_string());
     }
+    let show_hidden = include_hidden.unwrap_or(false);
 
-    tokio::task::spawn_blocking(move || scan_workspace_tree(&root_path))
+    tokio::task::spawn_blocking(move || scan_workspace_tree_with_options(&root_path, show_hidden))
         .await
         .map_err(|e| format!("Workspace refresh task failed: {e}"))?
 }
@@ -793,6 +811,7 @@ fn collect_articles_recursive(
     root: &Path,
     dir: &Path,
     depth: usize,
+    include_hidden: bool,
     out: &mut Vec<WorkspaceArticleMeta>,
 ) {
     if depth >= MAX_TREE_DEPTH || out.len() >= MAX_ARTICLES {
@@ -808,7 +827,7 @@ fn collect_articles_recursive(
         let Some(entry_name) = entry.file_name().to_str().map(ToOwned::to_owned) else {
             continue;
         };
-        if should_skip_entry_name(&entry_name) {
+        if should_skip_entry_name(&entry_name, include_hidden) {
             continue;
         }
         let Ok(file_type) = entry.file_type() else {
@@ -819,7 +838,7 @@ fn collect_articles_recursive(
         }
         let child_path = dir.join(&entry_name);
         if file_type.is_dir() {
-            collect_articles_recursive(root, &child_path, depth + 1, out);
+            collect_articles_recursive(root, &child_path, depth + 1, include_hidden, out);
         } else if file_type.is_file() && is_supported_note_file(&child_path) {
             let head = read_head_utf8(&child_path);
             let (title, excerpt) = extract_article_title_and_excerpt(&head, &entry_name);
@@ -841,7 +860,15 @@ fn collect_articles_recursive(
     }
 }
 
+#[cfg(test)]
 pub fn list_workspace_articles_inner(dir: &Path) -> Result<Vec<WorkspaceArticleMeta>, String> {
+    list_workspace_articles_with_options(dir, false)
+}
+
+pub fn list_workspace_articles_with_options(
+    dir: &Path,
+    include_hidden: bool,
+) -> Result<Vec<WorkspaceArticleMeta>, String> {
     let canonical = dir
         .canonicalize()
         .map_err(|e| format!("Failed to canonicalize workspace directory: {e}"))?;
@@ -849,7 +876,7 @@ pub fn list_workspace_articles_inner(dir: &Path) -> Result<Vec<WorkspaceArticleM
         return Err("Workspace path is not a directory".to_string());
     }
     let mut articles = Vec::new();
-    collect_articles_recursive(&canonical, &canonical, 0, &mut articles);
+    collect_articles_recursive(&canonical, &canonical, 0, include_hidden, &mut articles);
     articles.sort_by(|a, b| {
         b.mtime_ms
             .cmp(&a.mtime_ms)
@@ -896,14 +923,18 @@ pub fn build_articles_for_paths(paths: &[PathBuf]) -> Vec<WorkspaceArticleMeta> 
 pub async fn list_workspace_articles(
     state: State<'_, AppState>,
     root: String,
+    include_hidden: Option<bool>,
 ) -> Result<Vec<WorkspaceArticleMeta>, String> {
     let root_path = PathBuf::from(root);
     if !state.is_path_authorized(&root_path) {
         return Err("Access denied: workspace root is outside authorized scope".to_string());
     }
-    tokio::task::spawn_blocking(move || list_workspace_articles_inner(&root_path))
-        .await
-        .map_err(|e| format!("Workspace article scan failed: {e}"))?
+    let show_hidden = include_hidden.unwrap_or(false);
+    tokio::task::spawn_blocking(move || {
+        list_workspace_articles_with_options(&root_path, show_hidden)
+    })
+    .await
+    .map_err(|e| format!("Workspace article scan failed: {e}"))?
 }
 
 #[tauri::command]
@@ -945,6 +976,43 @@ mod tests {
         assert_eq!(names, vec!["Alpha", "zeta", "readme.md"]);
         assert!(children[0].is_dir);
         assert_eq!(children[0].children.as_ref().unwrap()[0].name, "note.md");
+    }
+
+    #[test]
+    fn scans_hidden_dotfiles_only_when_enabled_while_still_excluding_vcs_dirs() {
+        let dir = tempdir().expect("create tempdir");
+        fs::create_dir_all(dir.path().join(".git")).expect("create .git");
+        fs::create_dir_all(dir.path().join(".github")).expect("create .github");
+        fs::write(dir.path().join(".github/contributing.md"), "# Guide").expect("write gh md");
+        fs::write(dir.path().join(".notes.md"), "# Hidden Note").expect("write hidden note");
+        fs::write(dir.path().join("visible.md"), "# Visible").expect("write visible");
+
+        // Default (include_hidden = false): hides .github and .notes.md
+        let default_tree = scan_workspace_tree_with_options(dir.path(), false).expect("default");
+        let default_names: Vec<_> = default_tree
+            .children
+            .unwrap()
+            .iter()
+            .map(|n| n.name.as_str().to_string())
+            .collect();
+        assert_eq!(default_names, vec!["visible.md"]);
+
+        // Enabled (include_hidden = true): exposes .github & .notes.md, still excludes .git
+        let hidden_tree = scan_workspace_tree_with_options(dir.path(), true).expect("hidden");
+        let hidden_names: Vec<_> = hidden_tree
+            .children
+            .unwrap()
+            .iter()
+            .map(|n| n.name.as_str().to_string())
+            .collect();
+        assert_eq!(hidden_names, vec![".github", ".notes.md", "visible.md"]);
+
+        let articles =
+            list_workspace_articles_with_options(dir.path(), true).expect("hidden articles");
+        let rels: Vec<_> = articles.iter().map(|a| a.relative_path.as_str()).collect();
+        assert!(rels.contains(&".notes.md"));
+        assert!(rels.contains(&".github/contributing.md"));
+        assert!(rels.contains(&"visible.md"));
     }
 
     #[test]

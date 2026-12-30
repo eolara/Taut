@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -15,6 +16,7 @@ import {
   handlePastedImagePersistence,
   uploadSingleLocalImagePreservingWidth,
 } from "@/services/image-upload-actions";
+import { registerTyporaRootAssetDir } from "@/services/tauri-api";
 import { isLargeDocument, useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -31,6 +33,7 @@ import { EditorBanners } from "./EditorBanners";
 import type { ContextMenuBlockTarget, EditorContextMenuState } from "./EditorContextMenu";
 import { FindReplaceBar, type ActiveSearchPayload } from "./FindReplaceBar";
 import type { InsertDialogKind } from "./InsertDialog";
+import { extractTyporaRootUrl } from "./milkdown/frontmatter";
 import type { SearchMatchSummary } from "./milkdown/searchHighlightPlugin";
 import type { SourceEditorHandle } from "./SourceEditor";
 import { WysiwygEditor, type WysiwygEditorHandle } from "./WysiwygEditor";
@@ -103,6 +106,31 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       kind: InsertDialogKind;
       initialText: string;
     } | null>(null);
+    const [rootAssetToken, setRootAssetToken] = useState<string | null>(null);
+
+    const typoraRootUrl = useMemo(() => extractTyporaRootUrl(content), [content]);
+
+    useEffect(() => {
+      if (!filePath || !typoraRootUrl) {
+        setRootAssetToken(null);
+        return;
+      }
+      let cancelled = false;
+      void registerTyporaRootAssetDir(filePath, typoraRootUrl)
+        .then((token) => {
+          if (!cancelled) {
+            setRootAssetToken(token);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setRootAssetToken(null);
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [filePath, typoraRootUrl]);
 
     const modKey = platform === "macos" ? "⌘" : "Ctrl";
 
@@ -637,6 +665,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
               tabId={activeTabId}
               initialContent={content}
               assetToken={assetToken}
+              rootAssetToken={rootAssetToken}
               platform={platform}
               focusMode={focusMode}
               typewriterMode={typewriterMode}

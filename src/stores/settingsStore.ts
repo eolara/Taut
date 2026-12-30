@@ -151,6 +151,7 @@ interface SettingsStoreState extends SyncedSettingsPayload {
   setFileListViewMode: (mode: FileListViewMode) => Promise<void>;
   setFileListSort: (sort: FileListSort, asc?: boolean) => Promise<void>;
   toggleFileListSortOrder: () => Promise<void>;
+  setShowHiddenFiles: (enabled: boolean) => Promise<void>;
   setSpellcheckEnabled: (enabled: boolean) => Promise<void>;
   setAutoPairSymbols: (enabled: boolean) => Promise<void>;
   setThemeId: (themeId: string) => Promise<void>;
@@ -294,6 +295,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
       return updateSynced({ fileListSort, fileListSortAsc: nextAsc });
     },
     toggleFileListSortOrder: () => updateSynced({ fileListSortAsc: !get().fileListSortAsc }),
+    setShowHiddenFiles: (showHiddenFiles) => updateSynced({ showHiddenFiles }),
     setSpellcheckEnabled: (spellcheckEnabled) => updateSynced({ spellcheckEnabled }),
     setAutoPairSymbols: (autoPairSymbols) => updateSynced({ autoPairSymbols }),
 

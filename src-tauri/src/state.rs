@@ -96,6 +96,11 @@ impl AppState {
         roots.iter().any(|root| canonical.starts_with(root))
     }
 
+    pub fn is_within_authorized_roots(&self, canonical_path: &Path) -> bool {
+        let roots = read_or_recover(&self.authorized_roots);
+        roots.iter().any(|root| canonical_path.starts_with(root))
+    }
+
     pub fn is_save_target_authorized(&self, path: &Path) -> bool {
         if self.is_path_authorized(path) {
             return true;

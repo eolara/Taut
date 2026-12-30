@@ -83,6 +83,11 @@ export function isLocalAssetsImageSrc(rawSrc: string): boolean {
     .some((seg) => seg === "assets" || (seg.endsWith(".assets") && seg.length > ".assets".length));
 }
 
+export function isRootRelativeAssetSrc(src: string): boolean {
+  const trimmed = src.trim();
+  return trimmed.startsWith("/") && !trimmed.startsWith("//");
+}
+
 export function isRelativeAssetSrc(src: string): boolean {
   const trimmed = src.trim();
   if (!trimmed || trimmed.startsWith("#")) {
@@ -117,7 +122,8 @@ function encodePathSegments(path: string): string {
 }
 
 /**
- * Maps a Markdown-relative image path (e.g. `./assets/demo.png`) into a
+ * Maps a Markdown-relative image path (e.g. `./assets/demo.png`) or site root-relative path
+ * (e.g. `/images/arch.png` when `typora-root-url` provides `rootAssetToken`) into a
  * platform-correct `taut-img` custom protocol URL for WebView rendering.
  * The raw Markdown source is never modified.
  */
@@ -125,8 +131,11 @@ export function resolveAssetUrl(
   rawSrc: string,
   assetToken: string | null,
   platform: Platform,
+  rootAssetToken?: string | null,
 ): string {
-  if (!assetToken || !isRelativeAssetSrc(rawSrc) || platform === "web") {
+  const effectiveToken =
+    isRootRelativeAssetSrc(rawSrc) && rootAssetToken ? rootAssetToken : assetToken;
+  if (!effectiveToken || !isRelativeAssetSrc(rawSrc) || platform === "web") {
     return rawSrc;
   }
 
@@ -135,7 +144,7 @@ export function resolveAssetUrl(
     return rawSrc;
   }
 
-  const encodedToken = encodeURIComponent(assetToken);
+  const encodedToken = encodeURIComponent(effectiveToken);
   const encodedPath = encodePathSegments(normalized);
 
   if (platform === "windows") {
@@ -154,6 +163,7 @@ export function resolveSrcset(
   rawSrcset: string,
   assetToken: string | null,
   platform: Platform,
+  rootAssetToken?: string | null,
 ): string {
   return rawSrcset
     .split(",")
@@ -162,11 +172,11 @@ export function resolveSrcset(
       if (!trimmed) return "";
       const spaceIdx = trimmed.search(/\s/);
       if (spaceIdx === -1) {
-        return resolveAssetUrl(trimmed, assetToken, platform);
+        return resolveAssetUrl(trimmed, assetToken, platform, rootAssetToken);
       }
       const url = trimmed.slice(0, spaceIdx);
       const descriptor = trimmed.slice(spaceIdx);
-      return `${resolveAssetUrl(url, assetToken, platform)}${descriptor}`;
+      return `${resolveAssetUrl(url, assetToken, platform, rootAssetToken)}${descriptor}`;
     })
     .filter(Boolean)
     .join(", ");

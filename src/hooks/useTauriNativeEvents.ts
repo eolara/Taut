@@ -288,7 +288,8 @@ export function useTauriNativeEvents({
         }
         treeRefreshTimer = window.setTimeout(() => {
           treeRefreshTimer = null;
-          void refreshWorkspaceTree(currentRoot)
+          const showHidden = useSettingsStore.getState().showHiddenFiles;
+          void refreshWorkspaceTree(currentRoot, showHidden)
             .then((tree) => useWorkspaceStore.getState().updateTree(tree))
             .catch(() => undefined);
         }, 200);

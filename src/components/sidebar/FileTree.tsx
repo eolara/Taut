@@ -7,6 +7,8 @@ import {
   ChevronUp,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   FilePlus,
   FileText,
   Folder,
@@ -145,13 +147,16 @@ export function FileTree() {
   const updateTree = useWorkspaceStore((s) => s.updateTree);
   const toggleExpand = useWorkspaceStore((s) => s.toggleExpand);
   const expandPath = useWorkspaceStore((s) => s.expandPath);
+  const collapsePath = useWorkspaceStore((s) => s.collapsePath);
 
   const fileListViewMode = useSettingsStore((s) => s.fileListViewMode);
   const fileListSort = useSettingsStore((s) => s.fileListSort);
   const fileListSortAsc = useSettingsStore((s) => s.fileListSortAsc);
+  const showHiddenFiles = useSettingsStore((s) => s.showHiddenFiles);
   const setFileListViewMode = useSettingsStore((s) => s.setFileListViewMode);
   const setFileListSort = useSettingsStore((s) => s.setFileListSort);
   const toggleFileListSortOrder = useSettingsStore((s) => s.toggleFileListSortOrder);
+  const setShowHiddenFiles = useSettingsStore((s) => s.setShowHiddenFiles);
 
   const recentFiles = useRecentStore((s) => s.files);
   const recentWorkspaces = useRecentStore((s) => s.workspaces);
@@ -176,6 +181,8 @@ export function FileTree() {
   const [recentArticles, setRecentArticles] = useState<WorkspaceArticleMeta[]>([]);
   const [filterQuery, setFilterQuery] = useState("");
   const [openPopover, setOpenPopover] = useState<"workspace" | "sort" | null>(null);
+  const [focusedPath, setFocusedPath] = useState<string | null>(null);
+  const prevShowHiddenRef = useRef(showHiddenFiles);
 
   const hasWorkspace = Boolean(tree && rootPath);
   const isArticlesView = !hasWorkspace || fileListViewMode === "articles";
@@ -213,12 +220,12 @@ export function FileTree() {
       return;
     }
     try {
-      const list = await listWorkspaceArticles(rootPath);
+      const list = await listWorkspaceArticles(rootPath, showHiddenFiles);
       setArticles(list);
     } catch {
       setArticles(deriveFallbackArticlesFromTree(tree));
     }
-  }, [rootPath, tree]);
+  }, [rootPath, showHiddenFiles, tree]);
 
   const loadRecentArticles = useCallback(async () => {
     if (hasWorkspace) return;
@@ -322,29 +329,42 @@ export function FileTree() {
     try {
       const folder = await pickOpenWorkspaceDialog(t("dialog.openFolderTitle"));
       if (!folder) return;
-      const scanned = await openWorkspace(folder);
+      const scanned = await openWorkspace(folder, showHiddenFiles);
       setWorkspace(scanned);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err));
     }
   };
 
-  const handleRefresh = async () => {
-    if (!rootPath) {
-      void loadRecentArticles();
-      return;
-    }
-    try {
-      const updated = await refreshWorkspaceTree(rootPath);
-      updateTree(updated);
-      setErrorMessage(null);
-      if (fileListViewMode === "articles") {
-        void loadWorkspaceArticles();
+  const handleRefresh = useCallback(
+    async (hiddenOverride?: boolean) => {
+      if (!rootPath) {
+        void loadRecentArticles();
+        return;
       }
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : String(err));
+      const includeHidden = hiddenOverride ?? showHiddenFiles;
+      try {
+        const updated = await refreshWorkspaceTree(rootPath, includeHidden);
+        updateTree(updated);
+        setErrorMessage(null);
+        if (fileListViewMode === "articles") {
+          const list = await listWorkspaceArticles(rootPath, includeHidden);
+          setArticles(list);
+        }
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [fileListViewMode, loadRecentArticles, rootPath, showHiddenFiles, updateTree],
+  );
+
+  useEffect(() => {
+    if (prevShowHiddenRef.current === showHiddenFiles) return;
+    prevShowHiddenRef.current = showHiddenFiles;
+    if (rootPath && isTauriRuntime()) {
+      void handleRefresh(showHiddenFiles);
     }
-  };
+  }, [handleRefresh, rootPath, showHiddenFiles]);
 
   const openPathFromSidebar = async (targetPath: string) => {
     if (normalizedActive === normalizePathForCompare(targetPath)) {
@@ -507,6 +527,168 @@ export function FileTree() {
   const visibleRows = isArticlesView ? [] : rows.slice(startIndex, endIndex);
   const visibleArticles = isArticlesView ? filteredArticles.slice(startIndex, endIndex) : [];
 
+  const scrollRowIndexIntoView = useCallback(
+    (index: number) => {
+      const viewport = viewportRef.current;
+      if (!viewport || index < 0) return;
+      const rowTop = index * activeRowHeight;
+      const rowBottom = rowTop + activeRowHeight;
+      const currentTop = viewport.scrollTop;
+      const currentHeight = viewport.clientHeight || viewportHeight;
+      if (rowTop < currentTop) {
+        viewport.scrollTop = rowTop;
+        setScrollTop(rowTop);
+      } else if (rowBottom > currentTop + currentHeight) {
+        const nextTop = Math.max(0, rowBottom - currentHeight);
+        viewport.scrollTop = nextTop;
+        setScrollTop(nextTop);
+      }
+    },
+    [activeRowHeight, viewportHeight],
+  );
+
+  const handleTreeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (inlineAction || event.nativeEvent.isComposing) return;
+    if (
+      event.target instanceof HTMLElement &&
+      (event.target.tagName === "INPUT" || event.target.tagName === "TEXTAREA")
+    ) {
+      return;
+    }
+
+    const total = isArticlesView ? filteredArticles.length : rows.length;
+    if (total === 0) return;
+
+    const getItemPath = (idx: number) =>
+      isArticlesView ? filteredArticles[idx]?.path : rows[idx]?.node.path;
+
+    let currentIdx = focusedPath
+      ? isArticlesView
+        ? filteredArticles.findIndex((a) => a.path === focusedPath)
+        : rows.findIndex((r) => r.node.path === focusedPath)
+      : -1;
+
+    if (currentIdx === -1 && normalizedActive) {
+      currentIdx = isArticlesView
+        ? filteredArticles.findIndex((a) => normalizePathForCompare(a.path) === normalizedActive)
+        : rows.findIndex((r) => normalizePathForCompare(r.node.path) === normalizedActive);
+    }
+
+    const moveFocusTo = (nextIdx: number) => {
+      const clamped = Math.max(0, Math.min(total - 1, nextIdx));
+      const nextPath = getItemPath(clamped);
+      if (nextPath) {
+        setFocusedPath(nextPath);
+        scrollRowIndexIntoView(clamped);
+      }
+    };
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      moveFocusTo(currentIdx === -1 ? 0 : currentIdx + 1);
+      return;
+    }
+
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      moveFocusTo(currentIdx === -1 ? total - 1 : currentIdx - 1);
+      return;
+    }
+
+    if (event.key === "Home") {
+      event.preventDefault();
+      moveFocusTo(0);
+      return;
+    }
+
+    if (event.key === "End") {
+      event.preventDefault();
+      moveFocusTo(total - 1);
+      return;
+    }
+
+    const effectiveIdx = currentIdx === -1 ? 0 : currentIdx;
+
+    if (!isArticlesView) {
+      const row = rows[effectiveIdx];
+      if (!row) return;
+
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        if (row.node.isDir) {
+          if (!row.isExpanded) {
+            expandPath(row.node.path);
+          } else if (rows[effectiveIdx + 1] && rows[effectiveIdx + 1].depth > row.depth) {
+            moveFocusTo(effectiveIdx + 1);
+          }
+        }
+        return;
+      }
+
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        if (row.node.isDir && row.isExpanded) {
+          collapsePath(row.node.path);
+        } else if (row.parentPath) {
+          const parentIdx = rows.findIndex((r) => r.node.path === row.parentPath);
+          if (parentIdx !== -1) {
+            moveFocusTo(parentIdx);
+          }
+        }
+        return;
+      }
+
+      if (event.key === "Enter") {
+        event.preventDefault();
+        setFocusedPath(row.node.path);
+        void handleSelectFile(row.node);
+        return;
+      }
+
+      if (event.key === "F2" && hasWorkspace) {
+        event.preventDefault();
+        startRename(row.node);
+        return;
+      }
+
+      if (event.key === "Delete" && hasWorkspace) {
+        event.preventDefault();
+        const fallbackNext =
+          rows[effectiveIdx + 1]?.node.path ?? rows[effectiveIdx - 1]?.node.path ?? null;
+        setFocusedPath(fallbackNext);
+        void handleDelete(row.node);
+        return;
+      }
+      return;
+    }
+
+    const article = filteredArticles[effectiveIdx];
+    if (!article) return;
+
+    if (event.key === "Enter") {
+      event.preventDefault();
+      setFocusedPath(article.path);
+      void openPathFromSidebar(article.path);
+      return;
+    }
+
+    if (event.key === "F2" && hasWorkspace) {
+      event.preventDefault();
+      startRename({ path: article.path, name: article.fileName, isDir: false });
+      return;
+    }
+
+    if (event.key === "Delete" && hasWorkspace) {
+      event.preventDefault();
+      const fallbackNext =
+        filteredArticles[effectiveIdx + 1]?.path ??
+        filteredArticles[effectiveIdx - 1]?.path ??
+        null;
+      setFocusedPath(fallbackNext);
+      void handleDelete({ path: article.path, name: article.fileName, isDir: false });
+    }
+  };
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {/* Subtle top search/filter bar shared by Articles List and File Tree */}
@@ -659,6 +841,11 @@ export function FileTree() {
       ) : (
         <div
           ref={viewportRef}
+          tabIndex={0}
+          role={isArticlesView ? "listbox" : "tree"}
+          aria-label={t("sidebar.tabFiles")}
+          data-testid="file-tree-viewport"
+          onKeyDown={handleTreeKeyDown}
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
           onContextMenu={(e) => {
             if (!hasWorkspace || isArticlesView) return;
@@ -678,7 +865,7 @@ export function FileTree() {
             e.preventDefault();
             void handleDropOnFolder(rootPath);
           }}
-          className={`relative min-h-0 flex-1 overflow-y-auto ${isArticlesView ? "" : "py-1"}`}
+          className={`relative min-h-0 flex-1 overflow-y-auto outline-none ${isArticlesView ? "" : "py-1"}`}
         >
           {activeItemCount === 0 ? (
             <div className="px-3 py-6 text-center text-xs opacity-60">
@@ -689,6 +876,7 @@ export function FileTree() {
               {visibleArticles.map((article, idx) => {
                 const absoluteIndex = startIndex + idx;
                 const isSelected = normalizedActive === normalizePathForCompare(article.path);
+                const isFocused = focusedPath === article.path;
                 const dateLabel = formatRelativeArticleDate(article.mtimeMs, locale);
                 const { stem, ext } = splitFileNameAndExtension(article.fileName);
 
@@ -696,11 +884,18 @@ export function FileTree() {
                   <button
                     key={article.path}
                     type="button"
+                    role="option"
+                    aria-selected={isSelected || isFocused}
+                    data-tree-focused={isFocused ? "true" : undefined}
                     data-article-card={article.relativePath}
-                    onClick={() => void openPathFromSidebar(article.path)}
+                    onClick={() => {
+                      setFocusedPath(article.path);
+                      void openPathFromSidebar(article.path);
+                    }}
                     onContextMenu={(e) => {
                       if (!hasWorkspace) return;
                       e.preventDefault();
+                      setFocusedPath(article.path);
                       setContextMenu({
                         x: e.clientX,
                         y: e.clientY,
@@ -717,6 +912,10 @@ export function FileTree() {
                       backgroundColor: isSelected
                         ? "color-mix(in srgb, var(--taut-text) 8%, transparent)"
                         : undefined,
+                      outline: isFocused
+                        ? "1.5px solid color-mix(in srgb, var(--taut-accent) 60%, transparent)"
+                        : undefined,
+                      outlineOffset: isFocused ? "-1.5px" : undefined,
                     }}
                     className="flex flex-col justify-start border-b px-3.5 py-2 text-left transition-colors taut-hover"
                   >
@@ -770,6 +969,7 @@ export function FileTree() {
                 const absoluteIndex = startIndex + idx;
                 const isSelected =
                   !row.node.isDir && normalizedActive === normalizePathForCompare(row.node.path);
+                const isFocused = focusedPath === row.node.path;
                 const isDropHighlight =
                   row.node.isDir &&
                   dropTargetPath === row.node.path &&
@@ -779,7 +979,10 @@ export function FileTree() {
                   <div
                     key={row.node.path}
                     role="treeitem"
-                    aria-selected={isSelected}
+                    aria-selected={isSelected || isFocused}
+                    aria-expanded={row.node.isDir ? row.isExpanded : undefined}
+                    data-tree-path={row.node.path}
+                    data-tree-focused={isFocused ? "true" : undefined}
                     draggable={!isFiltering}
                     onDragStart={(e) => {
                       if (isFiltering) return;
@@ -826,10 +1029,15 @@ export function FileTree() {
                       e.preventDefault();
                       void handleDropOnFolder(row.node.path);
                     }}
-                    onClick={() => void handleSelectFile(row.node)}
+                    onClick={() => {
+                      setFocusedPath(row.node.path);
+                      viewportRef.current?.focus();
+                      void handleSelectFile(row.node);
+                    }}
                     onContextMenu={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
+                      setFocusedPath(row.node.path);
                       setContextMenu({ x: e.clientX, y: e.clientY, node: row.node });
                     }}
                     style={{
@@ -845,9 +1053,15 @@ export function FileTree() {
                         ? "color-mix(in srgb, var(--taut-accent) 12%, transparent)"
                         : isDropHighlight
                           ? "color-mix(in srgb, var(--taut-accent) 16%, transparent)"
+                          : isFocused
+                            ? "color-mix(in srgb, var(--taut-accent) 7%, transparent)"
+                            : undefined,
+                      outline: isDropHighlight
+                        ? "1px solid var(--taut-accent)"
+                        : isFocused
+                          ? "1.5px solid color-mix(in srgb, var(--taut-accent) 60%, transparent)"
                           : undefined,
-                      outline: isDropHighlight ? "1px solid var(--taut-accent)" : undefined,
-                      outlineOffset: isDropHighlight ? "-1px" : undefined,
+                      outlineOffset: isDropHighlight ? "-1px" : isFocused ? "-1.5px" : undefined,
                     }}
                     className={`flex cursor-pointer select-none items-center gap-1.5 text-xs transition-colors ${
                       isSelected ? "font-medium" : "taut-hover"
@@ -1005,18 +1219,49 @@ export function FileTree() {
               <span>{t("sidebar.openFolder")}</span>
             </button>
             {hasWorkspace && rootPath && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpenPopover(null);
-                  void revealInExplorer(rootPath);
-                }}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left taut-hover"
-              >
-                <ExternalLink className="h-3.5 w-3.5 opacity-70" />
-                <span>{t("tree.revealInExplorer")}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpenPopover(null);
+                    void revealInExplorer(rootPath);
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left taut-hover"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 opacity-70" />
+                  <span>{t("tree.revealInExplorer")}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={showHiddenFiles}
+                  data-testid="toggle-hidden-files"
+                  onClick={() => {
+                    const next = !showHiddenFiles;
+                    setOpenPopover(null);
+                    void setShowHiddenFiles(next);
+                  }}
+                  className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left taut-hover"
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    {showHiddenFiles ? (
+                      <Eye className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                    ) : (
+                      <EyeOff className="h-3.5 w-3.5 shrink-0 opacity-65" />
+                    )}
+                    <span className="truncate">{t("tree.showHiddenFiles")}</span>
+                  </span>
+                  {showHiddenFiles && (
+                    <span
+                      className="shrink-0 text-[11px] font-semibold"
+                      style={{ color: "var(--taut-accent)" }}
+                    >
+                      ✓
+                    </span>
+                  )}
+                </button>
+              </>
             )}
             {recentWorkspaces.length > 0 && (
               <>

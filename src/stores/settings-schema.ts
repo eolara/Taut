@@ -23,6 +23,7 @@ export interface SyncedSettingsPayload {
   fileListViewMode: FileListViewMode;
   fileListSort: FileListSort;
   fileListSortAsc: boolean;
+  showHiddenFiles: boolean;
   spellcheckEnabled: boolean;
   autoPairSymbols: boolean;
   themeId: string;
@@ -247,6 +248,14 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
     parse: parseBoolean,
     toLocalString: (v) => String(v),
     toStoreValue: (v) => v,
+  },
+  showHiddenFiles: {
+    localKey: "taut.showHiddenFiles",
+    storeKey: "showHiddenFiles",
+    defaultValue: false,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: identity,
   },
   spellcheckEnabled: {
     localKey: "taut.spellcheckEnabled",

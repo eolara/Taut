@@ -329,7 +329,8 @@ export async function openWorkspaceFromPath(
   options?: { openSidebar?: boolean },
 ): Promise<boolean> {
   try {
-    const tree = await openWorkspace(folder);
+    const showHidden = useSettingsStore.getState().showHiddenFiles;
+    const tree = await openWorkspace(folder, showHidden);
     const ws = useWorkspaceStore.getState();
     ws.setWorkspace(tree);
     if (options?.openSidebar) {

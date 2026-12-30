@@ -4,6 +4,7 @@ export interface FlatTreeRow {
   node: FileNode;
   depth: number;
   isExpanded: boolean;
+  parentPath: string | null;
 }
 
 /**
@@ -20,17 +21,17 @@ export function flattenFileTree(
 
   const rows: FlatTreeRow[] = [];
 
-  const visit = (nodes: FileNode[], depth: number) => {
+  const visit = (nodes: FileNode[], depth: number, parentPath: string | null) => {
     for (const node of nodes) {
       const isExpanded = node.isDir && expandedPaths.has(node.path);
-      rows.push({ node, depth, isExpanded });
+      rows.push({ node, depth, isExpanded, parentPath });
       if (isExpanded && node.children && node.children.length > 0) {
-        visit(node.children, depth + 1);
+        visit(node.children, depth + 1, node.path);
       }
     }
   };
 
-  visit(root.children, 0);
+  visit(root.children, 0, null);
   return rows;
 }
 
@@ -142,15 +143,15 @@ export function filterAndFlattenFileTree(root: FileNode | null, rawQuery: string
 
   const prunedChildren = prune(root.children);
   const rows: FlatTreeRow[] = [];
-  const visit = (nodes: FileNode[], depth: number) => {
+  const visit = (nodes: FileNode[], depth: number, parentPath: string | null) => {
     for (const node of nodes) {
       const hasKids = Boolean(node.isDir && node.children && node.children.length > 0);
-      rows.push({ node, depth, isExpanded: hasKids });
+      rows.push({ node, depth, isExpanded: hasKids, parentPath });
       if (hasKids && node.children) {
-        visit(node.children, depth + 1);
+        visit(node.children, depth + 1, node.path);
       }
     }
   };
-  visit(prunedChildren, 0);
+  visit(prunedChildren, 0, null);
   return rows;
 }

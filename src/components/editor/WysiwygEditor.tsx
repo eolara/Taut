@@ -9,9 +9,7 @@ import { reorderProseMirrorSection, type SectionDropPlacement } from "@/utils/se
 import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
 import { useFloatingToolbars } from "./hooks/useFloatingToolbars";
 import { useTypewriterScroll } from "./hooks/useTypewriterScroll";
-import { ImageLightboxModal } from "./ImageLightboxModal";
-import { ImagePopover, type ImagePopoverTarget } from "./ImagePopover";
-import { LinkPopover } from "./LinkPopover";
+import type { ImagePopoverTarget } from "./ImagePopover";
 import { createMilkdownEditor } from "./milkdown/createMilkdownEditor";
 import { executeWysiwygCommand, getWysiwygSelectedText } from "./milkdown/executeWysiwygCommand";
 import {
@@ -22,8 +20,19 @@ import {
   type SearchMatchSummary,
 } from "./milkdown/searchHighlightPlugin";
 import { getMarkdownHeadingElements } from "./milkdown/tocPlugin";
-import { TableToolbar } from "./TableToolbar";
 
+const LazyTableToolbar = lazy(() =>
+  import("./TableToolbar").then((m) => ({ default: m.TableToolbar })),
+);
+const LazyLinkPopover = lazy(() =>
+  import("./LinkPopover").then((m) => ({ default: m.LinkPopover })),
+);
+const LazyImagePopover = lazy(() =>
+  import("./ImagePopover").then((m) => ({ default: m.ImagePopover })),
+);
+const LazyImageLightboxModal = lazy(() =>
+  import("./ImageLightboxModal").then((m) => ({ default: m.ImageLightboxModal })),
+);
 const LazySlashCommandMenu = lazy(() =>
   import("./SlashCommandMenu").then((m) => ({ default: m.SlashCommandMenu })),
 );
@@ -61,6 +70,7 @@ export interface WysiwygEditorProps {
   tabId?: string;
   initialContent: string;
   assetToken: string | null;
+  rootAssetToken?: string | null;
   platform: Platform;
   focusMode?: boolean;
   typewriterMode?: boolean;
@@ -81,6 +91,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       tabId,
       initialContent,
       assetToken,
+      rootAssetToken = null,
       platform,
       focusMode = false,
       typewriterMode = false,
@@ -100,6 +111,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     const editorInstanceRef = useRef<Editor | null>(null);
     const boundTabIdRef = useRef(tabId ?? useEditorStore.getState().activeTabId);
     const assetTokenRef = useRef(assetToken);
+    const rootAssetTokenRef = useRef(rootAssetToken);
     const platformRef = useRef(platform);
     const onSaveImageRef = useRef(onSaveImage);
     const onChangeRef = useRef(onChange);
@@ -110,12 +122,13 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
 
     useEffect(() => {
       assetTokenRef.current = assetToken;
+      rootAssetTokenRef.current = rootAssetToken;
       platformRef.current = platform;
       onSaveImageRef.current = onSaveImage;
       onChangeRef.current = onChange;
       onReadyRef.current = onReady;
       spellcheckRef.current = spellcheck;
-    }, [assetToken, platform, onSaveImage, onChange, onReady, spellcheck]);
+    }, [assetToken, rootAssetToken, platform, onSaveImage, onChange, onReady, spellcheck]);
 
     const floating = useFloatingToolbars({
       containerRef,
@@ -208,7 +221,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       },
     }));
 
-    // Re-render DOM img/source elements cleanly if assetToken/platform arrives asynchronously
+    // Re-render DOM img/source elements cleanly if assetToken/rootAssetToken/platform arrives asynchronously
     // after editor mount (without touching ProseMirror document state or dirty flag).
     useEffect(() => {
       const container = containerRef.current;
@@ -217,7 +230,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       const images = container.querySelectorAll<HTMLImageElement>("img[data-raw-src]");
       images.forEach((img) => {
         const raw = img.dataset.rawSrc ?? "";
-        const nextSrc = resolveAssetUrl(raw, assetToken, platform);
+        const nextSrc = resolveAssetUrl(raw, assetToken, platform, rootAssetToken);
         if (img.getAttribute("src") !== nextSrc) {
           img.setAttribute("src", nextSrc);
         }
@@ -226,12 +239,12 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       const sources = container.querySelectorAll<HTMLSourceElement>("source[data-raw-srcset]");
       sources.forEach((source) => {
         const rawSrcset = source.dataset.rawSrcset ?? "";
-        const nextSrcset = resolveSrcset(rawSrcset, assetToken, platform);
+        const nextSrcset = resolveSrcset(rawSrcset, assetToken, platform, rootAssetToken);
         if (source.getAttribute("srcset") !== nextSrcset) {
           source.setAttribute("srcset", nextSrcset);
         }
       });
-    }, [assetToken, platform]);
+    }, [assetToken, rootAssetToken, platform]);
 
     // Apply native spellcheck preference to prose while excluding code, math, and Frontmatter.
     useEffect(() => {
@@ -270,6 +283,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         root,
         defaultValue: initialContentRef.current,
         getAssetToken: () => assetTokenRef.current,
+        getRootAssetToken: () => rootAssetTokenRef.current,
         getPlatform: () => platformRef.current,
         onSaveImage: (bytes, ext, alt) =>
           onSaveImageRef.current ? onSaveImageRef.current(bytes, ext, alt) : Promise.resolve(null),
@@ -360,35 +374,48 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           }`}
           style={{ maxWidth: "var(--taut-editor-max-width)" }}
         />
-        <TableToolbar
-          position={floating.tableToolbarPos}
-          expanded={floating.tableToolbarExpanded}
-          onToggleExpanded={floating.toggleTableToolbarExpanded}
-          onExecute={floating.handleTableAction}
-        />
-        <LinkPopover
-          state={floating.linkPopoverState}
-          onOpenHref={floating.handleOpenLinkHref}
-          onSave={floating.handleSaveLink}
-          onUnlink={floating.handleUnlink}
-          onClose={floating.closeLinkPopover}
-        />
-        <ImagePopover
-          target={floating.imagePopoverTarget}
-          canRevealLocal={Boolean(assetToken)}
-          canTrashLocal={Boolean(docFilePath)}
-          canUploadToHost={canUploadImageToHost}
-          uploadingToHost={uploadingImageToHost}
-          onUpdate={floating.handleUpdateImage}
-          onOpenLightbox={floating.openImageLightboxFromTarget}
-          onUploadToHost={onUploadImageToHost ? (t) => void handleUploadTargetToHost(t) : undefined}
-          onRevealLocal={floating.handleRevealImage}
-          onDeleteNode={floating.handleDeleteImageNode}
-          onDeleteAndTrash={floating.handleDeleteAndTrashImage}
-          onClose={floating.closeImagePopover}
-        />
-        <ImageLightboxModal image={floating.lightboxImage} onClose={floating.closeImageLightbox} />
         <Suspense fallback={null}>
+          {floating.tableToolbarPos && (
+            <LazyTableToolbar
+              position={floating.tableToolbarPos}
+              expanded={floating.tableToolbarExpanded}
+              onToggleExpanded={floating.toggleTableToolbarExpanded}
+              onExecute={floating.handleTableAction}
+            />
+          )}
+          {floating.linkPopoverState && (
+            <LazyLinkPopover
+              state={floating.linkPopoverState}
+              onOpenHref={floating.handleOpenLinkHref}
+              onSave={floating.handleSaveLink}
+              onUnlink={floating.handleUnlink}
+              onClose={floating.closeLinkPopover}
+            />
+          )}
+          {floating.imagePopoverTarget && (
+            <LazyImagePopover
+              target={floating.imagePopoverTarget}
+              canRevealLocal={Boolean(assetToken)}
+              canTrashLocal={Boolean(docFilePath)}
+              canUploadToHost={canUploadImageToHost}
+              uploadingToHost={uploadingImageToHost}
+              onUpdate={floating.handleUpdateImage}
+              onOpenLightbox={floating.openImageLightboxFromTarget}
+              onUploadToHost={
+                onUploadImageToHost ? (t) => void handleUploadTargetToHost(t) : undefined
+              }
+              onRevealLocal={floating.handleRevealImage}
+              onDeleteNode={floating.handleDeleteImageNode}
+              onDeleteAndTrash={floating.handleDeleteAndTrashImage}
+              onClose={floating.closeImagePopover}
+            />
+          )}
+          {floating.lightboxImage && (
+            <LazyImageLightboxModal
+              image={floating.lightboxImage}
+              onClose={floating.closeImageLightbox}
+            />
+          )}
           {floating.slashMenuState && (
             <LazySlashCommandMenu
               state={floating.slashMenuState}

@@ -724,6 +724,89 @@ pub async fn trash_local_image(
     .map_err(|e| format!("Image trash task failed: {e}"))?
 }
 
+/// Resolves and registers a read-only `taut-img://` asset root for a document's YAML
+/// `typora-root-url` directive (e.g. `./static` or `../public` in Hexo/Hugo/VitePress).
+///
+/// Security boundary: the canonicalized target directory MUST lie inside either the
+/// document's own parent directory or an explicitly authorized workspace root. Any
+/// malicious path traversal or arbitrary absolute path escape (e.g. `/etc`) is rejected.
+pub fn resolve_typora_root_asset_dir_inner(
+    state: &AppState,
+    doc_path: &Path,
+    raw_root_url: &str,
+) -> Result<Option<String>, String> {
+    let trimmed = raw_root_url.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.contains('\0') || trimmed.contains('\n') || trimmed.contains('\r') {
+        return Err("Invalid typora-root-url value".to_string());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("file://")
+        || lower.starts_with("data:")
+        || lower.starts_with("javascript:")
+    {
+        return Ok(None);
+    }
+
+    if !state.is_path_authorized(doc_path) {
+        return Err("Access denied: document path is outside authorized scope".to_string());
+    }
+
+    let canonical_doc = doc_path
+        .canonicalize()
+        .map_err(|e| format!("Failed to resolve document path: {e}"))?;
+    let canonical_doc_dir = canonical_doc
+        .parent()
+        .ok_or_else(|| "Document has no parent directory".to_string())?
+        .canonicalize()
+        .map_err(|e| format!("Failed to resolve document directory: {e}"))?;
+
+    let normalized = trimmed.replace('\\', "/");
+    let raw_candidate = Path::new(&normalized);
+    let candidate = if raw_candidate.is_absolute() {
+        raw_candidate.to_path_buf()
+    } else {
+        canonical_doc_dir.join(raw_candidate)
+    };
+
+    let Ok(canonical_target) = candidate.canonicalize() else {
+        return Ok(None);
+    };
+    if !canonical_target.is_dir() {
+        return Ok(None);
+    }
+
+    let inside_doc_dir = canonical_target.starts_with(&canonical_doc_dir);
+    let inside_workspace = state.is_within_authorized_roots(&canonical_target);
+    if !inside_doc_dir && !inside_workspace {
+        return Err(
+            "Access denied: typora-root-url escapes authorized workspace or document directory"
+                .to_string(),
+        );
+    }
+
+    let token = state.register_asset_root(&canonical_target)?;
+    Ok(Some(token))
+}
+
+#[tauri::command]
+pub async fn register_typora_root_asset_dir(
+    app: AppHandle,
+    doc_path: String,
+    typora_root_url: String,
+) -> Result<Option<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        resolve_typora_root_asset_dir_inner(&state, Path::new(&doc_path), &typora_root_url)
+    })
+    .await
+    .map_err(|e| format!("Failed to resolve typora-root-url asset root: {e}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -927,5 +1010,82 @@ mod tests {
         assert_eq!(report.total_images, 6);
         assert_eq!(report.unused.len(), 1);
         assert_eq!(report.unused[0].file_name, "actually-unused.png");
+    }
+
+    #[test]
+    fn resolves_typora_root_url_within_workspace_and_blocks_traversal_escape() {
+        let outer = tempdir().expect("create outer tempdir");
+        let blog = outer.path().join("my-blog");
+        let posts = blog.join("posts");
+        let public_imgs = blog.join("public").join("images");
+        let local_static = posts.join("static").join("figs");
+        let outside_secret = outer.path().join("secret-dir");
+
+        fs::create_dir_all(&posts).expect("create posts");
+        fs::create_dir_all(&public_imgs).expect("create public/images");
+        fs::create_dir_all(&local_static).expect("create posts/static/figs");
+        fs::create_dir_all(&outside_secret).expect("create secret dir");
+
+        let post = posts.join("hello.md");
+        fs::write(
+            &post,
+            "---\ntypora-root-url: ../public\n---\n![arch](/images/arch.png)\n",
+        )
+        .expect("write post");
+        let arch_img = public_imgs.join("arch.png");
+        fs::write(&arch_img, b"\x89PNG\r\n\x1a\narch").expect("write arch png");
+
+        // 1. Standalone file (NO workspace root authorized): `./static` inside doc dir succeeds,
+        //    but `../public` (sibling outside doc dir) and `../../secret-dir` MUST be rejected!
+        let standalone_state = AppState::new();
+        standalone_state
+            .authorize_file(&post)
+            .expect("authorize standalone post");
+
+        let local_tok = resolve_typora_root_asset_dir_inner(&standalone_state, &post, "./static")
+            .expect("doc-local typora-root-url allowed")
+            .expect("token returned");
+        assert!(!local_tok.is_empty());
+
+        assert!(
+            resolve_typora_root_asset_dir_inner(&standalone_state, &post, "../public").is_err()
+        );
+        assert!(
+            resolve_typora_root_asset_dir_inner(&standalone_state, &post, "../../secret-dir")
+                .is_err()
+        );
+
+        // 2. Authorized workspace `my-blog/`: `../public` succeeds and resolves `/images/arch.png`,
+        //    while escaping outside workspace (`../../secret-dir` or absolute secret path) MUST fail!
+        let ws_state = AppState::new();
+        ws_state.authorize_root(&blog).expect("authorize blog root");
+
+        let root_tok = resolve_typora_root_asset_dir_inner(&ws_state, &post, "../public")
+            .expect("workspace-contained typora-root-url allowed")
+            .expect("root token returned");
+        let resolved = ws_state
+            .resolve_asset_path(&root_tok, "images/arch.png")
+            .expect("resolve /images/arch.png via root token");
+        assert_eq!(resolved, arch_img.canonicalize().expect("canonicalize"));
+
+        // Escaping workspace via relative traversal or absolute path MUST be blocked!
+        assert!(resolve_typora_root_asset_dir_inner(&ws_state, &post, "../../secret-dir").is_err());
+        assert!(resolve_typora_root_asset_dir_inner(
+            &ws_state,
+            &post,
+            &outside_secret.to_string_lossy()
+        )
+        .is_err());
+
+        // Remote URLs / nonexistent dirs gracefully return Ok(None) without error
+        assert_eq!(
+            resolve_typora_root_asset_dir_inner(&ws_state, &post, "https://cdn.example.com")
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            resolve_typora_root_asset_dir_inner(&ws_state, &post, "./does-not-exist").unwrap(),
+            None
+        );
     }
 }

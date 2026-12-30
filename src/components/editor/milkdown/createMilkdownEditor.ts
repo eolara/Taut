@@ -90,6 +90,7 @@ export interface CreateMilkdownEditorOptions {
   root: HTMLElement;
   defaultValue: string;
   getAssetToken: () => string | null;
+  getRootAssetToken?: () => string | null;
   getPlatform: () => Platform;
   onSaveImage?: (bytes: number[], ext: string, alt: string) => Promise<string | null>;
   onChange?: (markdown: string) => void;
@@ -142,6 +143,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     .use(
       createRawHtmlViewPlugin({
         getAssetToken: options.getAssetToken,
+        getRootAssetToken: options.getRootAssetToken,
         getPlatform: options.getPlatform,
       }),
     )
@@ -149,6 +151,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     .use(
       createImageProxyPlugin({
         getAssetToken: options.getAssetToken,
+        getRootAssetToken: options.getRootAssetToken,
         getPlatform: options.getPlatform,
       }),
     );

@@ -183,6 +183,7 @@ pub fn run() {
             commands::image_ops::trash_unused_images,
             commands::image_ops::reveal_local_image,
             commands::image_ops::trash_local_image,
+            commands::image_ops::register_typora_root_asset_dir,
             commands::theme_ops::list_user_themes,
             commands::theme_ops::read_theme_css,
             commands::theme_ops::open_themes_dir,

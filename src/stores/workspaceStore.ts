@@ -16,6 +16,7 @@ interface WorkspaceStoreState {
   updateTree: (tree: FileNode) => void;
   toggleExpand: (path: string) => void;
   expandPath: (path: string) => void;
+  collapsePath: (path: string) => void;
   expandAncestorsForFile: (filePath: string) => void;
   setActiveTab: (tab: SidebarTab) => void;
   setHeadings: (headings: OutlineHeading[]) => void;
@@ -62,6 +63,16 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
       }
       const next = new Set(state.expandedPaths);
       next.add(path);
+      return { expandedPaths: next };
+    }),
+
+  collapsePath: (path) =>
+    set((state) => {
+      if (!state.expandedPaths.has(path)) {
+        return state;
+      }
+      const next = new Set(state.expandedPaths);
+      next.delete(path);
       return { expandedPaths: next };
     }),
 

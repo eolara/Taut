@@ -14,6 +14,7 @@ import { useSettingsStore } from "@/stores/settingsStore";
 
 export interface ImageProxyOptions {
   getAssetToken: () => string | null;
+  getRootAssetToken?: () => string | null;
   getPlatform: () => Platform;
 }
 
@@ -76,7 +77,12 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
         const widthPercent = parseImageWidthPercent(rawSrc);
 
         img.dataset.rawSrc = rawSrc;
-        img.src = resolveAssetUrl(rawSrc, options.getAssetToken(), options.getPlatform());
+        img.src = resolveAssetUrl(
+          rawSrc,
+          options.getAssetToken(),
+          options.getPlatform(),
+          options.getRootAssetToken?.() ?? null,
+        );
         img.alt = alt;
 
         if (!dragging) {

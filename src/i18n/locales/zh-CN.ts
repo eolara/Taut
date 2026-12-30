@@ -292,6 +292,7 @@ export const zhCN: TranslationMessages = {
   "tree.copyRelativePath": "复制相对路径",
   "tree.copiedRelativePath": "已复制相对路径",
   "tree.revealInExplorer": "在文件管理器中显示",
+  "tree.showHiddenFiles": "显示隐藏文件（. 开头）",
   "tree.moveToTrash": "移入回收站",
   "tree.viewTree": "文件树视图",
   "tree.viewArticles": "文件列表视图",

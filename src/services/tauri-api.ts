@@ -295,19 +295,22 @@ export async function pickOpenWorkspaceDialog(title: string): Promise<string | n
   return invoke<string | null>("pick_open_workspace_dialog", { title });
 }
 
-export async function openWorkspace(path: string): Promise<FileNode> {
-  return invoke<FileNode>("open_workspace", { path });
+export async function openWorkspace(path: string, includeHidden = false): Promise<FileNode> {
+  return invoke<FileNode>("open_workspace", { path, includeHidden });
 }
 
-export async function refreshWorkspaceTree(root: string): Promise<FileNode> {
-  return invoke<FileNode>("refresh_workspace_tree", { root });
+export async function refreshWorkspaceTree(root: string, includeHidden = false): Promise<FileNode> {
+  return invoke<FileNode>("refresh_workspace_tree", { root, includeHidden });
 }
 
-export async function listWorkspaceArticles(root: string): Promise<WorkspaceArticleMeta[]> {
+export async function listWorkspaceArticles(
+  root: string,
+  includeHidden = false,
+): Promise<WorkspaceArticleMeta[]> {
   if (!isTauriRuntime()) {
     return [];
   }
-  return invoke<WorkspaceArticleMeta[]>("list_workspace_articles", { root });
+  return invoke<WorkspaceArticleMeta[]>("list_workspace_articles", { root, includeHidden });
 }
 
 export async function listRecentFileArticles(): Promise<WorkspaceArticleMeta[]> {
@@ -398,6 +401,16 @@ export async function revealLocalImage(assetToken: string, relativePath: string)
 
 export async function trashLocalImage(docPath: string, relativePath: string): Promise<void> {
   await invoke("trash_local_image", { docPath, relativePath });
+}
+
+export async function registerTyporaRootAssetDir(
+  docPath: string,
+  typoraRootUrl: string,
+): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<string | null>("register_typora_root_asset_dir", { docPath, typoraRootUrl });
 }
 
 export async function listUserThemes(): Promise<UserThemeMeta[]> {
