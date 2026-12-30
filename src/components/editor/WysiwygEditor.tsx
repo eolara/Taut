@@ -1,7 +1,7 @@
 import { editorViewCtx, serializerCtx, type Editor } from "@milkdown/kit/core";
 import { listenerCtx } from "@milkdown/kit/plugin/listener";
 import { TextSelection } from "@milkdown/kit/prose/state";
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, lazy, Suspense, useEffect, useImperativeHandle, useRef } from "react";
 import { resolveAssetUrl, resolveSrcset, type Platform } from "@/services/asset-url";
 import { useEditorStore } from "@/stores/editorStore";
 import { registerActiveWysiwygFlusher } from "@/stores/wysiwyg-sync";
@@ -23,6 +23,13 @@ import {
 } from "./milkdown/searchHighlightPlugin";
 import { getMarkdownHeadingElements } from "./milkdown/tocPlugin";
 import { TableToolbar } from "./TableToolbar";
+
+const LazySlashCommandMenu = lazy(() =>
+  import("./SlashCommandMenu").then((m) => ({ default: m.SlashCommandMenu })),
+);
+const LazySelectionToolbar = lazy(() =>
+  import("./SelectionToolbar").then((m) => ({ default: m.SelectionToolbar })),
+);
 
 export interface WysiwygEditorHandle {
   focus: () => void;
@@ -60,6 +67,7 @@ export interface WysiwygEditorProps {
   uploadingImageToHost?: boolean;
   onUploadImageToHost?: (rawSrc: string) => Promise<string | null>;
   onSaveImage?: (bytes: number[], ext: string, alt: string) => Promise<string | null>;
+  onExecuteCommand?: (commandId: EditorCommandId) => void;
   onChange?: (markdown: string, tabId: string) => void;
   onReady?: () => void;
 }
@@ -79,6 +87,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       uploadingImageToHost = false,
       onUploadImageToHost,
       onSaveImage,
+      onExecuteCommand,
       onChange,
       onReady,
     },
@@ -110,6 +119,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       editorInstanceRef,
       assetTokenRef,
       scrollContainerRef,
+      onExecuteCommand,
     });
 
     useTypewriterScroll(typewriterMode, containerRef, scrollContainerRef);
@@ -375,6 +385,21 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           onClose={floating.closeImagePopover}
         />
         <ImageLightboxModal image={floating.lightboxImage} onClose={floating.closeImageLightbox} />
+        <Suspense fallback={null}>
+          {floating.slashMenuState && (
+            <LazySlashCommandMenu
+              state={floating.slashMenuState}
+              onSelect={floating.handleSelectSlashCommand}
+              onClose={floating.closeSlashMenu}
+            />
+          )}
+          {floating.selectionToolbarState && !floating.linkPopoverState && (
+            <LazySelectionToolbar
+              state={floating.selectionToolbarState}
+              onExecute={floating.handleSelectionAction}
+            />
+          )}
+        </Suspense>
       </>
     );
   },

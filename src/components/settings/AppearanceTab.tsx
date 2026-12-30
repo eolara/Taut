@@ -127,6 +127,7 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
   const editorMonoFamily = useSettingsStore((s) => s.editorMonoFamily);
   const compactTitlebar = useSettingsStore((s) => s.compactTitlebar);
   const inlineSyntaxReveal = useSettingsStore((s) => s.inlineSyntaxReveal);
+  const selectionToolbar = useSettingsStore((s) => s.selectionToolbar);
   const setThemeId = useSettingsStore((s) => s.setThemeId);
   const setFollowSystemTheme = useSettingsStore((s) => s.setFollowSystemTheme);
   const setLightThemeId = useSettingsStore((s) => s.setLightThemeId);
@@ -138,6 +139,7 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
   const setEditorMonoFamily = useSettingsStore((s) => s.setEditorMonoFamily);
   const setCompactTitlebar = useSettingsStore((s) => s.setCompactTitlebar);
   const setInlineSyntaxReveal = useSettingsStore((s) => s.setInlineSyntaxReveal);
+  const setSelectionToolbar = useSettingsStore((s) => s.setSelectionToolbar);
   const { t } = useI18n();
   const isMac = platform === "macos";
 
@@ -398,6 +400,37 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
             <span
               className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
                 inlineSyntaxReveal ? "translate-x-4.5" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex items-start justify-between gap-4 pt-1">
+          <div className="space-y-0.5">
+            <label htmlFor="taut-selection-toolbar-toggle" className="text-xs font-medium">
+              {t("settings.selectionToolbarLabel")}
+            </label>
+            <p className="text-[11px] leading-relaxed" style={{ color: "var(--taut-text-muted)" }}>
+              {t("settings.selectionToolbarDesc")}
+            </p>
+          </div>
+          <button
+            id="taut-selection-toolbar-toggle"
+            type="button"
+            role="switch"
+            aria-checked={selectionToolbar}
+            data-testid="selection-toolbar-toggle"
+            onClick={() => void setSelectionToolbar(!selectionToolbar)}
+            style={{
+              backgroundColor: selectionToolbar
+                ? "var(--taut-accent)"
+                : "rgba(148, 163, 184, 0.55)",
+            }}
+            className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+          >
+            <span
+              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                selectionToolbar ? "translate-x-4.5" : "translate-x-1"
               }`}
             />
           </button>

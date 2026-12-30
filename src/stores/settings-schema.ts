@@ -36,6 +36,7 @@ export interface SyncedSettingsPayload {
   editorMonoFamily: string;
   compactTitlebar: boolean;
   inlineSyntaxReveal: boolean;
+  selectionToolbar: boolean;
   pandocPath: string;
   autoCheckUpdates: boolean;
   skippedUpdateVersion: string | null;
@@ -341,6 +342,14 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
   inlineSyntaxReveal: {
     localKey: "taut.inlineSyntaxReveal",
     storeKey: "inlineSyntaxReveal",
+    defaultValue: true,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: identity,
+  },
+  selectionToolbar: {
+    localKey: "taut.selectionToolbar",
+    storeKey: "selectionToolbar",
     defaultValue: true,
     parse: parseBoolean,
     toLocalString: String,

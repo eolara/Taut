@@ -644,6 +644,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
               uploadingImageToHost={uploadingImageToHost}
               onUploadImageToHost={handleUploadImageToHost}
               onSaveImage={handleSavePastedImage}
+              onExecuteCommand={(cmd) => void dispatchEditorCommand(cmd)}
               onChange={handleEditorContentChange}
               onReady={handleEditorReady}
             />

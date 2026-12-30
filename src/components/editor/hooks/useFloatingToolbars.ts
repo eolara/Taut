@@ -1,9 +1,13 @@
 import { editorViewCtx, type Editor } from "@milkdown/kit/core";
 import { closeHistory } from "@milkdown/kit/prose/history";
+import { TextSelection, type EditorState } from "@milkdown/kit/prose/state";
+import { isInTable } from "@milkdown/kit/prose/tables";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { isTauriRuntime, revealLocalImage, trashLocalImage } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
+import { useSettingsStore } from "@/stores/settingsStore";
+import { parseSlashTriggerInParagraph } from "@/utils/slash-trigger";
 import type { EditorCommandId } from "../editor-commands";
 import type { LightboxImageTarget } from "../ImageLightboxModal";
 import type { ImagePopoverTarget } from "../ImagePopover";
@@ -11,6 +15,7 @@ import type { LinkPopoverState } from "../LinkPopover";
 import { deleteBlockNode } from "../milkdown/blockNodeUtils";
 import { executeWysiwygCommand } from "../milkdown/executeWysiwygCommand";
 import { tryHandleFootnoteClick } from "../milkdown/footnoteNavigation";
+import { isImeComposing } from "../milkdown/imeSafeRules";
 import {
   findActiveLinkRange,
   unlinkAtRange,
@@ -18,7 +23,19 @@ import {
   type ActiveLinkRange,
 } from "../milkdown/linkUtils";
 import { getMarkdownHeadingElements } from "../milkdown/tocPlugin";
+import type { SelectionToolbarState } from "../SelectionToolbar";
+import type { SlashMenuPosition } from "../SlashCommandMenu";
 import type { TableAlignment, TableToolbarPosition } from "../TableToolbar";
+
+function isMarkActiveInRange(state: EditorState, markName: string): boolean {
+  const markType = state.schema.marks[markName];
+  if (!markType) return false;
+  const { from, to, empty } = state.selection;
+  if (empty) {
+    return Boolean(markType.isInSet(state.storedMarks ?? state.selection.$from.marks()));
+  }
+  return state.doc.rangeHasMark(from, to, markType);
+}
 
 function slugifyHeadingText(text: string): string {
   return text
@@ -33,29 +50,40 @@ export interface UseFloatingToolbarsParams {
   editorInstanceRef: RefObject<Editor | null>;
   assetTokenRef: RefObject<string | null>;
   scrollContainerRef?: RefObject<HTMLElement | null>;
+  onExecuteCommand?: (commandId: EditorCommandId) => void;
 }
 
 /**
  * Coordinates WYSIWYG floating contextual UI: TableToolbar, LinkPopover,
- * ImagePopover, and GFM footnote click jumps.
+ * ImagePopover, SlashCommandMenu (`/`), SelectionToolbar, and GFM footnote click jumps.
  */
 export function useFloatingToolbars({
   containerRef,
   editorInstanceRef,
   assetTokenRef,
   scrollContainerRef,
+  onExecuteCommand,
 }: UseFloatingToolbarsParams) {
+  const selectionToolbarEnabled = useSettingsStore((s) => s.selectionToolbar);
   const [tableToolbarPos, setTableToolbarPos] = useState<TableToolbarPosition | null>(null);
   const [tableToolbarExpanded, setTableToolbarExpanded] = useState(false);
   const [linkPopoverState, setLinkPopoverState] = useState<LinkPopoverState | null>(null);
   const [imagePopoverTarget, setImagePopoverTarget] = useState<ImagePopoverTarget | null>(null);
   const [lightboxImage, setLightboxImage] = useState<LightboxImageTarget | null>(null);
+  const [slashMenuState, setSlashMenuState] = useState<SlashMenuPosition | null>(null);
+  const [selectionToolbarState, setSelectionToolbarState] = useState<SelectionToolbarState | null>(
+    null,
+  );
   const activeTableElRef = useRef<HTMLTableElement | null>(null);
   const activeImageElRef = useRef<HTMLImageElement | null>(null);
   const toolbarRafRef = useRef<number | null>(null);
   const imageRafRef = useRef<number | null>(null);
   const latestLinkKeyRef = useRef<string | null>(null);
   const dismissedLinkKeyRef = useRef<string | null>(null);
+  const dismissedSlashKeyRef = useRef<string | null>(null);
+  const dismissedSelectionKeyRef = useRef<string | null>(null);
+  const onExecuteCommandRef = useRef(onExecuteCommand);
+  onExecuteCommandRef.current = onExecuteCommand;
 
   const updateTableToolbar = useCallback(() => {
     const container = containerRef.current;
@@ -492,6 +520,258 @@ export function useFloatingToolbars({
     setLightboxImage(null);
   }, []);
 
+  const updateSlashMenu = useCallback((): boolean => {
+    const container = containerRef.current;
+    const editor = editorInstanceRef.current;
+    if (!container || !editor) {
+      setSlashMenuState(null);
+      return false;
+    }
+
+    let view;
+    try {
+      view = editor.ctx.get(editorViewCtx);
+    } catch {
+      setSlashMenuState(null);
+      return false;
+    }
+
+    if (isImeComposing(view)) {
+      setSlashMenuState(null);
+      return false;
+    }
+
+    const { selection } = view.state;
+    if (!(selection instanceof TextSelection) || !selection.empty) {
+      dismissedSlashKeyRef.current = null;
+      setSlashMenuState(null);
+      return false;
+    }
+
+    const { $from } = selection;
+    if (
+      $from.depth !== 1 ||
+      $from.parent.type.name !== "paragraph" ||
+      $from.parent.type.spec.code ||
+      isInTable(view.state)
+    ) {
+      dismissedSlashKeyRef.current = null;
+      setSlashMenuState(null);
+      return false;
+    }
+
+    const parentText = $from.parent.textContent;
+    const textBefore = parentText.slice(0, $from.parentOffset);
+    const textAfter = parentText.slice($from.parentOffset);
+    const match = parseSlashTriggerInParagraph(textBefore, textAfter);
+
+    if (!match) {
+      dismissedSlashKeyRef.current = null;
+      setSlashMenuState(null);
+      return false;
+    }
+
+    const from = selection.from - match.triggerLength;
+    const to = selection.from;
+    const slashKey = `${from}:${match.query}`;
+    if (dismissedSlashKeyRef.current === slashKey) {
+      setSlashMenuState(null);
+      return false;
+    }
+
+    let coords;
+    try {
+      coords = view.coordsAtPos(from);
+    } catch {
+      setSlashMenuState(null);
+      return false;
+    }
+
+    const scroller = scrollContainerRef?.current;
+    const scrollerRect = scroller
+      ? scroller.getBoundingClientRect()
+      : { top: 44, bottom: window.innerHeight - 28 };
+    if (coords.bottom < scrollerRect.top || coords.top > scrollerRect.bottom) {
+      setSlashMenuState(null);
+      return false;
+    }
+
+    setSlashMenuState({
+      from,
+      to,
+      query: match.query,
+      anchorRect: {
+        top: coords.top,
+        bottom: coords.bottom,
+        left: coords.left,
+      },
+    });
+    return true;
+  }, [containerRef, editorInstanceRef, scrollContainerRef]);
+
+  const updateSelectionToolbar = useCallback(
+    (slashActive: boolean) => {
+      const container = containerRef.current;
+      const editor = editorInstanceRef.current;
+      if (!selectionToolbarEnabled || slashActive || !container || !editor) {
+        setSelectionToolbarState(null);
+        return;
+      }
+
+      if (activeImageElRef.current) {
+        setSelectionToolbarState(null);
+        return;
+      }
+
+      let view;
+      try {
+        view = editor.ctx.get(editorViewCtx);
+      } catch {
+        setSelectionToolbarState(null);
+        return;
+      }
+
+      if (isImeComposing(view)) {
+        setSelectionToolbarState(null);
+        return;
+      }
+
+      const { selection } = view.state;
+      if (!(selection instanceof TextSelection) || selection.empty) {
+        dismissedSelectionKeyRef.current = null;
+        setSelectionToolbarState(null);
+        return;
+      }
+
+      const { from, to, $from } = selection;
+      if ($from.parent.type.spec.code) {
+        setSelectionToolbarState(null);
+        return;
+      }
+
+      const selKey = `${from}:${to}`;
+      if (dismissedSelectionKeyRef.current === selKey) {
+        setSelectionToolbarState(null);
+        return;
+      }
+
+      const domSel = window.getSelection();
+      if (
+        !domSel ||
+        domSel.rangeCount === 0 ||
+        !domSel.anchorNode ||
+        !container.contains(domSel.anchorNode)
+      ) {
+        setSelectionToolbarState(null);
+        return;
+      }
+
+      const rangeRect = domSel.getRangeAt(0).getBoundingClientRect();
+      if (rangeRect.width === 0 && rangeRect.height === 0) {
+        setSelectionToolbarState(null);
+        return;
+      }
+
+      const scroller = scrollContainerRef?.current;
+      const scrollerRect = scroller
+        ? scroller.getBoundingClientRect()
+        : { top: 44, bottom: window.innerHeight - 28 };
+      if (rangeRect.bottom < scrollerRect.top + 4 || rangeRect.top > scrollerRect.bottom - 4) {
+        setSelectionToolbarState(null);
+        return;
+      }
+
+      setSelectionToolbarState({
+        anchorRect: {
+          top: rangeRect.top,
+          bottom: rangeRect.bottom,
+          left: rangeRect.left,
+          right: rangeRect.right,
+        },
+        marks: {
+          bold: isMarkActiveInRange(view.state, "strong"),
+          italic: isMarkActiveInRange(view.state, "emphasis"),
+          strike: isMarkActiveInRange(view.state, "strike_through"),
+          highlight: isMarkActiveInRange(view.state, "highlight"),
+          inlineCode: isMarkActiveInRange(view.state, "inlineCode"),
+          link: isMarkActiveInRange(view.state, "link"),
+        },
+      });
+    },
+    [containerRef, editorInstanceRef, scrollContainerRef, selectionToolbarEnabled],
+  );
+
+  const closeSlashMenu = useCallback(() => {
+    setSlashMenuState((prev) => {
+      if (prev) {
+        dismissedSlashKeyRef.current = `${prev.from}:${prev.query}`;
+      }
+      return null;
+    });
+  }, []);
+
+  const handleSelectSlashCommand = useCallback(
+    (commandId: EditorCommandId, range: { from: number; to: number }) => {
+      const editor = editorInstanceRef.current;
+      setSlashMenuState(null);
+      dismissedSlashKeyRef.current = null;
+      if (!editor) return;
+
+      try {
+        const view = editor.ctx.get(editorViewCtx);
+        const safeFrom = Math.max(0, Math.min(range.from, view.state.doc.content.size));
+        const safeTo = Math.max(safeFrom, Math.min(range.to, view.state.doc.content.size));
+        if (safeTo > safeFrom) {
+          view.dispatch(view.state.tr.delete(safeFrom, safeTo).scrollIntoView());
+        }
+        view.focus();
+      } catch {
+        return;
+      }
+
+      if (onExecuteCommandRef.current) {
+        onExecuteCommandRef.current(commandId);
+      } else {
+        void executeWysiwygCommand(editor, commandId);
+      }
+    },
+    [editorInstanceRef],
+  );
+
+  const handleSelectionAction = useCallback(
+    (commandId: EditorCommandId) => {
+      const editor = editorInstanceRef.current;
+      if (!editor) return;
+
+      if (commandId === "format.link" || commandId === "format.inlineMath") {
+        setSelectionToolbarState(null);
+      }
+
+      if (onExecuteCommandRef.current) {
+        onExecuteCommandRef.current(commandId);
+      } else {
+        void executeWysiwygCommand(editor, commandId);
+      }
+
+      if (commandId !== "format.link" && commandId !== "format.inlineMath") {
+        if (toolbarRafRef.current !== null) {
+          cancelAnimationFrame(toolbarRafRef.current);
+        }
+        toolbarRafRef.current = requestAnimationFrame(() => {
+          toolbarRafRef.current = null;
+          updateSelectionToolbar(false);
+        });
+      }
+    },
+    [editorInstanceRef, updateSelectionToolbar],
+  );
+
+  useEffect(() => {
+    if (!selectionToolbarEnabled) {
+      setSelectionToolbarState(null);
+    }
+  }, [selectionToolbarEnabled]);
+
   useEffect(() => {
     const container = containerRef.current;
     const scroller = scrollContainerRef?.current;
@@ -508,6 +788,8 @@ export function useFloatingToolbars({
         toolbarRafRef.current = null;
         updateTableToolbar();
         updateLinkPopover(explicitAnchor);
+        const slashActive = updateSlashMenu();
+        updateSelectionToolbar(slashActive);
       });
     };
 
@@ -571,12 +853,16 @@ export function useFloatingToolbars({
       if (
         target instanceof Element &&
         (target.closest('[data-taut-link-popover="true"]') ||
-          target.closest('[data-taut-image-popover="true"]'))
+          target.closest('[data-taut-image-popover="true"]') ||
+          target.closest('[data-taut-slash-menu="true"]') ||
+          target.closest('[data-taut-selection-toolbar="true"]'))
       ) {
         return;
       }
       if (!container.contains(target)) {
         closeLinkPopover();
+        setSlashMenuState(null);
+        setSelectionToolbarState(null);
         activeImageElRef.current = null;
         setImagePopoverTarget(null);
       }
@@ -607,7 +893,19 @@ export function useFloatingToolbars({
           latestLinkKeyRef.current = activeKey;
           dismissedLinkKeyRef.current = activeKey;
         }
+        const editor = editorInstanceRef.current;
+        if (editor) {
+          try {
+            const sel = editor.ctx.get(editorViewCtx).state.selection;
+            if (!sel.empty) {
+              dismissedSelectionKeyRef.current = `${sel.from}:${sel.to}`;
+            }
+          } catch {
+            // ignore
+          }
+        }
         setLinkPopoverState(null);
+        setSelectionToolbarState(null);
         setTableToolbarExpanded(false);
         return;
       }
@@ -640,6 +938,7 @@ export function useFloatingToolbars({
     container.addEventListener("click", handleClick);
     container.addEventListener("dblclick", handleDblClick);
     container.addEventListener("keyup", handleKeyUp);
+    container.addEventListener("input", scheduleUpdate);
     scroller?.addEventListener("scroll", handleScrollOrResize, { passive: true });
     window.addEventListener("scroll", handleScrollOrResize, { capture: true, passive: true });
     window.addEventListener("resize", handleScrollOrResize);
@@ -659,6 +958,7 @@ export function useFloatingToolbars({
       container.removeEventListener("click", handleClick);
       container.removeEventListener("dblclick", handleDblClick);
       container.removeEventListener("keyup", handleKeyUp);
+      container.removeEventListener("input", scheduleUpdate);
       scroller?.removeEventListener("scroll", handleScrollOrResize);
       window.removeEventListener("scroll", handleScrollOrResize, { capture: true });
       window.removeEventListener("resize", handleScrollOrResize);
@@ -666,11 +966,14 @@ export function useFloatingToolbars({
   }, [
     closeLinkPopover,
     containerRef,
+    editorInstanceRef,
     getCurrentLinkKey,
     handleOpenLinkHref,
     openImagePopoverForElement,
     scrollContainerRef,
     updateLinkPopover,
+    updateSelectionToolbar,
+    updateSlashMenu,
     updateTableToolbar,
   ]);
 
@@ -681,6 +984,8 @@ export function useFloatingToolbars({
     linkPopoverState,
     imagePopoverTarget,
     lightboxImage,
+    slashMenuState,
+    selectionToolbarState,
     handleTableAction,
     handleOpenLinkHref,
     handleSaveLink,
@@ -689,8 +994,11 @@ export function useFloatingToolbars({
     handleRevealImage,
     handleDeleteImageNode,
     handleDeleteAndTrashImage,
+    handleSelectSlashCommand,
+    handleSelectionAction,
     closeLinkPopover,
     closeImagePopover,
+    closeSlashMenu,
     openImageLightboxFromTarget,
     closeImageLightbox,
   };
