@@ -40,13 +40,13 @@
 
 ## Features
 
-- **Lightweight & Native**: Built with Tauri 2.0 and Rust with no bundled Chromium — small installer, fast startup, and smooth editing even on 10,000+ line documents.
-- **Distraction-Free Writing**: Live WYSIWYG editing with in-place inline syntax reveal (`**bold**`, `` `code` ``, `$...$`), `/` quick-insert slash menu, optional floating selection format bar, smart auto-pairing & selection wrapping, `:emoji:` quick picker, instant Source Mode toggle (`Ctrl+/`), Focus & Typewriter modes, optional Minimalist Titlebar, subtle heading indicators (`h1`–`h6`), clickable word & reading-time stats, optional Spell Check, and minimalist multi-tabs that stay hidden for single documents.
-- **Local-First & Organized**: Edits standard `.md` files directly on disk with Auto-Save and external-edit conflict protection; sidebar offers full-keyboard File Tree & **Articles List** views, hidden-files toggle, drag-and-drop **Outline section reordering**, workspace-wide search, and static-blog `typora-root-url` root-relative image resolution.
-- **Built for Technical Writing**: Minimalist code blocks (hover-reveal copy & editable autocomplete picker across 28+ languages), LaTeX math (KaTeX with `\ce{...}` chemistry, AI-pasted `\(...\)` / `\[...\]` support, and keyboard slide-in editing), Mermaid diagrams, GitHub Callouts, inline `==highlight==`, `~subscript~` & `^superscript^`, interactive footnotes, YAML Frontmatter, and `[TOC]`.
-- **Power Tables, Smart Paste & Images**: Interactive `6×8` table grid picker, unobtrusive corner table menu, `Ctrl+Enter` row insert & row/column reordering, smart paste from Excel/spreadsheets/web pages (`Ctrl+Shift+V` for plain text); plus drag-to-resize images (`15%–100%`), Lightbox zoom, unused-image cleanup, and optional image hosting (PicGo / S3 / R2 / GitHub with OS keyring).
-- **Search, Rich Copy & Publication-Grade Export**: High-contrast Find & Replace (including inside code blocks), one-click **Copy as Rich Text** (WeChat, Feishu, Word, email), native **PDF export** (custom headers/footers/page numbers, automatic PDF bookmark outlines, H1 page breaks, dark-to-light paper), high-DPI `@2x` **Long Image (PNG)** export (with optional dark-mode light paper), single Mermaid / Math block SVG & PNG export, Re-Export / Overwrite Previous, standalone HTML, plus Pandoc `.docx` / `.epub` export and import.
-- **Curated Themes, Typography & Auto-Updates**: 6 built-in themes (**GitHub** default, **Lapis**, **Academic**, **Newsprint**, **Taut Dark**, and **Nord**) with preview cards, **Follow System Light / Dark** pairing, theme-adaptive Mermaid palettes, customizable body/code fonts & line height, and custom CSS themes; recordable keyboard shortcuts with conflict replacement; English & Simplified Chinese UI; and one-click in-app updates.
+- **Fast & Lightweight**: Native desktop app with a small footprint, instant launch, and low memory usage — stays smooth even on 10,000+ line documents.
+- **Distraction-Free Writing**: Live WYSIWYG editing that subtly reveals formatting syntax when you edit it, plus `/` quick-insert commands, a floating selection formatting bar, smart auto-pairing, an emoji picker, instant Source Mode, Focus & Typewriter modes, and minimalist tabs that stay hidden for single documents.
+- **Local-First Organization**: Works directly on standard Markdown files with auto-save and external-change protection; includes File Tree and Articles List views, full keyboard navigation, a searchable drag-to-reorder Outline, workspace search, and static-blog image path support.
+- **Technical & Academic Writing**: Clean syntax-highlighted code blocks, math and chemistry equations (including formulas pasted directly from AI tools), diagrams, callouts, highlights, subscript & superscript, footnotes, and auto-generated tables of contents.
+- **Effortless Tables & Images**: Visual table picker with quick row/column controls, smart paste from spreadsheets and web pages, drag-to-resize images, fullscreen lightbox zoom, unused-image cleanup, and optional cloud image hosting.
+- **Flexible Export & Sharing**: One-click Copy as Rich Text for Word, email, and team docs; export print-ready PDFs (with headers, footers, and bookmarks), high-resolution long images, individual diagram or equation images, standalone HTML, plus Word and EPUB import/export via Pandoc.
+- **Themes & Customization**: Six built-in light and dark themes (with automatic system light/dark switching), customizable fonts and line spacing, custom CSS themes, customizable keyboard shortcuts, English & Simplified Chinese UI, and built-in app updates.
 
 ## Download
 
@@ -106,21 +106,21 @@ Browse all versions and release notes on [GitHub Releases](https://github.com/eo
   <tr>
     <td align="center" width="50%">
       <img src="assets/screenshots/taut-light-en.png" alt="GitHub Default Theme" /><br />
-      <sub><strong>GitHub (Default)</strong> — Multi-Tabs, Callouts, Mermaid &amp; Minimalist Code Blocks</sub>
+      <sub><strong>GitHub (Default)</strong> — Multi-Tabs, Callouts, Diagrams &amp; Clean Code Blocks</sub>
     </td>
     <td align="center" width="50%">
       <img src="assets/screenshots/taut-dark-en.png" alt="Nord Dark Theme" /><br />
-      <sub><strong>Nord Dark</strong> — Arctic Low-Glare Canvas, Theme-Adaptive Mermaid &amp; Syntax Highlighting</sub>
+      <sub><strong>Nord Dark</strong> — Low-Glare Dark Canvas, Adaptive Diagrams &amp; Syntax Highlighting</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/screenshots/taut-academic.png" alt="Academic Theme with Booktabs Table and LaTeX Math" /><br />
-      <sub><strong>Academic Theme</strong> — Serif Typography, Booktabs Tables &amp; KaTeX Equations</sub>
+      <img src="assets/screenshots/taut-academic.png" alt="Academic Theme with Booktabs Table and Math" /><br />
+      <sub><strong>Academic Theme</strong> — Serif Typography, Booktabs Tables &amp; Math Equations</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/taut-source-en.png" alt="CodeMirror 6 Source Mode" /><br />
-      <sub><strong>Source Mode (<code>Ctrl+/</code>)</strong> — Multi-Tabs &amp; CodeMirror 6</sub>
+      <img src="assets/screenshots/taut-source-en.png" alt="Markdown Source Mode" /><br />
+      <sub><strong>Source Mode (<code>Ctrl+/</code>)</strong> — Multi-Tabs &amp; Plain Markdown Editing</sub>
     </td>
   </tr>
 </table>

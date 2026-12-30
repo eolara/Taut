@@ -727,6 +727,25 @@ pub async fn trash_local_image(
     .map_err(|e| format!("Image trash task failed: {e}"))?
 }
 
+/// Verifies that a standalone single-file `typora-root-url` stays within its declared
+/// bounded relative ancestor directory (never jumping via a symlink to an unrelated path
+/// and never widening scope up to a filesystem / drive root).
+fn is_standalone_typora_root_allowed(
+    canonical_doc_dir: &Path,
+    canonical_target: &Path,
+    is_abs_or_rooted: bool,
+    parent_hops: usize,
+    upward_hops: usize,
+) -> bool {
+    if is_abs_or_rooted || parent_hops > MAX_STANDALONE_TYPORA_PARENT_HOPS {
+        return false;
+    }
+    canonical_doc_dir
+        .ancestors()
+        .nth(upward_hops)
+        .is_some_and(|anc| anc.parent().is_some() && canonical_target.starts_with(anc))
+}
+
 /// Resolves a document's YAML `typora-root-url` directive (e.g. `./static` or `../public` in
 /// Hexo/Hugo/VitePress) into a canonical directory strictly for read-only image serving/export.
 ///
@@ -734,8 +753,9 @@ pub async fn trash_local_image(
 /// - When the document lies inside an explicitly opened workspace, the target MUST remain inside
 ///   that workspace or the document's own directory.
 /// - When a standalone single file is opened outside any workspace, bounded relative paths
-///   (up to `MAX_STANDALONE_TYPORA_PARENT_HOPS` `..` hops, never absolute paths and never a
-///   filesystem root) are allowed silently for read-only image preview/export only.
+///   (up to `MAX_STANDALONE_TYPORA_PARENT_HOPS` `..` hops, remaining inside that non-root
+///   ancestor directory after canonicalization, and never absolute paths) are allowed silently
+///   for read-only image preview/export only.
 pub fn resolve_authorized_typora_root_dir(
     state: &AppState,
     doc_path: &Path,
@@ -775,6 +795,8 @@ pub fn resolve_authorized_typora_root_dir(
     let raw_candidate = Path::new(&normalized);
     let mut is_abs_or_rooted = raw_candidate.is_absolute();
     let mut parent_hops = 0usize;
+    let mut depth: isize = 0;
+    let mut upward_hops = 0usize;
     for comp in raw_candidate.components() {
         match comp {
             Component::Prefix(_) | Component::RootDir => {
@@ -782,8 +804,15 @@ pub fn resolve_authorized_typora_root_dir(
             }
             Component::ParentDir => {
                 parent_hops += 1;
+                depth -= 1;
+                if depth < 0 {
+                    upward_hops = upward_hops.max((-depth) as usize);
+                }
             }
-            Component::Normal(_) | Component::CurDir => {}
+            Component::Normal(_) => {
+                depth += 1;
+            }
+            Component::CurDir => {}
         }
     }
 
@@ -812,7 +841,13 @@ pub fn resolve_authorized_typora_root_dir(
     let allowed = if inside_doc_dir || inside_workspace {
         true
     } else if !doc_inside_workspace {
-        !is_abs_or_rooted && parent_hops <= MAX_STANDALONE_TYPORA_PARENT_HOPS
+        is_standalone_typora_root_allowed(
+            &canonical_doc_dir,
+            &canonical_target,
+            is_abs_or_rooted,
+            parent_hops,
+            upward_hops,
+        )
     } else {
         false
     };
@@ -1131,6 +1166,69 @@ mod tests {
             "../../../../../public"
         )
         .is_err());
+
+        // Standalone symlink escape & root-ancestor boundary MUST be blocked
+        let canon_posts = posts.canonicalize().expect("canon posts");
+        let canon_public = blog.join("public").canonicalize().expect("canon public");
+        let canon_secret = outside_secret.canonicalize().expect("canon secret");
+        assert!(is_standalone_typora_root_allowed(
+            &canon_posts,
+            &canon_public,
+            false,
+            1,
+            1
+        ));
+        // Symlink inside `posts/` (0 upward hops, even via `static/../link`) jumping to `secret-dir` MUST fail
+        assert!(!is_standalone_typora_root_allowed(
+            &canon_posts,
+            &canon_secret,
+            false,
+            0,
+            0
+        ));
+        assert!(!is_standalone_typora_root_allowed(
+            &canon_posts,
+            &canon_secret,
+            false,
+            1,
+            0
+        ));
+        // Shallow doc directly under filesystem/drive root MUST NOT widen up to root sibling
+        #[cfg(windows)]
+        assert!(!is_standalone_typora_root_allowed(
+            Path::new(r"C:\blog"),
+            Path::new(r"C:\Windows"),
+            false,
+            1,
+            1
+        ));
+        #[cfg(not(windows))]
+        assert!(!is_standalone_typora_root_allowed(
+            Path::new("/blog"),
+            Path::new("/etc"),
+            false,
+            1,
+            1
+        ));
+
+        // Real filesystem symlink test (always runs on Unix CI and on Windows when Developer Mode allows symlinks)
+        let escape_link = posts.join("escape-link");
+        #[cfg(unix)]
+        let symlink_res = std::os::unix::fs::symlink(&outside_secret, &escape_link);
+        #[cfg(windows)]
+        let symlink_res = std::os::windows::fs::symlink_dir(&outside_secret, &escape_link);
+        if symlink_res.is_ok() {
+            assert!(
+                resolve_typora_root_asset_dir_inner(&standalone_state, &post, "./escape-link")
+                    .is_err()
+            );
+            assert!(resolve_typora_root_asset_dir_inner(
+                &standalone_state,
+                &post,
+                "./static/../escape-link"
+            )
+            .is_err());
+        }
 
         // 2. Authorized workspace `my-blog/`: `../public` succeeds and resolves `/images/arch.png`,
         //    while escaping outside workspace (`../../secret-dir` or absolute secret path) MUST fail!
