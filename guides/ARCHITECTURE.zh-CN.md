@@ -77,6 +77,10 @@ flowchart TB
   - **KaTeX** 强制启用 `trust: false`。
   - [src-tauri/tauri.conf.json](../src-tauri/tauri.conf.json) 中配置严格 CSP，阻断内联脚本与外部未授权脚本。
 - **异步 `taut-img` 图片协议**：相对路径本地图片仅在 DOM 渲染层通过 `src/services/asset-url.ts` 映射（Windows WebView2 映射为 `http://taut-img.localhost/`，macOS/Linux 映射为 `taut-img://localhost/`），绝不污染 `.md` 源码中的相对路径。Rust 侧异步读取字节并执行路径白名单校验、MIME 类型白名单检查，对 SVG 响应附加 `Content-Security-Policy: sandbox`。
+- **有界 `typora-root-url` 解析（静态博客图片路径）**：当文档在 YAML Frontmatter 中声明 `typora-root-url`（如 Hexo/Hugo/VitePress 的 `./static`、`../public`）时，`image_ops.rs::resolve_authorized_typora_root_dir` 仅将其解析为**只读图片服务与 HTML/PNG 导出内联**所用的目录：解析结果只注册为 `taut-img` 的 `asset_roots`，绝不加入 `AuthorizedPaths`，因此不会授予对同级或上级目录中其他文件的文档读写权限：
+  - **文档位于已打开的工作区内**：规范化后的目标目录必须落在该工作区的已授权根目录或文档自身目录内；绝对路径仅在其解析结果位于此范围内时放行，越出即拒绝。
+  - **单文件直开（无工作区）**：仅静默放行包含至多 **4** 级 `..` 父目录回溯的相对路径（`MAX_STANDALONE_TYPORA_PARENT_HOPS`），且规范化目标必须仍位于这些回溯所到达的非根祖先目录之内；由于先做规范化再做祖先判断，符号链接逃逸同样会被拒绝。绝对路径/带根路径（`/etc`、`C:\Windows`）、文件系统根目录以及更深层级的穿越一律拒绝。
+  - 远程或非路径协议（`http(s)://`、`file://`、`data:`、`javascript:`）不参与该解析（图片保持远程加载）；所有实际提供的文件仍须通过 `taut-img` 的图片 MIME 白名单与 `20 MB` 大小上限。
 
 ### 3. 本地优先与最小化 Diff 往返
 
