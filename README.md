@@ -98,7 +98,7 @@
 
 Browse all versions and release notes on [GitHub Releases](https://github.com/eolara/Taut/releases).
 
-> **Note**: Open-source installers do not yet carry commercial OS code-signing certificates, so Windows SmartScreen or macOS Gatekeeper may show a first-launch prompt. In-app auto-updates (`Help → Check for Updates…`) are built in starting from `v0.1.0`.
+> **Note**: Open-source installers are not signed with commercial OS code-signing certificates, so Windows SmartScreen ("Windows protected your PC") or macOS Gatekeeper may show a first-launch prompt. This is expected for unsigned open-source builds — on Windows click **More info → Run anyway**, and on macOS right-click the app and choose **Open** (or allow it under **System Settings → Privacy & Security**). In-app auto-updates (`Help → Check for Updates…`) are built in starting from `v0.1.0` and verified with a minisign signature.
 
 ## Screenshots
 
