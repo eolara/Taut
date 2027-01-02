@@ -62,7 +62,8 @@ html.taut-exporting-pdf .katex-mathml,
 html.taut-exporting-pdf
   .taut-editor
   .ProseMirror
-  :is(h1, h2, h3, h4, h5, h6).taut-active-block::before {
+  :is(h1, h2, h3, h4, h5, h6).taut-active-block::before,
+html.taut-exporting-pdf .taut-editor .ProseMirror > p.taut-doc-empty::before {
   display: none !important;
 }
 
@@ -82,7 +83,9 @@ html.taut-exporting-pdf .taut-editor .ProseMirror {
   color: var(--taut-text, #111827) !important;
 }
 
-html.taut-exporting-pdf .taut-editor .ProseMirror > * {
+html.taut-exporting-pdf .taut-editor .ProseMirror > *,
+html.taut-exporting-pdf .taut-editor .ProseMirror li,
+html.taut-exporting-pdf .taut-editor .ProseMirror li > p {
   opacity: 1 !important;
 }
 
@@ -165,7 +168,8 @@ html.taut-exporting-pdf .taut-search-block-match-active {
   .taut-callout-marker-hidden,
   .taut-callout-marker-paragraph-hidden,
   .katex-mathml,
-  .taut-editor .ProseMirror :is(h1, h2, h3, h4, h5, h6).taut-active-block::before {
+  .taut-editor .ProseMirror :is(h1, h2, h3, h4, h5, h6).taut-active-block::before,
+  .taut-editor .ProseMirror > p.taut-doc-empty::before {
     display: none !important;
   }
 
@@ -186,7 +190,9 @@ html.taut-exporting-pdf .taut-search-block-match-active {
     color: var(--taut-text, #111827) !important;
   }
 
-  .taut-editor .ProseMirror > * {
+  .taut-editor .ProseMirror > *,
+  .taut-editor .ProseMirror li,
+  .taut-editor .ProseMirror li > p {
     opacity: 1 !important;
   }
 
@@ -241,6 +247,7 @@ html.taut-exporting-pdf .taut-search-block-match-active {
   .taut-editor .ProseMirror blockquote.taut-callout,
   .taut-editor .ProseMirror mark,
   .taut-editor .ProseMirror nav.taut-toc,
+  .taut-editor .ProseMirror li[data-item-type="task"] > input.milkdown-task-checkbox,
   .taut-editor .ProseMirror table th {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

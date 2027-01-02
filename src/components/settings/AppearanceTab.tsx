@@ -17,7 +17,40 @@ const BUILTIN_THEME_LABELS: Record<BuiltinThemeId, TranslationKey> = {
   newsprint: "theme.newsprint",
   "taut-dark": "theme.tautDark",
   nord: "theme.nord",
+  charcoal: "theme.charcoal",
 };
+
+interface TypographyDensityPreset {
+  id: "compact" | "standard" | "relaxed";
+  labelKey: TranslationKey;
+  editorFontSize: number;
+  editorLineHeight: number;
+  editorMaxWidth: number;
+}
+
+const TYPOGRAPHY_DENSITY_PRESETS: readonly TypographyDensityPreset[] = [
+  {
+    id: "compact",
+    labelKey: "settings.densityCompact",
+    editorFontSize: 15,
+    editorLineHeight: 1.62,
+    editorMaxWidth: 840,
+  },
+  {
+    id: "standard",
+    labelKey: "settings.densityStandard",
+    editorFontSize: 16,
+    editorLineHeight: 1.75,
+    editorMaxWidth: 780,
+  },
+  {
+    id: "relaxed",
+    labelKey: "settings.densityRelaxed",
+    editorFontSize: 17,
+    editorLineHeight: 1.88,
+    editorMaxWidth: 740,
+  },
+] as const;
 
 const LIGHT_THEMES = BUILTIN_THEMES.filter((item) => item.group === "light");
 const DARK_THEMES = BUILTIN_THEMES.filter((item) => item.group === "dark");
@@ -125,6 +158,8 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
   const editorLineHeight = useSettingsStore((s) => s.editorLineHeight);
   const editorFontFamily = useSettingsStore((s) => s.editorFontFamily);
   const editorMonoFamily = useSettingsStore((s) => s.editorMonoFamily);
+  const cjkAutoSpace = useSettingsStore((s) => s.cjkAutoSpace);
+  const firstLineIndent = useSettingsStore((s) => s.firstLineIndent);
   const compactTitlebar = useSettingsStore((s) => s.compactTitlebar);
   const inlineSyntaxReveal = useSettingsStore((s) => s.inlineSyntaxReveal);
   const selectionToolbar = useSettingsStore((s) => s.selectionToolbar);
@@ -137,6 +172,9 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
   const setEditorLineHeight = useSettingsStore((s) => s.setEditorLineHeight);
   const setEditorFontFamily = useSettingsStore((s) => s.setEditorFontFamily);
   const setEditorMonoFamily = useSettingsStore((s) => s.setEditorMonoFamily);
+  const setCjkAutoSpace = useSettingsStore((s) => s.setCjkAutoSpace);
+  const setFirstLineIndent = useSettingsStore((s) => s.setFirstLineIndent);
+  const applyTypographyDensityPreset = useSettingsStore((s) => s.applyTypographyDensityPreset);
   const setCompactTitlebar = useSettingsStore((s) => s.setCompactTitlebar);
   const setInlineSyntaxReveal = useSettingsStore((s) => s.setInlineSyntaxReveal);
   const setSelectionToolbar = useSettingsStore((s) => s.setSelectionToolbar);
@@ -207,7 +245,7 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
               </span>
             )}
           </div>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5">
             {LIGHT_THEMES.map((item) => (
               <ThemePreviewCard
                 key={item.id}
@@ -250,7 +288,7 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
               </span>
             )}
           </div>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5">
             {DARK_THEMES.map((item) => (
               <ThemePreviewCard
                 key={item.id}
@@ -317,6 +355,49 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
         </div>
 
         <div className="flex items-center justify-between gap-4">
+          <span className="text-xs font-medium">{t("settings.densityLabel")}</span>
+          <div
+            role="group"
+            aria-label={t("settings.densityLabel")}
+            className="inline-flex rounded-lg border p-0.5"
+            style={{
+              backgroundColor: "var(--taut-bg-subtle)",
+              borderColor: "var(--taut-border)",
+            }}
+          >
+            {TYPOGRAPHY_DENSITY_PRESETS.map((preset) => {
+              const isPresetActive =
+                editorFontSize === preset.editorFontSize &&
+                Math.abs(editorLineHeight - preset.editorLineHeight) < 0.005 &&
+                editorMaxWidth === preset.editorMaxWidth;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  data-testid={`density-preset-${preset.id}`}
+                  aria-pressed={isPresetActive}
+                  onClick={() =>
+                    void applyTypographyDensityPreset({
+                      editorFontSize: preset.editorFontSize,
+                      editorLineHeight: preset.editorLineHeight,
+                      editorMaxWidth: preset.editorMaxWidth,
+                    })
+                  }
+                  style={{
+                    backgroundColor: isPresetActive ? "var(--taut-bg)" : "transparent",
+                    color: isPresetActive ? "var(--taut-text)" : "var(--taut-text-muted)",
+                    boxShadow: isPresetActive ? "0 1px 2px rgba(15, 23, 42, 0.08)" : undefined,
+                  }}
+                  className="rounded-md px-2.5 py-1 text-[11px] font-medium transition-all"
+                >
+                  {t(preset.labelKey)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
           <label htmlFor="taut-font-size" className="text-xs font-medium">
             {t("settings.fontSizeLabel")}
           </label>
@@ -329,7 +410,7 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
               step={1}
               value={editorFontSize}
               onChange={(e) => void setEditorFontSize(Number(e.target.value))}
-              className="w-32"
+              className="taut-range w-36"
             />
             <span className="w-10 text-right font-mono text-xs opacity-75">{editorFontSize}px</span>
           </div>
@@ -348,7 +429,7 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
               step={0.05}
               value={editorLineHeight}
               onChange={(e) => void setEditorLineHeight(Number(e.target.value))}
-              className="w-32"
+              className="taut-range w-36"
             />
             <span className="w-10 text-right font-mono text-xs opacity-75">
               {editorLineHeight.toFixed(2)}
@@ -369,10 +450,68 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
               step={20}
               value={editorMaxWidth}
               onChange={(e) => void setEditorMaxWidth(Number(e.target.value))}
-              className="w-32"
+              className="taut-range w-36"
             />
             <span className="w-12 text-right font-mono text-xs opacity-75">{editorMaxWidth}px</span>
           </div>
+        </div>
+
+        <div className="flex items-start justify-between gap-4 pt-1">
+          <div className="space-y-0.5">
+            <label htmlFor="taut-cjk-autospace-toggle" className="text-xs font-medium">
+              {t("settings.cjkAutoSpaceLabel")}
+            </label>
+            <p className="text-[11px] leading-relaxed" style={{ color: "var(--taut-text-muted)" }}>
+              {t("settings.cjkAutoSpaceDesc")}
+            </p>
+          </div>
+          <button
+            id="taut-cjk-autospace-toggle"
+            type="button"
+            role="switch"
+            aria-checked={cjkAutoSpace}
+            data-testid="cjk-autospace-toggle"
+            onClick={() => void setCjkAutoSpace(!cjkAutoSpace)}
+            style={{
+              backgroundColor: cjkAutoSpace ? "var(--taut-accent)" : "rgba(148, 163, 184, 0.55)",
+            }}
+            className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+          >
+            <span
+              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                cjkAutoSpace ? "translate-x-4.5" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex items-start justify-between gap-4 pt-1">
+          <div className="space-y-0.5">
+            <label htmlFor="taut-first-line-indent-toggle" className="text-xs font-medium">
+              {t("settings.firstLineIndentLabel")}
+            </label>
+            <p className="text-[11px] leading-relaxed" style={{ color: "var(--taut-text-muted)" }}>
+              {t("settings.firstLineIndentDesc")}
+            </p>
+          </div>
+          <button
+            id="taut-first-line-indent-toggle"
+            type="button"
+            role="switch"
+            aria-checked={firstLineIndent}
+            data-testid="first-line-indent-toggle"
+            onClick={() => void setFirstLineIndent(!firstLineIndent)}
+            style={{
+              backgroundColor: firstLineIndent ? "var(--taut-accent)" : "rgba(148, 163, 184, 0.55)",
+            }}
+            className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+          >
+            <span
+              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                firstLineIndent ? "translate-x-4.5" : "translate-x-1"
+              }`}
+            />
+          </button>
         </div>
 
         <div className="flex items-start justify-between gap-4 pt-1">

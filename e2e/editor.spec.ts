@@ -2002,4 +2002,167 @@ test.describe("Taut core editor E2E regressions", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("30. Writing craft & UI polish: empty placeholder, CJK spacing/indent, custom task checkboxes, list-level Focus Mode, scroll feather, and Warm Charcoal theme", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toBeVisible();
+
+    // 1. Empty document carries `.taut-doc-empty` and clears as soon as typing begins
+    await loadMarkdownViaSourceMode(page, "");
+    await expect(editor.locator("> p.taut-doc-empty")).toHaveCount(1);
+    await editor.click();
+    await page.keyboard.type("用Taut写下TypeScript5.8笔记");
+    await expect(editor.locator("> p.taut-doc-empty")).toHaveCount(0);
+
+    // 2. CJK autospace enabled by default, disabled on inline code, with zero Markdown mutation
+    const sampleDoc = [
+      "---",
+      "title: Polish Check",
+      "---",
+      "",
+      "# 写作质感测试",
+      "",
+      "用Taut写下TypeScript5.8文档与 `code123` 示例。",
+      "",
+      "> 引用内段落不应首行缩进。",
+      "",
+      "- [ ] 待办任务一",
+      "- [x] 已完成任务二",
+      "- 列表聚焦条目三",
+      "",
+      "| 列一 | 列二 |",
+      "| --- | --- |",
+      "| 单元格段落 | 12345 |",
+      "",
+      ...Array.from(
+        { length: 24 },
+        (_, idx) => `第 ${idx + 1} 段用于验证长文滚动羽化遮罩与流畅阅读体验。`,
+      ),
+    ].join("\n");
+    await loadMarkdownViaSourceMode(page, sampleDoc);
+
+    const spacingCheck = await page.evaluate(() => {
+      const root = document.documentElement;
+      const pm = document.querySelector(".taut-editor .ProseMirror") as HTMLElement;
+      const code = pm.querySelector("code") as HTMLElement;
+      return {
+        attr: root.dataset.cjkAutospace,
+        pmAutoSpace: getComputedStyle(pm).getPropertyValue("text-autospace").trim(),
+        codeAutoSpace: getComputedStyle(code).getPropertyValue("text-autospace").trim(),
+      };
+    });
+    expect(spacingCheck.attr).toBe("true");
+    if (spacingCheck.pmAutoSpace) {
+      expect(spacingCheck.pmAutoSpace).toBe("normal");
+      expect(spacingCheck.codeAutoSpace).toBe("no-autospace");
+    }
+
+    // 3. Custom soft-corner task checkbox toggles state cleanly & syncs to Markdown
+    const firstCheckbox = editor.locator("input.milkdown-task-checkbox").first();
+    await expect(firstCheckbox).toBeVisible();
+    const cbAppearance = await firstCheckbox.evaluate((el) => getComputedStyle(el).appearance);
+    expect(cbAppearance).toBe("none");
+    await firstCheckbox.click();
+    await expect(firstCheckbox).toBeChecked();
+
+    // Verify Markdown source has zero inserted spaces in CJK text & updated `[x]`
+    await page.keyboard.press("Control+/");
+    const sourceText = await page.locator(".cm-content").innerText();
+    expect(sourceText).toContain("用Taut写下TypeScript5.8文档");
+    expect(sourceText).toContain("- [x] 待办任务一");
+    await page.keyboard.press("Control+/");
+    await expect(editor).toBeVisible();
+
+    // 4. Focus Mode dims inactive blocks, hover stays softly dimmed (<0.7), list focuses active `li`, and Statusbar shows active-only exit chip
+    await expect(page.getByTestId("status-focus-active")).toHaveCount(0);
+    await page.getByRole("menuitem", { name: /视图|View/i }).click();
+    await page.getByRole("menuitem", { name: /专注模式|Focus Mode/i }).click();
+    const focusChip = page.getByTestId("status-focus-active");
+    await expect(focusChip).toBeVisible();
+
+    const thirdListItem = editor.locator("li").nth(2);
+    await thirdListItem.click();
+    await expect(thirdListItem).toHaveClass(/taut-active-item/);
+    const inactiveParagraph = editor.locator("> p").first();
+    await inactiveParagraph.hover();
+    await page.waitForTimeout(220);
+    const hoveredOpacity = await inactiveParagraph.evaluate((el) =>
+      Number.parseFloat(getComputedStyle(el).opacity),
+    );
+    expect(hoveredOpacity).toBeGreaterThan(0.45);
+    expect(hoveredOpacity).toBeLessThan(0.75);
+
+    // Click quiet statusbar badge to exit Focus Mode
+    await focusChip.click();
+    await expect(page.getByTestId("status-focus-active")).toHaveCount(0);
+
+    // 5. Scroll feather mask appears when scrolled and vanishes at top
+    const feather = page.getByTestId("editor-scroll-feather");
+    const scroller = page.locator("main").first();
+    await scroller.evaluate((el) => {
+      el.scrollTop = 0;
+      el.dispatchEvent(new Event("scroll"));
+    });
+    await expect(feather).toHaveAttribute("data-visible", "false");
+    await scroller.evaluate((el) => {
+      el.scrollTop = 260;
+      el.dispatchEvent(new Event("scroll"));
+    });
+    await expect(feather).toHaveAttribute("data-visible", "true");
+    await scroller.evaluate((el) => {
+      el.scrollTop = 0;
+      el.dispatchEvent(new Event("scroll"));
+    });
+    await expect(feather).toHaveAttribute("data-visible", "false");
+
+    // 6. Narrow 760x640 Appearance settings modal: zero overflow, 2x2 light grid, density preset, first-line indent, and Warm Charcoal theme
+    await page.setViewportSize({ width: 760, height: 640 });
+    await page.keyboard.press("Control+,");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    const modalPanel = dialog.locator("> div").first();
+    const modalBox = await modalPanel.boundingBox();
+    expect(modalBox).not.toBeNull();
+    expect(modalBox!.height).toBeLessThanOrEqual(640);
+
+    await dialog.getByRole("button", { name: /外观|Appearance/i }).click();
+    await expect(dialog.locator('[data-theme-card="charcoal"]')).toBeVisible();
+
+    // Density preset + first-line indent toggle + Warm Charcoal theme selection
+    await dialog.getByTestId("density-preset-compact").click();
+    await dialog.getByTestId("first-line-indent-toggle").click();
+    await dialog.locator('[data-theme-card="charcoal"]').click();
+
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "charcoal");
+    await expect(page.locator("html")).toHaveAttribute("data-first-line-indent", "true");
+    const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(bodyBg).toBe("rgb(28, 27, 25)");
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    // Verify first-line indent applies to top-level prose paragraph but NOT blockquote/list/table paragraphs
+    const indentCheck = await page.evaluate(() => {
+      const topP = document.querySelector(".taut-editor .ProseMirror > p") as HTMLElement;
+      const quoteP = document.querySelector(
+        ".taut-editor .ProseMirror blockquote p",
+      ) as HTMLElement;
+      const listP = document.querySelector(".taut-editor .ProseMirror li p") as HTMLElement;
+      return {
+        topIndent: Number.parseFloat(getComputedStyle(topP).textIndent),
+        quoteIndent: Number.parseFloat(getComputedStyle(quoteP).textIndent),
+        listIndent: Number.parseFloat(getComputedStyle(listP).textIndent),
+      };
+    });
+    expect(indentCheck.topIndent).toBeGreaterThan(20);
+    expect(indentCheck.quoteIndent).toBe(0);
+    expect(indentCheck.listIndent).toBe(0);
+
+    expect(errors).toEqual([]);
+  });
 });

@@ -1,0 +1,97 @@
+[data-theme="charcoal"] {
+  --taut-bg: #1c1b19;
+  --taut-bg-subtle: #23211e;
+  --taut-bg-hover: rgba(230, 225, 216, 0.08);
+  --taut-border: #36322c;
+  --taut-text: #e6e1d8;
+  --taut-text-muted: #9f9689;
+  --taut-heading: #f5f0e8;
+  --taut-accent: #e09f5a;
+  --taut-accent-fg: #1c1b19;
+  --taut-code-bg: #272420;
+  --taut-highlight-bg: rgba(224, 159, 90, 0.24);
+  --taut-frontmatter-bg: #22201d;
+  --taut-frontmatter-border: #3c3730;
+  --taut-blockquote-border: #595146;
+  --taut-syn-keyword: #e07a6e;
+  --taut-syn-prop: #9ec07c;
+  --taut-syn-fn: #c49ee3;
+  --taut-syn-const: #e09f5a;
+  --taut-syn-type: #7ec4cf;
+  --taut-syn-string: #d6b87c;
+  --taut-syn-comment: #8e8679;
+  --taut-search-match-bg: rgba(224, 159, 90, 0.28);
+  --taut-search-match-active-bg: #f5f0e8;
+  --taut-search-match-active-fg: #1c1b19;
+  --taut-search-match-active-ring: rgba(224, 159, 90, 0.9);
+  color-scheme: dark;
+}
+
+[data-theme="charcoal"] .taut-editor .ProseMirror blockquote.taut-callout-note {
+  border-left-color: #7ab3d4;
+  background-color: rgba(122, 179, 212, 0.1);
+}
+
+[data-theme="charcoal"] .taut-editor .ProseMirror blockquote.taut-callout-note .taut-callout-title {
+  color: #7ab3d4;
+}
+
+[data-theme="charcoal"] .taut-editor .ProseMirror blockquote.taut-callout-tip {
+  border-left-color: #98bf78;
+  background-color: rgba(152, 191, 120, 0.1);
+}
+
+[data-theme="charcoal"] .taut-editor .ProseMirror blockquote.taut-callout-tip .taut-callout-title {
+  color: #98bf78;
+}
+
+[data-theme="charcoal"] .taut-editor .ProseMirror blockquote.taut-callout-important {
+  border-left-color: #c49ee3;
+  background-color: rgba(196, 158, 227, 0.1);
+}
+
+[data-theme="charcoal"]
+  .taut-editor
+  .ProseMirror
+  blockquote.taut-callout-important
+  .taut-callout-title {
+  color: #c49ee3;
+}
+
+[data-theme="charcoal"] .taut-editor .ProseMirror blockquote.taut-callout-warning {
+  border-left-color: #e09f5a;
+  background-color: rgba(224, 159, 90, 0.11);
+}
+
+[data-theme="charcoal"]
+  .taut-editor
+  .ProseMirror
+  blockquote.taut-callout-warning
+  .taut-callout-title {
+  color: #e09f5a;
+}
+
+[data-theme="charcoal"] .taut-editor .ProseMirror blockquote.taut-callout-caution {
+  border-left-color: #e07a6e;
+  background-color: rgba(224, 122, 110, 0.11);
+}
+
+[data-theme="charcoal"]
+  .taut-editor
+  .ProseMirror
+  blockquote.taut-callout-caution
+  .taut-callout-title {
+  color: #e07a6e;
+}
+
+[data-theme="charcoal"] .taut-editor .ProseMirror .taut-code-block-icon-btn[data-copied="true"] {
+  color: #98bf78;
+}
+
+[data-theme="charcoal"] .taut-editor .ProseMirror .taut-code-block-lang {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.36);
+}
+
+[data-theme="charcoal"] .taut-editor .ProseMirror .taut-code-block-lang-menu {
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}

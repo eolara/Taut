@@ -333,7 +333,7 @@ export function Titlebar({
   return (
     <header
       data-compact-titlebar={useCompactMenu ? "true" : "false"}
-      className="taut-no-print relative flex h-9 shrink-0 select-none items-center justify-between border-b text-xs transition-colors"
+      className="taut-no-print taut-chrome-bar relative flex h-9 shrink-0 select-none items-center justify-between border-b text-xs transition-colors"
       style={{
         backgroundColor: "var(--taut-bg)",
         borderColor: "color-mix(in srgb, var(--taut-border) 38%, transparent)",

@@ -1,6 +1,7 @@
 import { readThemeCss } from "@/services/tauri-api";
 
-export type BuiltinThemeId = "github" | "lapis" | "academic" | "newsprint" | "taut-dark" | "nord";
+export type BuiltinThemeId =
+  "github" | "lapis" | "academic" | "newsprint" | "taut-dark" | "nord" | "charcoal";
 
 export const DEFAULT_THEME_ID: BuiltinThemeId = "github";
 export const DEFAULT_LIGHT_THEME_ID: BuiltinThemeId = "github";
@@ -136,6 +137,17 @@ export const BUILTIN_THEMES: readonly BuiltinThemeOption[] = [
     previewMuted: "#9aa5b8",
     previewAccent: "#88c0d0",
   },
+  {
+    id: "charcoal",
+    group: "dark",
+    previewBg: "#1c1b19",
+    previewSurface: "#23211e",
+    previewCodeBg: "#272420",
+    previewBorder: "#36322c",
+    previewText: "#e6e1d8",
+    previewMuted: "#9f9689",
+    previewAccent: "#e09f5a",
+  },
 ] as const;
 
 const BUILTIN_THEME_ID_SET = new Set<string>(BUILTIN_THEMES.map((t) => t.id));
@@ -150,6 +162,7 @@ const LAZY_THEME_LOADERS: Partial<Record<BuiltinThemeId, () => Promise<unknown>>
   lapis: () => import("@/themes/lapis.css"),
   academic: () => import("@/themes/academic.css"),
   nord: () => import("@/themes/nord.css"),
+  charcoal: () => import("@/themes/charcoal.css"),
 };
 
 const loadedLazyThemes = new Set<BuiltinThemeId>();

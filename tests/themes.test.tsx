@@ -25,10 +25,16 @@ beforeEach(() => {
     themeId: DEFAULT_THEME_ID,
     editorFontFamily: "theme",
     editorMonoFamily: "default",
+    editorFontSize: 16,
+    editorMaxWidth: 780,
     editorLineHeight: 1.75,
+    cjkAutoSpace: true,
+    firstLineIndent: false,
     compactTitlebar: false,
   });
   document.documentElement.dataset.theme = DEFAULT_THEME_ID;
+  document.documentElement.dataset.cjkAutospace = "true";
+  document.documentElement.dataset.firstLineIndent = "false";
 });
 
 afterEach(() => {
@@ -57,7 +63,15 @@ describe("Built-in themes & AppearanceTab preview cards", () => {
     );
 
     const ids = BUILTIN_THEMES.map((t) => t.id);
-    expect(ids).toEqual(["github", "lapis", "academic", "newsprint", "taut-dark", "nord"]);
+    expect(ids).toEqual([
+      "github",
+      "lapis",
+      "academic",
+      "newsprint",
+      "taut-dark",
+      "nord",
+      "charcoal",
+    ]);
 
     for (const id of ids) {
       expect(isBuiltinThemeId(id)).toBe(true);
@@ -66,6 +80,7 @@ describe("Built-in themes & AppearanceTab preview cards", () => {
 
     expect(isDarkBuiltinThemeId("taut-dark")).toBe(true);
     expect(isDarkBuiltinThemeId("nord")).toBe(true);
+    expect(isDarkBuiltinThemeId("charcoal")).toBe(true);
     expect(isDarkBuiltinThemeId("github")).toBe(false);
     expect(isDarkBuiltinThemeId("lapis")).toBe(false);
     expect(isDarkBuiltinThemeId("academic")).toBe(false);
@@ -96,11 +111,17 @@ describe("Built-in themes & AppearanceTab preview cards", () => {
       expect(nordMermaid.theme).toBe("base");
       expect(nordMermaid.themeVariables.darkMode).toBe(true);
 
+      await applyActiveTheme("charcoal");
+      expect(document.documentElement.dataset.theme).toBe("charcoal");
+      const charcoalMermaid = buildMermaidThemeConfig();
+      expect(charcoalMermaid.theme).toBe("base");
+      expect(charcoalMermaid.themeVariables.darkMode).toBe(true);
+
       await applyActiveTheme("github");
       const lightMermaid = buildMermaidThemeConfig();
       expect(lightMermaid.themeVariables.darkMode).toBe(false);
 
-      expect(events).toEqual(["github", "lapis", "academic", "nord", "github"]);
+      expect(events).toEqual(["github", "lapis", "academic", "nord", "charcoal", "github"]);
     } finally {
       window.removeEventListener("taut:theme-changed", listener);
     }
@@ -152,6 +173,7 @@ describe("Built-in themes & AppearanceTab preview cards", () => {
     const githubBtn = screen.getByRole("button", { name: /GitHub/i });
     const lapisBtn = screen.getByRole("button", { name: /Lapis/i });
     const nordBtn = screen.getByRole("button", { name: /Nord/i });
+    const charcoalBtn = screen.getByRole("button", { name: /Warm Charcoal/i });
     const academicBtn = screen.getByRole("button", { name: /Academic/i });
     expect(githubBtn.getAttribute("aria-pressed")).toBe("true");
     expect(lapisBtn.getAttribute("aria-pressed")).toBe("false");
@@ -161,6 +183,13 @@ describe("Built-in themes & AppearanceTab preview cards", () => {
       expect(useSettingsStore.getState().themeId).toBe("lapis");
       expect(document.documentElement.dataset.theme).toBe("lapis");
       expect(lapisBtn.getAttribute("aria-pressed")).toBe("true");
+    });
+
+    fireEvent.click(charcoalBtn);
+    await waitFor(() => {
+      expect(useSettingsStore.getState().themeId).toBe("charcoal");
+      expect(document.documentElement.dataset.theme).toBe("charcoal");
+      expect(charcoalBtn.getAttribute("aria-pressed")).toBe("true");
     });
 
     fireEvent.click(nordBtn);
@@ -175,6 +204,25 @@ describe("Built-in themes & AppearanceTab preview cards", () => {
       expect(useSettingsStore.getState().themeId).toBe("academic");
       expect(document.documentElement.dataset.theme).toBe("academic");
       expect(academicBtn.getAttribute("aria-pressed")).toBe("true");
+    });
+
+    // Density preset & CJK typography toggles
+    fireEvent.click(screen.getByTestId("density-preset-compact"));
+    await waitFor(() => {
+      const s = useSettingsStore.getState();
+      expect(s.editorFontSize).toBe(15);
+      expect(s.editorLineHeight).toBe(1.62);
+      expect(s.editorMaxWidth).toBe(840);
+    });
+
+    fireEvent.click(screen.getByTestId("cjk-autospace-toggle"));
+    fireEvent.click(screen.getByTestId("first-line-indent-toggle"));
+    await waitFor(() => {
+      const s = useSettingsStore.getState();
+      expect(s.cjkAutoSpace).toBe(false);
+      expect(s.firstLineIndent).toBe(true);
+      expect(document.documentElement.dataset.cjkAutospace).toBe("false");
+      expect(document.documentElement.dataset.firstLineIndent).toBe("true");
     });
 
     fireEvent.change(screen.getByLabelText("Body Font"), { target: { value: "serif" } });

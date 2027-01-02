@@ -137,6 +137,21 @@ describe("UI aesthetics polish & RecentSubmenu portal regressions", () => {
 
     expect(screen.queryByTestId("status-focus-toggle")).toBeNull();
     expect(screen.queryByTestId("status-typewriter-toggle")).toBeNull();
+    expect(screen.queryByTestId("status-focus-active")).toBeNull();
+    expect(screen.queryByTestId("status-typewriter-active")).toBeNull();
+
+    // Active-only quiet badges appear when Focus / Typewriter Mode are enabled and exit on click
+    act(() => {
+      useEditorStore.setState({ focusMode: true, typewriterMode: true });
+    });
+    const focusChip = screen.getByTestId("status-focus-active");
+    const typewriterChip = screen.getByTestId("status-typewriter-active");
+    fireEvent.click(focusChip);
+    expect(useEditorStore.getState().focusMode).toBe(false);
+    expect(screen.queryByTestId("status-focus-active")).toBeNull();
+    fireEvent.click(typewriterChip);
+    expect(useEditorStore.getState().typewriterMode).toBe(false);
+    expect(screen.queryByTestId("status-typewriter-active")).toBeNull();
 
     expect(sidebarBtn.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(sidebarBtn);

@@ -1,4 +1,4 @@
-import { ArrowUpCircle } from "lucide-react";
+import { AlignCenterVertical, ArrowUpCircle, Focus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Tooltip } from "@/components/common/Tooltip";
 import { formatShortcut } from "@/constants/shortcuts";
@@ -62,8 +62,12 @@ export function Statusbar() {
   const saveStatus = useEditorStore((s) => s.saveStatus);
   const saveError = useEditorStore((s) => s.saveError);
   const mode = useEditorStore((s) => s.mode);
+  const focusMode = useEditorStore((s) => s.focusMode);
+  const typewriterMode = useEditorStore((s) => s.typewriterMode);
   const setLineEnding = useEditorStore((s) => s.setLineEnding);
   const toggleMode = useEditorStore((s) => s.toggleMode);
+  const toggleFocusMode = useEditorStore((s) => s.toggleFocusMode);
+  const toggleTypewriterMode = useEditorStore((s) => s.toggleTypewriterMode);
 
   const sidebarOpen = useSettingsStore((s) => s.sidebarOpen);
   const toggleSidebarOpen = useSettingsStore((s) => s.toggleSidebarOpen);
@@ -133,7 +137,7 @@ export function Statusbar() {
 
   return (
     <footer
-      className="taut-no-print group relative flex h-8 shrink-0 select-none items-center justify-between text-[11px] transition-colors"
+      className="taut-no-print taut-chrome-bar group relative flex h-8 shrink-0 select-none items-center justify-between text-[11px] transition-colors"
       style={{
         backgroundColor: "var(--taut-bg)",
         color: "var(--taut-text-muted)",
@@ -185,6 +189,48 @@ export function Statusbar() {
             <SourceModeIcon />
           </button>
         </Tooltip>
+
+        {focusMode && (
+          <Tooltip label={t("status.exitFocusMode")} placement="top-start">
+            <button
+              type="button"
+              data-testid="status-focus-active"
+              aria-label={t("status.exitFocusMode")}
+              aria-pressed={true}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={toggleFocusMode}
+              style={{
+                color: "var(--taut-text)",
+                backgroundColor: activePillBg,
+              }}
+              className="taut-hover my-1.5 ml-1.5 flex items-center gap-1 rounded px-1.5 text-[10.5px] opacity-75 transition-opacity hover:opacity-100"
+            >
+              <Focus className="h-3 w-3 shrink-0 opacity-80" />
+              <span>{t("titlebar.focusMode")}</span>
+            </button>
+          </Tooltip>
+        )}
+
+        {typewriterMode && (
+          <Tooltip label={t("status.exitTypewriterMode")} placement="top-start">
+            <button
+              type="button"
+              data-testid="status-typewriter-active"
+              aria-label={t("status.exitTypewriterMode")}
+              aria-pressed={true}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={toggleTypewriterMode}
+              style={{
+                color: "var(--taut-text)",
+                backgroundColor: activePillBg,
+              }}
+              className="taut-hover my-1.5 ml-1 flex items-center gap-1 rounded px-1.5 text-[10.5px] opacity-75 transition-opacity hover:opacity-100"
+            >
+              <AlignCenterVertical className="h-3 w-3 shrink-0 opacity-80" />
+              <span>{t("titlebar.typewriterMode")}</span>
+            </button>
+          </Tooltip>
+        )}
       </div>
 
       {/* Bottom-right quiet stats & status */}

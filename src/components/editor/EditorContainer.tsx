@@ -94,6 +94,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const jumpRafRef = useRef<number | null>(null);
 
     const [dismissedLargeDocVersion, setDismissedLargeDocVersion] = useState<number | null>(null);
+    const [isScrolled, setIsScrolled] = useState(false);
     const [imageNotice, setImageNotice] = useState<string | null>(null);
     const [uploadingImageToHost, setUploadingImageToHost] = useState(false);
     const [findOpen, setFindOpen] = useState(false);
@@ -448,21 +449,27 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
           if (maxScroll > 0) {
             scroller.scrollTop = lastScrollRatioRef.current * maxScroll;
           }
+          setIsScrolled(scroller.scrollTop > 8);
         });
         return () => cancelAnimationFrame(rafId);
       }
+      setIsScrolled(false);
     }, [mode]);
 
     // Restore saved scroll ratio whenever switching tabs (documentVersion changes) in WYSIWYG.
     useEffect(() => {
       const savedRatio = useEditorStore.getState().activeScrollRatio;
       lastScrollRatioRef.current = savedRatio;
-      if (mode !== "wysiwyg") return;
+      if (mode !== "wysiwyg") {
+        setIsScrolled(false);
+        return;
+      }
       const rafId = requestAnimationFrame(() => {
         const scroller = wysiwygScrollRef.current;
         if (!scroller) return;
         const maxScroll = scroller.scrollHeight - scroller.clientHeight;
         scroller.scrollTop = maxScroll > 0 ? savedRatio * maxScroll : 0;
+        setIsScrolled(scroller.scrollTop > 8);
       });
       return () => cancelAnimationFrame(rafId);
     }, [documentVersion, mode]);
@@ -470,6 +477,9 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const handleWysiwygScroll = () => {
       const scroller = wysiwygScrollRef.current;
       if (!scroller) return;
+
+      const nextScrolled = scroller.scrollTop > 8;
+      setIsScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
 
       const maxScroll = scroller.scrollHeight - scroller.clientHeight;
       const ratio = maxScroll > 0 ? scroller.scrollTop / maxScroll : 0;
@@ -679,34 +689,42 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
         {/* Main editor surface */}
         {mode === "wysiwyg" ? (
-          <main
-            ref={wysiwygScrollRef}
-            onScroll={handleWysiwygScroll}
-            onContextMenu={handleEditorContextMenu}
-            className="min-h-0 flex-1 overflow-y-auto"
-            style={{ backgroundColor: "var(--taut-bg)" }}
-          >
-            <WysiwygEditor
-              ref={wysiwygRef}
-              key={documentVersion}
-              tabId={activeTabId}
-              initialContent={content}
-              assetToken={assetToken}
-              rootAssetToken={rootAssetToken}
-              platform={platform}
-              focusMode={focusMode}
-              typewriterMode={typewriterMode}
-              spellcheck={spellcheckEnabled}
-              scrollContainerRef={wysiwygScrollRef}
-              canUploadImageToHost={imageHostProvider !== "none" && Boolean(filePath)}
-              uploadingImageToHost={uploadingImageToHost}
-              onUploadImageToHost={handleUploadImageToHost}
-              onSaveImage={handleSavePastedImage}
-              onExecuteCommand={(cmd, opts) => void dispatchEditorCommand(cmd, undefined, opts)}
-              onChange={handleEditorContentChange}
-              onReady={handleEditorReady}
+          <div className="taut-print-container relative flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div
+              aria-hidden="true"
+              data-testid="editor-scroll-feather"
+              data-visible={isScrolled ? "true" : "false"}
+              className="taut-editor-scroll-feather taut-no-print"
             />
-          </main>
+            <main
+              ref={wysiwygScrollRef}
+              onScroll={handleWysiwygScroll}
+              onContextMenu={handleEditorContextMenu}
+              className="min-h-0 flex-1 overflow-y-auto"
+              style={{ backgroundColor: "var(--taut-bg)" }}
+            >
+              <WysiwygEditor
+                ref={wysiwygRef}
+                key={documentVersion}
+                tabId={activeTabId}
+                initialContent={content}
+                assetToken={assetToken}
+                rootAssetToken={rootAssetToken}
+                platform={platform}
+                focusMode={focusMode}
+                typewriterMode={typewriterMode}
+                spellcheck={spellcheckEnabled}
+                scrollContainerRef={wysiwygScrollRef}
+                canUploadImageToHost={imageHostProvider !== "none" && Boolean(filePath)}
+                uploadingImageToHost={uploadingImageToHost}
+                onUploadImageToHost={handleUploadImageToHost}
+                onSaveImage={handleSavePastedImage}
+                onExecuteCommand={(cmd, opts) => void dispatchEditorCommand(cmd, undefined, opts)}
+                onChange={handleEditorContentChange}
+                onReady={handleEditorReady}
+              />
+            </main>
+          </div>
         ) : (
           <main
             onContextMenu={handleEditorContextMenu}

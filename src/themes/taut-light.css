@@ -45,6 +45,71 @@
   min-height: calc(100vh - 140px);
 }
 
+/* Native lossless CJK/Latin optical spacing & modern line wrapping */
+:root[data-cjk-autospace="true"] .taut-editor .ProseMirror {
+  text-autospace: normal;
+  font-kerning: normal;
+  font-optical-sizing: auto;
+}
+
+.taut-editor .ProseMirror :is(code, pre, .taut-code-block, .taut-math-inline, .taut-math-block, a) {
+  text-autospace: no-autospace;
+}
+
+.taut-editor .ProseMirror :is(h1, h2, h3, h4) {
+  text-wrap: balance;
+}
+
+.taut-editor .ProseMirror p {
+  text-wrap: pretty;
+}
+
+.taut-editor .ProseMirror table,
+footer {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Optional Chinese editorial two-character first-line paragraph indent */
+:root[data-first-line-indent="true"] .taut-editor .ProseMirror > p {
+  text-indent: 2em;
+}
+
+:root[data-first-line-indent="true"]
+  .taut-editor
+  .ProseMirror
+  > p:has(> .taut-image-frame:only-child),
+:root[data-first-line-indent="true"] .taut-editor .ProseMirror > p:has(> img:only-child),
+:root[data-first-line-indent="true"] .taut-editor .ProseMirror > p:has(> .taut-raw-html:only-child),
+:root[data-first-line-indent="true"] .taut-editor .ProseMirror > p.taut-doc-empty,
+:root[data-first-line-indent="true"] .taut-editor .ProseMirror :is(li, blockquote, td, th) p {
+  text-indent: 0;
+}
+
+:root[data-first-line-indent="true"]
+  .taut-editor
+  .ProseMirror
+  > p
+  :is(.taut-image-frame, .taut-math-inline, .taut-math-inline-editor) {
+  text-indent: 0;
+}
+
+/* Subtle zero-DOM-pollution writing placeholder on completely empty documents */
+.taut-editor:not([data-composing="true"]) .ProseMirror > p.taut-doc-empty {
+  position: relative;
+}
+
+.taut-editor:not([data-composing="true"]) .ProseMirror > p.taut-doc-empty::before {
+  content: var(--taut-empty-placeholder);
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--taut-text-muted);
+  opacity: 0.28;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
 .taut-editor .ProseMirror > * + * {
   margin-top: 0.85em;
 }
@@ -161,37 +226,37 @@
 
 /* GitHub Callouts (> [!NOTE] / [!TIP] / [!IMPORTANT] / [!WARNING] / [!CAUTION]) */
 .taut-editor .ProseMirror blockquote.taut-callout {
-  border-left-width: 4px;
+  border-left-width: 3px;
   border-radius: 6px;
-  padding: 0.72rem 1rem;
+  padding: 0.58rem 0.95rem;
   color: var(--taut-text);
-  background-color: rgba(37, 99, 235, 0.06);
+  background-color: rgba(37, 99, 235, 0.055);
   border-left-color: #2563eb;
 }
 
 .taut-editor .ProseMirror blockquote.taut-callout-note {
   border-left-color: #2563eb;
-  background-color: rgba(37, 99, 235, 0.07);
+  background-color: rgba(37, 99, 235, 0.055);
 }
 
 .taut-editor .ProseMirror blockquote.taut-callout-tip {
   border-left-color: #16a34a;
-  background-color: rgba(22, 163, 74, 0.07);
+  background-color: rgba(22, 163, 74, 0.055);
 }
 
 .taut-editor .ProseMirror blockquote.taut-callout-important {
   border-left-color: #7c3aed;
-  background-color: rgba(124, 58, 237, 0.07);
+  background-color: rgba(124, 58, 237, 0.055);
 }
 
 .taut-editor .ProseMirror blockquote.taut-callout-warning {
   border-left-color: #d97706;
-  background-color: rgba(217, 119, 6, 0.09);
+  background-color: rgba(217, 119, 6, 0.068);
 }
 
 .taut-editor .ProseMirror blockquote.taut-callout-caution {
   border-left-color: #dc2626;
-  background-color: rgba(220, 38, 38, 0.07);
+  background-color: rgba(220, 38, 38, 0.055);
 }
 
 .taut-editor .ProseMirror .taut-callout-title {
@@ -453,18 +518,79 @@
   position: relative;
 }
 
+@keyframes tautCheckboxPop {
+  0% {
+    transform: scale(0.92);
+  }
+  55% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 .taut-editor .ProseMirror li[data-item-type="task"] > input.milkdown-task-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
   position: absolute;
-  left: -1.35rem;
-  top: 0.36em;
-  width: 0.95rem;
-  height: 0.95rem;
+  left: -1.42rem;
+  top: 0.34em;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+  border-radius: 4.5px;
+  border: 1.5px solid color-mix(in srgb, var(--taut-text-muted) 48%, transparent);
+  background-color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  accent-color: var(--taut-accent);
+  transition:
+    background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 140ms ease,
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.taut-editor .ProseMirror li[data-item-type="task"] > input.milkdown-task-checkbox:hover {
+  border-color: var(--taut-accent);
+}
+
+.taut-editor .ProseMirror li[data-item-type="task"] > input.milkdown-task-checkbox:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--taut-accent) 45%, transparent);
+  outline-offset: 1px;
+}
+
+.taut-editor .ProseMirror li[data-item-type="task"] > input.milkdown-task-checkbox::after {
+  content: "";
+  width: 4.5px;
+  height: 8px;
+  margin-bottom: 1.5px;
+  border-right: 1.75px solid var(--taut-accent-fg, #ffffff);
+  border-bottom: 1.75px solid var(--taut-accent-fg, #ffffff);
+  transform: rotate(42deg) scale(0.45);
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.taut-editor .ProseMirror li[data-item-type="task"] > input.milkdown-task-checkbox:checked {
+  background-color: var(--taut-accent);
+  border-color: var(--taut-accent);
+  animation: tautCheckboxPop 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.taut-editor .ProseMirror li[data-item-type="task"] > input.milkdown-task-checkbox:checked::after {
+  opacity: 1;
+  transform: rotate(42deg) scale(1);
 }
 
 .taut-editor .ProseMirror li[data-item-type="task"][data-checked="true"] > p {
   text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--taut-text-muted) 65%, transparent);
   color: var(--taut-text-muted);
 }
 
@@ -501,24 +627,28 @@
 .taut-editor .ProseMirror pre[data-type="frontmatter"] {
   position: relative;
   background-color: var(--taut-frontmatter-bg);
-  border: 1px dashed var(--taut-frontmatter-border);
+  border: 1px solid color-mix(in srgb, var(--taut-frontmatter-border) 72%, transparent);
+  border-radius: 6px;
   color: var(--taut-text-muted);
-  padding-top: 1.85rem;
-  margin-bottom: 1.5rem;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  padding: 0.65rem 3.2rem 0.65rem 0.9rem;
+  margin-bottom: 1.25rem;
   white-space: pre-wrap;
 }
 
 .taut-editor .ProseMirror pre[data-type="frontmatter"]::before {
-  content: "YAML FRONTMATTER";
+  content: "YAML";
   position: absolute;
-  top: 0.45rem;
-  left: 0.95rem;
-  font-size: 0.65rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  top: 0.5rem;
+  right: 0.75rem;
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
   color: var(--taut-text-muted);
-  opacity: 0.75;
+  opacity: 0.48;
   pointer-events: none;
+  user-select: none;
 }
 
 /* Enhanced Code Block + Lazy CodeMirror 6 + Mermaid (minimalist paper-first surface) */
@@ -1036,12 +1166,55 @@
 }
 
 .taut-focus-mode .ProseMirror > * {
-  opacity: 0.34;
+  opacity: 0.28;
   transition: opacity 180ms ease;
 }
 
-.taut-focus-mode .ProseMirror > *.taut-active-block,
 .taut-focus-mode .ProseMirror > *:hover {
+  opacity: 0.58;
+}
+
+.taut-focus-mode .ProseMirror > *.taut-active-block,
+.taut-focus-mode .ProseMirror > *.taut-active-block:hover {
+  opacity: 1;
+}
+
+.taut-focus-mode .ProseMirror .taut-active-list-container li {
+  opacity: 0.32;
+  transition: opacity 160ms ease;
+}
+
+.taut-focus-mode .ProseMirror .taut-active-list-container li:hover {
+  opacity: 0.62;
+}
+
+.taut-focus-mode .ProseMirror .taut-active-list-container li.taut-active-item,
+.taut-focus-mode .ProseMirror .taut-active-list-container li.taut-active-item:hover,
+.taut-focus-mode .ProseMirror .taut-active-list-container li.taut-active-item-ancestor,
+.taut-focus-mode .ProseMirror .taut-active-list-container li.taut-active-item-ancestor:hover {
+  opacity: 1;
+}
+
+.taut-focus-mode .ProseMirror .taut-active-list-container li.taut-active-item-ancestor > p {
+  opacity: 0.42;
+}
+
+/* Soft top scroll feather mask preventing hard top-bar clipping on scroll */
+.taut-editor-scroll-feather {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 14px;
+  pointer-events: none;
+  z-index: 10;
+  border-top: 1px solid color-mix(in srgb, var(--taut-border) 60%, transparent);
+  background: linear-gradient(to bottom, var(--taut-bg) 18%, transparent);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.taut-editor-scroll-feather[data-visible="true"] {
   opacity: 1;
 }
 
@@ -1337,20 +1510,39 @@
   display: inline-block;
 }
 
-/* Typora-style Inline Live-Preview Syntax Delimiters (zero-mutation widget decorations) */
+@keyframes tautInlineSyntaxIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.38;
+  }
+}
+
+/* Inline Live-Preview Syntax Delimiters (zero-mutation widget decorations) */
 .taut-editor .ProseMirror .taut-inline-syntax,
 .taut-editor .ProseMirror .taut-math-inline-delim {
   font-family: var(--taut-user-font-mono, var(--taut-font-mono));
-  font-size: 0.86em;
+  font-size: 0.8em;
   font-weight: 400;
   font-style: normal;
   text-decoration: none;
   color: var(--taut-text-muted);
-  opacity: 0.55;
+  opacity: 0.38;
+  margin: 0 1px;
   letter-spacing: -0.02em;
   user-select: none;
   pointer-events: none;
   white-space: nowrap;
+  animation: tautInlineSyntaxIn 80ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taut-editor .ProseMirror li[data-item-type="task"] > input.milkdown-task-checkbox:checked,
+  .taut-editor .ProseMirror .taut-inline-syntax,
+  .taut-editor .ProseMirror .taut-math-inline-delim {
+    animation: none !important;
+  }
 }
 
 .taut-editor .ProseMirror .taut-math-inline-editor {

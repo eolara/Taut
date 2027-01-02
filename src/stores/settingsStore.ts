@@ -68,6 +68,12 @@ function applyDocumentLang(locale: Locale): void {
   }
 }
 
+function applyTypographyFlags(cjkAutoSpace: boolean, firstLineIndent: boolean): void {
+  if (typeof document === "undefined") return;
+  document.documentElement.dataset.cjkAutospace = cjkAutoSpace ? "true" : "false";
+  document.documentElement.dataset.firstLineIndent = firstLineIndent ? "true" : "false";
+}
+
 function applyTypographyVars(
   fontSize: number,
   maxWidth: number,
@@ -129,6 +135,7 @@ applyTypographyVars(
   initialSynced.editorFontFamily,
   initialSynced.editorMonoFamily,
 );
+applyTypographyFlags(initialSynced.cjkAutoSpace, initialSynced.firstLineIndent);
 void applyActiveTheme(initialEffectiveThemeId);
 
 interface SettingsStoreState extends SyncedSettingsPayload {
@@ -165,6 +172,13 @@ interface SettingsStoreState extends SyncedSettingsPayload {
   setEditorLineHeight: (lineHeight: number) => Promise<void>;
   setEditorFontFamily: (fontFamily: string) => Promise<void>;
   setEditorMonoFamily: (monoFamily: string) => Promise<void>;
+  setCjkAutoSpace: (enabled: boolean) => Promise<void>;
+  setFirstLineIndent: (enabled: boolean) => Promise<void>;
+  applyTypographyDensityPreset: (preset: {
+    editorFontSize: number;
+    editorLineHeight: number;
+    editorMaxWidth: number;
+  }) => Promise<void>;
   setCompactTitlebar: (enabled: boolean) => Promise<void>;
   setInlineSyntaxReveal: (enabled: boolean) => Promise<void>;
   setSelectionToolbar: (enabled: boolean) => Promise<void>;
@@ -258,6 +272,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         resolved.editorFontFamily,
         resolved.editorMonoFamily,
       );
+      applyTypographyFlags(resolved.cjkAutoSpace, resolved.firstLineIndent);
       const systemPrefersDark = detectSystemPrefersDark();
       const effectiveThemeId = resolveEffectiveThemeId({
         themeId: resolved.themeId,
@@ -456,6 +471,34 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
       await updateSynced({ editorMonoFamily });
     },
 
+    setCjkAutoSpace: async (cjkAutoSpace) => {
+      applyTypographyFlags(cjkAutoSpace, get().firstLineIndent);
+      await updateSynced({ cjkAutoSpace });
+    },
+
+    setFirstLineIndent: async (firstLineIndent) => {
+      applyTypographyFlags(get().cjkAutoSpace, firstLineIndent);
+      await updateSynced({ firstLineIndent });
+    },
+
+    applyTypographyDensityPreset: async (preset) => {
+      const editorFontSize = clampSettingNumber(preset.editorFontSize, 13, 22);
+      const editorMaxWidth = clampSettingNumber(preset.editorMaxWidth, 600, 1100);
+      const editorLineHeight = Math.min(
+        2.1,
+        Math.max(1.4, Math.round(preset.editorLineHeight * 100) / 100),
+      );
+      const s = get();
+      applyTypographyVars(
+        editorFontSize,
+        editorMaxWidth,
+        editorLineHeight,
+        s.editorFontFamily,
+        s.editorMonoFamily,
+      );
+      await updateSynced({ editorFontSize, editorLineHeight, editorMaxWidth });
+    },
+
     setCompactTitlebar: (compactTitlebar) => updateSynced({ compactTitlebar }),
 
     setInlineSyntaxReveal: async (inlineSyntaxReveal) => {
@@ -555,6 +598,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         merged.editorFontFamily,
         merged.editorMonoFamily,
       );
+      applyTypographyFlags(merged.cjkAutoSpace, merged.firstLineIndent);
       const systemPrefersDark = get().systemPrefersDark;
       const effectiveThemeId = resolveEffectiveThemeId({
         themeId: merged.themeId,

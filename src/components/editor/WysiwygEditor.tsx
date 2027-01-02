@@ -1,8 +1,17 @@
 import { editorViewCtx, serializerCtx, type Editor } from "@milkdown/kit/core";
 import { listenerCtx } from "@milkdown/kit/plugin/listener";
 import { TextSelection } from "@milkdown/kit/prose/state";
-import { forwardRef, lazy, Suspense, useEffect, useImperativeHandle, useRef } from "react";
+import {
+  forwardRef,
+  lazy,
+  Suspense,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { useRegisterLocalModal } from "@/hooks/useAnyModalOpen";
+import { useI18n } from "@/i18n/useI18n";
 import {
   isRootRelativeAssetSrc,
   resolveAssetUrl,
@@ -129,6 +138,8 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     const spellcheckRef = useRef(spellcheck);
     const initialContentRef = useRef(initialContent);
     const docFilePath = useEditorStore((s) => s.filePath);
+    const { t } = useI18n();
+    const [isComposing, setIsComposing] = useState(false);
 
     useEffect(() => {
       assetTokenRef.current = assetToken;
@@ -397,10 +408,18 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         <div
           ref={containerRef}
           spellCheck={spellcheck}
+          data-composing={isComposing ? "true" : undefined}
+          onCompositionStart={() => setIsComposing(true)}
+          onCompositionEnd={() => setIsComposing(false)}
           className={`taut-editor mx-auto w-full px-8 py-10 ${focusMode ? "taut-focus-mode" : ""} ${
             typewriterMode ? "pb-[45vh] pt-[30vh]" : ""
           }`}
-          style={{ maxWidth: "var(--taut-editor-max-width)" }}
+          style={
+            {
+              maxWidth: "var(--taut-editor-max-width)",
+              "--taut-empty-placeholder": JSON.stringify(t("editor.emptyPlaceholder")),
+            } as React.CSSProperties
+          }
         />
         <Suspense fallback={null}>
           {floating.tableToolbarPos && (

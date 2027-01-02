@@ -29,7 +29,7 @@
 
 [data-theme="taut-dark"] .taut-editor .ProseMirror blockquote.taut-callout-note {
   border-left-color: #60a5fa;
-  background-color: rgba(96, 165, 250, 0.12);
+  background-color: rgba(96, 165, 250, 0.1);
 }
 
 [data-theme="taut-dark"]
@@ -42,7 +42,7 @@
 
 [data-theme="taut-dark"] .taut-editor .ProseMirror blockquote.taut-callout-tip {
   border-left-color: #4ade80;
-  background-color: rgba(74, 222, 128, 0.12);
+  background-color: rgba(74, 222, 128, 0.1);
 }
 
 [data-theme="taut-dark"] .taut-editor .ProseMirror blockquote.taut-callout-tip .taut-callout-title {
@@ -51,7 +51,7 @@
 
 [data-theme="taut-dark"] .taut-editor .ProseMirror blockquote.taut-callout-important {
   border-left-color: #c084fc;
-  background-color: rgba(192, 132, 252, 0.12);
+  background-color: rgba(192, 132, 252, 0.1);
 }
 
 [data-theme="taut-dark"]
@@ -64,7 +64,7 @@
 
 [data-theme="taut-dark"] .taut-editor .ProseMirror blockquote.taut-callout-warning {
   border-left-color: #fbbf24;
-  background-color: rgba(251, 191, 36, 0.13);
+  background-color: rgba(251, 191, 36, 0.11);
 }
 
 [data-theme="taut-dark"]
@@ -77,7 +77,7 @@
 
 [data-theme="taut-dark"] .taut-editor .ProseMirror blockquote.taut-callout-caution {
   border-left-color: #f87171;
-  background-color: rgba(248, 113, 113, 0.13);
+  background-color: rgba(248, 113, 113, 0.11);
 }
 
 [data-theme="taut-dark"]

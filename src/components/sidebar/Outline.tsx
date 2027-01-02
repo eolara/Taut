@@ -314,13 +314,15 @@ export function Outline({ onSelectHeading, onReorderSection }: OutlineProps) {
                 dropIndicator?.targetIdx === heading.index && dropIndicator.placement === "before";
               const showBottomLine =
                 dropIndicator?.targetIdx === heading.index && dropIndicator.placement === "after";
-              const indentPx = Math.max(0, heading.level - minLevel) * 12 + 4;
+              const depth = Math.max(0, heading.level - minLevel);
+              const indentPx = depth * 12 + 6;
 
               return (
                 <div
                   key={`${heading.index}-${heading.line}`}
                   draggable={canDrag}
                   data-outline-index={heading.index}
+                  data-outline-active={isActive ? "true" : undefined}
                   onDragStart={(e) => {
                     if (!canDrag) return;
                     setDragSourceIdx(heading.index);
@@ -384,6 +386,29 @@ export function Outline({ onSelectHeading, onReorderSection }: OutlineProps) {
                         : "opacity-75 taut-hover hover:opacity-100"
                   } ${isDragging ? "opacity-40" : ""}`}
                 >
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      data-testid="outline-active-indicator"
+                      className="pointer-events-none absolute top-1/2 left-0 h-[14px] w-[2px] -translate-y-1/2 rounded-full"
+                      style={{ backgroundColor: "var(--taut-accent)" }}
+                    />
+                  )}
+
+                  {depth > 0 &&
+                    Array.from({ length: depth }, (_, guideIdx) => (
+                      <span
+                        key={guideIdx}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-0 bottom-0 w-px"
+                        style={{
+                          left: guideIdx * 12 + 12,
+                          backgroundColor:
+                            "color-mix(in srgb, var(--taut-border) 55%, transparent)",
+                        }}
+                      />
+                    ))}
+
                   {item.hasChildren && !isFiltering ? (
                     <button
                       type="button"

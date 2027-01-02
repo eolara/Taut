@@ -238,6 +238,16 @@ export const zhCN: TranslationMessages = {
   "settings.bodyFontLabel": "正文字体",
   "settings.codeFontLabel": "代码字体",
   "settings.lineHeightLabel": "行高",
+  "settings.densityLabel": "排版密度",
+  "settings.densityCompact": "紧凑",
+  "settings.densityStandard": "标准",
+  "settings.densityRelaxed": "舒展",
+  "settings.cjkAutoSpaceLabel": "中英文混排光学留白",
+  "settings.cjkAutoSpaceDesc":
+    "在中文与英文、数字之间自动呈现柔和视觉间距，不改动任何 Markdown 源码，且自动跳过代码与链接。",
+  "settings.firstLineIndentLabel": "正文段首两字缩进",
+  "settings.firstLineIndentDesc":
+    "为正文顶层段落施加 2em 段首缩进，自动排除列表、引用、表格及纯图片段落。",
   "settings.fontThemeDefault": "跟随主题",
   "settings.fontSans": "现代无衬线",
   "settings.fontSerif": "书籍衬线（思源宋体）",
@@ -250,6 +260,7 @@ export const zhCN: TranslationMessages = {
   "theme.academic": "学术论文",
   "theme.tautDark": "Taut 深色",
   "theme.nord": "北欧极夜",
+  "theme.charcoal": "暖炭夜",
   "theme.newsprint": "Newsprint",
   "language.system": "跟随系统",
   "language.zhCN": "简体中文",
@@ -390,6 +401,7 @@ export const zhCN: TranslationMessages = {
   "conflict.reload": "重新加载",
   "conflict.keepCurrent": "保留当前版本",
   "editor.sourceAriaLabel": "Markdown 源码编辑器",
+  "editor.emptyPlaceholder": "开始写作，或输入 / 插入元素…",
   "editor.largeFileHint":
     "当前文档共 {lines} 行，建议切换至源代码模式（CodeMirror 6）以获得更流畅的编辑体验。",
   "editor.largeFileAutoSource":
@@ -490,6 +502,8 @@ export const zhCN: TranslationMessages = {
   "status.toggleSidebar": "显示 / 隐藏侧边栏",
   "status.enableSourceMode": "启用源代码模式",
   "status.exitSourceMode": "退出源代码模式",
+  "status.exitFocusMode": "退出专注模式",
+  "status.exitTypewriterMode": "退出打字机模式",
   "status.bomIndicator": "UTF-8 BOM",
   "status.updateAvailable": "发现新版本 v{version}",
   "status.updateAvailableTitle": "点击查看并安装 Taut v{version}",

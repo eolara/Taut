@@ -4,9 +4,11 @@ import { EditorContainer, type EditorContainerHandle } from "@/components/editor
 import { Sidebar } from "@/components/sidebar/Sidebar";
 import { Statusbar } from "@/components/statusbar/Statusbar";
 import { Titlebar } from "@/components/titlebar/Titlebar";
+import { useAnyModalOpen } from "@/hooks/useAnyModalOpen";
 import { useAppBootstrap } from "@/hooks/useAppBootstrap";
 import { useAutoSaveAndCloseGuard } from "@/hooks/useAutoSaveAndCloseGuard";
 import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
+import { useImmersiveChrome } from "@/hooks/useImmersiveChrome";
 import { useTauriNativeEvents } from "@/hooks/useTauriNativeEvents";
 import { useI18n } from "@/i18n/useI18n";
 import { confirmDiscardIfDirty, openDocumentFromPath } from "@/services/document-actions";
@@ -49,6 +51,9 @@ export function App() {
   const quickOpenOpen = useSettingsStore((s) => s.quickOpenOpen);
   const pdfExportOpen = useSettingsStore((s) => s.pdfExportOpen);
   const skippedUpdateVersion = useSettingsStore((s) => s.skippedUpdateVersion);
+  const focusMode = useEditorStore((s) => s.focusMode);
+  const anyModalOpen = useAnyModalOpen();
+  const writingImmersed = useImmersiveChrome(focusMode, anyModalOpen);
   const hasUnsavedDialog = useDialogStore((s) => s.activeUnsaved !== null);
   const updateModalOpen = useUpdaterStore((s) => s.modalOpen);
   const updateStatus = useUpdaterStore((s) => s.status);
@@ -136,7 +141,10 @@ export function App() {
   useAutoSaveAndCloseGuard(translateRef);
 
   return (
-    <div className="taut-print-shell flex h-screen w-screen flex-col overflow-hidden">
+    <div
+      data-writing-immersed={writingImmersed ? "true" : "false"}
+      className="taut-print-shell flex h-screen w-screen flex-col overflow-hidden"
+    >
       <Titlebar
         onOpenFind={() => editorRef.current?.openFind()}
         onOpenReplace={() => editorRef.current?.openReplace()}

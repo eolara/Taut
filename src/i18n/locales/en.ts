@@ -242,6 +242,16 @@ export const en = {
   "settings.bodyFontLabel": "Body Font",
   "settings.codeFontLabel": "Code Font",
   "settings.lineHeightLabel": "Line Height",
+  "settings.densityLabel": "Typography Density",
+  "settings.densityCompact": "Compact",
+  "settings.densityStandard": "Standard",
+  "settings.densityRelaxed": "Relaxed",
+  "settings.cjkAutoSpaceLabel": "CJK-Latin Optical Spacing",
+  "settings.cjkAutoSpaceDesc":
+    "Add subtle visual spacing between CJK and Latin/numeric text without altering Markdown source (skipped in code & links).",
+  "settings.firstLineIndentLabel": "First-Line Paragraph Indent",
+  "settings.firstLineIndentDesc":
+    "Indent top-level body paragraphs by 2em while keeping lists, quotes, tables, and standalone images flush.",
   "settings.fontThemeDefault": "Follow Theme",
   "settings.fontSans": "Modern Sans",
   "settings.fontSerif": "Editorial Serif",
@@ -254,6 +264,7 @@ export const en = {
   "theme.academic": "Academic",
   "theme.tautDark": "Taut Dark",
   "theme.nord": "Nord",
+  "theme.charcoal": "Warm Charcoal",
   "theme.newsprint": "Newsprint",
   "language.system": "Follow System",
   "language.zhCN": "简体中文",
@@ -398,6 +409,7 @@ export const en = {
   "conflict.reload": "Reload",
   "conflict.keepCurrent": "Keep Current",
   "editor.sourceAriaLabel": "Markdown Source Editor",
+  "editor.emptyPlaceholder": "Start writing, or type / to insert…",
   "editor.largeFileHint":
     "This file has {lines} lines. Switching to Source Mode (CodeMirror 6) provides smoother editing.",
   "editor.largeFileAutoSource":
@@ -500,6 +512,8 @@ export const en = {
   "status.toggleSidebar": "Show / Hide Sidebar",
   "status.enableSourceMode": "Enable Source Mode",
   "status.exitSourceMode": "Exit Source Mode",
+  "status.exitFocusMode": "Exit Focus Mode",
+  "status.exitTypewriterMode": "Exit Typewriter Mode",
   "status.bomIndicator": "UTF-8 BOM",
   "status.updateAvailable": "Update v{version}",
   "status.updateAvailableTitle": "Click to view and install Taut v{version}",

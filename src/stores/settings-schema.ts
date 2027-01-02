@@ -36,6 +36,8 @@ export interface SyncedSettingsPayload {
   editorLineHeight: number;
   editorFontFamily: string;
   editorMonoFamily: string;
+  cjkAutoSpace: boolean;
+  firstLineIndent: boolean;
   compactTitlebar: boolean;
   inlineSyntaxReveal: boolean;
   selectionToolbar: boolean;
@@ -350,6 +352,22 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
   },
   editorFontFamily: stringFieldSpec("editorFontFamily", "theme"),
   editorMonoFamily: stringFieldSpec("editorMonoFamily", "default"),
+  cjkAutoSpace: {
+    localKey: "taut.cjkAutoSpace",
+    storeKey: "cjkAutoSpace",
+    defaultValue: true,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: identity,
+  },
+  firstLineIndent: {
+    localKey: "taut.firstLineIndent",
+    storeKey: "firstLineIndent",
+    defaultValue: false,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: identity,
+  },
   compactTitlebar: {
     localKey: "taut.compactTitlebar",
     storeKey: "compactTitlebar",

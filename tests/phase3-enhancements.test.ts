@@ -36,6 +36,7 @@ describe("Phase 3 writing enhancements (image paste, themes, language aliases)",
       "newsprint",
       "taut-dark",
       "nord",
+      "charcoal",
     ]);
 
     await applyActiveTheme("taut-dark");

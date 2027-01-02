@@ -51,7 +51,7 @@ export function SettingsModal() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="taut-animate-modal flex h-[480px] w-[650px] max-w-[94vw] flex-col overflow-hidden rounded-xl border"
+        className="taut-animate-modal flex h-[min(580px,84vh)] w-[650px] max-w-[94vw] flex-col overflow-hidden rounded-xl border"
         style={{
           backgroundColor: "var(--taut-bg)",
           borderColor: "var(--taut-border)",
@@ -103,9 +103,22 @@ export function SettingsModal() {
                     backgroundColor: isActive ? "var(--taut-bg-hover)" : "transparent",
                     color: isActive ? "var(--taut-text)" : "var(--taut-text-muted)",
                   }}
-                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition-colors"
+                  className="relative flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition-colors"
                 >
-                  <Icon className="h-3.5 w-3.5 opacity-80" />
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1.5 bottom-1.5 left-0 w-[2.5px] rounded-full"
+                      style={{ backgroundColor: "var(--taut-accent)" }}
+                    />
+                  )}
+                  <Icon
+                    className="h-3.5 w-3.5 shrink-0"
+                    style={{
+                      color: isActive ? "var(--taut-accent)" : undefined,
+                      opacity: isActive ? 1 : 0.78,
+                    }}
+                  />
                   <span>{item.label}</span>
                 </button>
               );
