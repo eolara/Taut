@@ -1598,10 +1598,9 @@ test.describe("Taut core editor E2E regressions", () => {
     const mermaidBlock = page.locator('.taut-code-block[data-mermaid-preview="true"]').first();
     await expect(mermaidBlock).toBeVisible();
     await expect(mermaidBlock.locator("svg")).toBeVisible();
-    const borderColor = await mermaidBlock.evaluate(
-      (el) => window.getComputedStyle(el).borderTopColor,
-    );
-    expect(borderColor).toBe("rgba(0, 0, 0, 0)");
+    await expect
+      .poll(() => mermaidBlock.evaluate((el) => window.getComputedStyle(el).borderTopColor))
+      .toBe("rgba(0, 0, 0, 0)");
 
     // 5. Multi-tab mode keeps TabBar functional and hides duplicate center doc title
     await expect(page.getByTestId("titlebar-doc-title")).toBeVisible();
@@ -1718,8 +1717,30 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(editor.locator(".taut-math-block .katex").first()).toBeVisible();
     await expect(editor.locator("p").filter({ hasText: "AfterMathBlock" })).toBeVisible();
 
-    // 5. ArrowDown at the final row of a document-tail table escapes into a fresh paragraph below
+    // 5. Live Tab-indented nested list stays tight (no parent-child blank line) & uses circle bullets
+    await loadMarkdownViaSourceMode(page, "");
+    await editor.click();
+    await page.keyboard.type("- LiveParent");
     await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("LiveChild");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.type("LiveSibling");
+
+    const liveNestedBulletType = await editor
+      .locator("ul ul")
+      .first()
+      .evaluate((el) => window.getComputedStyle(el).listStyleType);
+    expect(liveNestedBulletType).toBe("circle");
+
+    await page.keyboard.press("Control+/");
+    const liveNestedSource = await page.locator(".cm-content").innerText();
+    expect(liveNestedSource).not.toContain("- LiveParent\n\n");
+    expect(liveNestedSource).toContain("- LiveParent\n  - LiveChild");
+    await page.keyboard.press("Control+/");
+
+    // 6. ArrowDown at the final row of a document-tail table escapes into a fresh paragraph below
     await loadMarkdownViaSourceMode(
       page,
       [

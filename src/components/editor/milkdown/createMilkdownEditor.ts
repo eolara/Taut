@@ -7,13 +7,8 @@ import {
 } from "@milkdown/kit/core";
 import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
-import {
-  codeBlockSchema,
-  commonmark,
-  inlineCodeAttr,
-  listItemSchema,
-} from "@milkdown/kit/preset/commonmark";
-import { gfm, taskCheckboxPlugin } from "@milkdown/kit/preset/gfm";
+import { codeBlockSchema, commonmark, inlineCodeAttr } from "@milkdown/kit/preset/commonmark";
+import { extendListItemSchemaForTask, gfm, taskCheckboxPlugin } from "@milkdown/kit/preset/gfm";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type { Platform } from "@/services/asset-url";
 import { autoPairPlugin } from "./autoPairPlugin";
@@ -95,8 +90,13 @@ const codeBlockMetaPlugin = codeBlockSchema.extendSchema((prev) => (ctx) => {
  * Keeps newly typed and indented list items tight (`spread: false`) by default
  * so nesting `- item` -> `Tab` -> `sub-item` does not serialize spurious blank lines,
  * while preserving `spread: true` on existing loose lists parsed from disk.
+ *
+ * Must extend `extendListItemSchemaForTask` (and register AFTER `.use(gfm)`) because
+ * Milkdown's `extendSchema` replaces the schema from its base rather than chaining
+ * across sibling extensions; extending the GFM task schema preserves `checked` boxes
+ * while overriding the default `spread` attribute to `false`.
  */
-const tightListItemPlugin = listItemSchema.extendSchema((prev) => (ctx) => {
+const tightListItemPlugin = extendListItemSchemaForTask.extendSchema((prev) => (ctx) => {
   const base = prev(ctx);
   return {
     ...base,
@@ -157,8 +157,8 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     })
     .use(commonmark)
     .use(codeBlockMetaPlugin)
-    .use(tightListItemPlugin)
     .use(gfm)
+    .use(tightListItemPlugin)
     .use(taskCheckboxPlugin)
     .use(history)
     .use(listener)

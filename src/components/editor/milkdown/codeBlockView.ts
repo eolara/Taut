@@ -51,9 +51,12 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     let filteredSuggestions: LanguageOption[] = [];
     let activeSuggestionIdx = -1;
 
-    let cmHandle: Awaited<ReturnType<typeof createEmbeddedCodeMirror>> | null = null;
+    type EmbeddedCmHandle = Awaited<ReturnType<typeof createEmbeddedCodeMirror>>;
+    let cmHandle: EmbeddedCmHandle | null = null;
+    let pendingCmHandle: EmbeddedCmHandle | null = null;
     let cmMounting = false;
     let fallbackTextarea: HTMLTextAreaElement | null = null;
+    let fallbackComposing = false;
     let pendingFocusEdge: "start" | "end" | null = null;
     let userLeftFallback = false;
     let focusRafId: number | null = null;
@@ -199,6 +202,44 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       }
     };
 
+    const completeCodeMirrorHandoff = (handle: EmbeddedCmHandle) => {
+      if (destroyed) {
+        handle.destroy();
+        return;
+      }
+      pendingCmHandle = null;
+      handle.view.dom.style.display = "";
+      clearPendingFocusRaf();
+      let handoffTarget: "start" | "end" | number | null =
+        !userLeftFallback && pendingFocusEdge ? pendingFocusEdge : null;
+
+      if (fallbackTextarea) {
+        const buffered = fallbackTextarea.value;
+        const caret = fallbackTextarea.selectionStart ?? buffered.length;
+        const wasFocused = document.activeElement === fallbackTextarea;
+        fallbackTextarea.remove();
+        fallbackTextarea = null;
+        fallbackComposing = false;
+        if (buffered !== handle.view.state.doc.toString()) {
+          handle.setCode(buffered);
+          commitCodeToDoc(buffered);
+        }
+        if (wasFocused) {
+          handoffTarget = caret;
+        }
+      } else {
+        fallbackPre.remove();
+      }
+
+      cmHandle = handle;
+      pendingFocusEdge = null;
+      void handle.setLanguage(currentLang);
+      syncSearchHighlights();
+      if (handoffTarget !== null) {
+        handle.focusAt(handoffTarget);
+      }
+    };
+
     const focusBlockAt = (edge: "start" | "end") => {
       if (destroyed) return;
       if (currentLang === "mermaid" && !mermaidEditing) {
@@ -230,10 +271,37 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
           }
         });
 
+        ta.addEventListener("compositionstart", () => {
+          fallbackComposing = true;
+        });
+
+        ta.addEventListener("compositionend", () => {
+          fallbackComposing = false;
+          if (pendingCmHandle && !destroyed) {
+            const readyHandle = pendingCmHandle;
+            pendingCmHandle = null;
+            queueMicrotask(() => {
+              if (!destroyed && !cmHandle) {
+                completeCodeMirrorHandoff(readyHandle);
+              } else if (destroyed) {
+                readyHandle.destroy();
+              }
+            });
+          }
+        });
+
         ta.addEventListener("blur", () => {
           userLeftFallback = true;
           pendingFocusEdge = null;
           clearPendingFocusRaf();
+          if (fallbackComposing) {
+            fallbackComposing = false;
+            if (pendingCmHandle && !destroyed) {
+              const readyHandle = pendingCmHandle;
+              pendingCmHandle = null;
+              completeCodeMirrorHandoff(readyHandle);
+            }
+          }
         });
 
         ta.addEventListener("keydown", (e) => {
@@ -322,7 +390,7 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     });
 
     const ensureCodeMirrorMounted = () => {
-      if (cmHandle || cmMounting || destroyed) return;
+      if (cmHandle || pendingCmHandle || cmMounting || destroyed) return;
       cmMounting = true;
 
       void createEmbeddedCodeMirror({
@@ -344,33 +412,14 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
             handle.destroy();
             return;
           }
-          clearPendingFocusRaf();
-          let handoffTarget: "start" | "end" | number | null =
-            !userLeftFallback && pendingFocusEdge ? pendingFocusEdge : null;
-
-          if (fallbackTextarea) {
-            const buffered = fallbackTextarea.value;
-            const caret = fallbackTextarea.selectionStart ?? buffered.length;
-            const wasFocused = document.activeElement === fallbackTextarea;
-            fallbackTextarea.remove();
-            fallbackTextarea = null;
-            if (buffered !== handle.view.state.doc.toString()) {
-              handle.setCode(buffered);
-              commitCodeToDoc(buffered);
-            }
-            if (wasFocused) {
-              handoffTarget = caret;
-            }
-          } else {
-            fallbackPre.remove();
+          // Defer teardown while a CJK IME composition is active inside the fallback textarea
+          // so cold-start CM6 load never interrupts an in-progress candidate commit.
+          if (fallbackTextarea && fallbackComposing) {
+            handle.view.dom.style.display = "none";
+            pendingCmHandle = handle;
+            return;
           }
-
-          cmHandle = handle;
-          pendingFocusEdge = null;
-          syncSearchHighlights();
-          if (handoffTarget !== null) {
-            handle.focusAt(handoffTarget);
-          }
+          completeCodeMirrorHandoff(handle);
         })
         .catch(() => {
           cmMounting = false;
@@ -707,9 +756,12 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
           copyResetTimer = null;
         }
         fallbackTextarea = null;
+        fallbackComposing = false;
         view.dom.removeEventListener(SEARCH_HIGHLIGHT_CHANGED_EVENT, syncSearchHighlights);
         window.removeEventListener("taut:theme-changed", handleThemeChange);
         unsubLocale();
+        pendingCmHandle?.destroy();
+        pendingCmHandle = null;
         cmHandle?.destroy();
         cmHandle = null;
       },
