@@ -1926,14 +1926,18 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(placeholder).toHaveCount(0);
     await expect(editor.locator("img.taut-image")).toHaveCount(1);
 
-    // 3. Ctrl+Shift+I -> Ctrl+F (Find bar) and Ctrl+E (QuickOpen) keep focus inside their own inputs & single Escape closes
+    // 3. Ctrl+Shift+I -> immediate (<16ms) Ctrl+F (Find bar) and Ctrl+E (QuickOpen) keep focus inside their own inputs & single Escape closes
     await page.keyboard.press("Enter");
+    // Fire Ctrl+Shift+I and Ctrl+F back-to-back in the same frame so pending focusRafId cannot yank focus back
     await page.keyboard.press("Control+Shift+I");
-    await expect(placeholder).toBeVisible();
     await page.keyboard.press("Control+f");
     await expect(placeholder).toHaveCount(0);
     const findInput = page.locator('input[type="text"]').first();
     await expect(findInput).toBeFocused();
+    // Wait two frames to ensure no deferred rAF steals focus back
+    await page.waitForTimeout(40);
+    await expect(findInput).toBeFocused();
+    await expect(placeholder).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     await editor.click();

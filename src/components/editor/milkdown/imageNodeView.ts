@@ -82,6 +82,7 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
       let busyImporting = false;
       let blurTimerId: number | null = null;
       let focusRafId: number | null = null;
+      let autoFocusCancelled = false;
 
       const wrapper = document.createElement("span");
       wrapper.className = "taut-image-frame";
@@ -146,6 +147,7 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
       };
 
       const clearTransientTimers = () => {
+        autoFocusCancelled = true;
         if (blurTimerId !== null) {
           window.clearTimeout(blurTimerId);
           blurTimerId = null;
@@ -536,6 +538,11 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
 
         pill.addEventListener("focusout", () => {
           if (destroyed || pickingFile || busyImporting) return;
+          autoFocusCancelled = true;
+          if (focusRafId !== null && typeof cancelAnimationFrame === "function") {
+            cancelAnimationFrame(focusRafId);
+            focusRafId = null;
+          }
           if (blurTimerId !== null) {
             window.clearTimeout(blurTimerId);
           }
@@ -589,12 +596,23 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
         }
         const rawAlt = typeof currentNode.attrs.alt === "string" ? currentNode.attrs.alt : "";
         ensurePlaceholderDom(rawAlt);
+        if (focusRafId !== null && typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(focusRafId);
+          focusRafId = null;
+        }
+        autoFocusCancelled = false;
         focusSrcInput();
-        queueMicrotask(focusSrcInput);
+        queueMicrotask(() => {
+          if (!autoFocusCancelled) {
+            focusSrcInput();
+          }
+        });
         if (typeof requestAnimationFrame === "function") {
           focusRafId = requestAnimationFrame(() => {
             focusRafId = null;
-            focusSrcInput();
+            if (!autoFocusCancelled) {
+              focusSrcInput();
+            }
           });
         }
       };

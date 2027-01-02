@@ -105,10 +105,20 @@ describe("Inline image placeholder & local file picker", () => {
     }
   });
 
-  it("never steals focus from an external input (Find bar / QuickOpen) when focus leaves the inline placeholder", async () => {
+  it("never steals focus from an external input (Find bar / QuickOpen) even when focus leaves before the next animation frame", async () => {
     const { root, editor, view, dispose } = await mountEditor("Intro ");
     const externalInput = document.createElement("input");
     document.body.appendChild(externalInput);
+    const pendingRafs = new Map<number, FrameRequestCallback>();
+    let nextRafId = 1;
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      const id = nextRafId++;
+      pendingRafs.set(id, cb);
+      return id;
+    });
+    const cafSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      pendingRafs.delete(id);
+    });
     try {
       const endPos = view.state.doc.content.size - 1;
       view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, endPos)));
@@ -122,16 +132,26 @@ describe("Inline image placeholder & local file picker", () => {
       );
       expect(placeholder).toBeTruthy();
       expect(document.activeElement).toBe(srcInput);
+      expect(pendingRafs.size).toBeGreaterThan(0);
 
-      // Focus moves intentionally to an external input (e.g. Find bar or QuickOpenModal)
+      // Focus moves intentionally to an external input (e.g. Ctrl+F within <16ms before rAF fires)
       externalInput.focus();
       placeholder!.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+
+      // Pending focusRafId must be cancelled immediately so the next frame cannot pull focus back
+      expect(cafSpy).toHaveBeenCalled();
+      expect(pendingRafs.size).toBe(0);
+      for (const cb of [...pendingRafs.values()]) {
+        cb(performance.now());
+      }
 
       await vi.waitFor(() => {
         expect(root.querySelector('[data-testid="inline-image-placeholder"]')).toBeNull();
       });
       expect(document.activeElement).toBe(externalInput);
     } finally {
+      rafSpy.mockRestore();
+      cafSpy.mockRestore();
       externalInput.remove();
       await dispose();
     }
