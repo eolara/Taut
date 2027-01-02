@@ -251,6 +251,7 @@ pub fn run() {
             commands::recent_ops::authorize_recent_file,
             commands::recent_ops::authorize_recent_workspace,
             commands::image_ops::save_pasted_image,
+            commands::image_ops::pick_local_image_file,
             commands::image_ops::scan_unused_images,
             commands::image_ops::trash_unused_images,
             commands::image_ops::reveal_local_image,

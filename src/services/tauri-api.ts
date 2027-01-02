@@ -67,6 +67,12 @@ export interface SaveImageResult {
   assetToken: string;
 }
 
+export interface PickedImageFile {
+  bytes: number[];
+  ext: string;
+  suggestedAlt: string;
+}
+
 export interface UnusedImageEntry {
   path: string;
   relativePath: string;
@@ -381,6 +387,19 @@ export async function savePastedImage(
     data,
     ext,
     strategy,
+  });
+}
+
+export async function pickLocalImageFile(
+  title: string,
+  filterName: string,
+): Promise<PickedImageFile | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<PickedImageFile | null>("pick_local_image_file", {
+    title,
+    filterName,
   });
 }
 

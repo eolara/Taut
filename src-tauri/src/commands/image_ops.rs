@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::commands::fs_ops::atomic_write_bytes;
@@ -33,6 +34,14 @@ pub enum ImageSaveStrategy {
 pub struct SaveImageResult {
     pub relative_path: String,
     pub asset_token: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedImageFile {
+    pub bytes: Vec<u8>,
+    pub ext: String,
+    pub suggested_alt: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -679,6 +688,89 @@ pub async fn scan_unused_images(
     .map_err(|e| format!("Image scan task failed: {e}"))?
 }
 
+fn read_picked_image_file_inner(path: &Path) -> Result<PickedImageFile, String> {
+    let raw_ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .ok_or_else(|| "Selected file has no image extension".to_string())?;
+    let safe_ext = sanitize_image_ext(raw_ext)?;
+
+    let meta = fs::metadata(path).map_err(|e| format!("Failed to read image metadata: {e}"))?;
+    if !meta.is_file() {
+        return Err("Selected path is not a regular file".to_string());
+    }
+    if meta.len() == 0 {
+        return Err("Selected image file is empty".to_string());
+    }
+    if meta.len() > MAX_IMAGE_BYTES as u64 {
+        return Err(format!(
+            "Image is too large ({:.1} MB). Maximum supported image size is {} MB.",
+            meta.len() as f64 / (1024.0 * 1024.0),
+            MAX_IMAGE_BYTES / (1024 * 1024)
+        ));
+    }
+
+    let bytes = fs::read(path).map_err(|e| format!("Failed to read image file: {e}"))?;
+    if bytes.is_empty() {
+        return Err("Selected image file is empty".to_string());
+    }
+    if bytes.len() > MAX_IMAGE_BYTES {
+        return Err(format!(
+            "Image is too large ({:.1} MB). Maximum supported image size is {} MB.",
+            bytes.len() as f64 / (1024.0 * 1024.0),
+            MAX_IMAGE_BYTES / (1024 * 1024)
+        ));
+    }
+
+    let suggested_alt = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string();
+
+    Ok(PickedImageFile {
+        bytes,
+        ext: safe_ext.to_string(),
+        suggested_alt,
+    })
+}
+
+#[tauri::command]
+pub async fn pick_local_image_file(
+    app: AppHandle,
+    title: String,
+    filter_name: String,
+) -> Result<Option<PickedImageFile>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title(&title)
+        .add_filter(
+            &filter_name,
+            &["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"],
+        )
+        .pick_file(move |picked| {
+            let _ = tx.send(picked);
+        });
+
+    let picked = rx
+        .await
+        .map_err(|_| "Image picker dialog channel closed".to_string())?;
+
+    let Some(file_path) = picked else {
+        return Ok(None);
+    };
+
+    let path_buf: PathBuf = file_path
+        .into_path()
+        .map_err(|_| "Selected image is not a local filesystem path".to_string())?;
+
+    tokio::task::spawn_blocking(move || read_picked_image_file_inner(&path_buf).map(Some))
+        .await
+        .map_err(|e| format!("Image read task failed: {e}"))?
+}
+
 #[tauri::command]
 pub async fn trash_unused_images(
     app: AppHandle,
@@ -1262,5 +1354,29 @@ mod tests {
             resolve_typora_root_asset_dir_inner(&ws_state, &post, "./does-not-exist").unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn reads_picked_image_file_and_enforces_extension_and_size_guards() {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        let valid_jpeg = dir.path().join("Architecture Diagram.JPEG");
+        fs::write(&valid_jpeg, b"\xFF\xD8\xFF\xE0demo").expect("write jpeg");
+        let picked = read_picked_image_file_inner(&valid_jpeg).expect("valid jpeg");
+        assert_eq!(picked.ext, "jpg");
+        assert_eq!(picked.suggested_alt, "Architecture Diagram");
+        assert_eq!(picked.bytes, b"\xFF\xD8\xFF\xE0demo");
+
+        let empty_png = dir.path().join("empty.png");
+        fs::write(&empty_png, b"").expect("write empty png");
+        assert!(read_picked_image_file_inner(&empty_png).is_err());
+
+        let disallowed = dir.path().join("notes.txt");
+        fs::write(&disallowed, b"hello").expect("write txt");
+        assert!(read_picked_image_file_inner(&disallowed).is_err());
+
+        let no_ext = dir.path().join("README");
+        fs::write(&no_ext, b"hello").expect("write no ext");
+        assert!(read_picked_image_file_inner(&no_ext).is_err());
     }
 }

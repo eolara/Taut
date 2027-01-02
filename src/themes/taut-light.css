@@ -1072,13 +1072,159 @@
   box-shadow: 0 0 0 2px var(--taut-search-match-active-ring);
 }
 
-/* Interactive Image Frame (Drag-to-Resize + Lightbox Affordance) */
+/* Interactive Image Frame (Drag-to-Resize + Lightbox Affordance + Inline Placeholder) */
 .taut-editor .ProseMirror .taut-image-frame {
   position: relative;
   display: inline-block;
   max-width: 100%;
   vertical-align: middle;
   line-height: 0;
+}
+
+.taut-editor .ProseMirror .taut-image-frame[data-placeholder="true"] {
+  line-height: normal;
+  margin: 0 2px;
+}
+
+.taut-editor .ProseMirror .taut-image-frame[data-placeholder="true"] > img.taut-image,
+.taut-editor .ProseMirror .taut-image-frame[data-placeholder="true"] > .taut-image-resize-handle,
+.taut-editor .ProseMirror .taut-image-frame[data-placeholder="true"] > .taut-image-resize-badge {
+  display: none;
+}
+
+.taut-editor .ProseMirror .taut-image-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 6px 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--taut-border);
+  background-color: var(--taut-bg-subtle);
+  color: var(--taut-text);
+  font-size: 13px;
+  line-height: 1;
+  vertical-align: middle;
+  box-sizing: border-box;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+
+.taut-editor .ProseMirror .taut-image-placeholder:focus-within {
+  border-color: var(--taut-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--taut-accent) 16%, transparent);
+}
+
+.taut-editor .ProseMirror .taut-image-placeholder[data-dragover="true"] {
+  border-color: var(--taut-accent);
+  border-style: dashed;
+  background-color: color-mix(in srgb, var(--taut-accent) 9%, var(--taut-bg-subtle));
+}
+
+.taut-editor .ProseMirror .taut-image-placeholder-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--taut-text-muted);
+  margin-right: 2px;
+  flex-shrink: 0;
+}
+
+.taut-editor .ProseMirror .taut-image-placeholder-syntax {
+  font-family: var(--taut-font-mono);
+  font-size: 12px;
+  color: var(--taut-text-muted);
+  opacity: 0.72;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.taut-editor .ProseMirror .taut-image-placeholder-alt {
+  min-width: 24px;
+  max-width: 140px;
+  height: 22px;
+  padding: 0 3px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--taut-text);
+  font-family: var(--taut-font-sans);
+  font-size: 12px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.taut-editor .ProseMirror .taut-image-placeholder-alt::placeholder {
+  color: var(--taut-text-muted);
+  opacity: 0.55;
+}
+
+.taut-editor .ProseMirror .taut-image-placeholder-alt:focus {
+  background-color: var(--taut-bg);
+}
+
+.taut-editor .ProseMirror .taut-image-placeholder-src {
+  min-width: 168px;
+  width: clamp(168px, 28vw, 280px);
+  max-width: 100%;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--taut-border) 80%, transparent);
+  border-radius: 4px;
+  background-color: var(--taut-bg);
+  color: var(--taut-text);
+  font-family: var(--taut-font-mono);
+  font-size: 12px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.taut-editor .ProseMirror .taut-image-placeholder-src::placeholder {
+  color: var(--taut-text-muted);
+  font-family: var(--taut-font-sans);
+  opacity: 0.75;
+}
+
+.taut-editor .ProseMirror .taut-image-placeholder-browse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  margin-left: 1px;
+  border: 1px solid color-mix(in srgb, var(--taut-border) 80%, transparent);
+  border-radius: 4px;
+  background-color: var(--taut-bg);
+  color: var(--taut-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.taut-editor .ProseMirror .taut-image-placeholder-browse:hover:not(:disabled) {
+  background-color: var(--taut-bg-hover);
+  border-color: color-mix(in srgb, var(--taut-accent) 55%, var(--taut-border));
+  color: var(--taut-text);
+}
+
+.taut-editor .ProseMirror .taut-image-placeholder-browse:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+@keyframes tautImageSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.taut-editor .ProseMirror .taut-image-spinner {
+  animation: tautImageSpin 0.8s linear infinite;
 }
 
 .taut-editor .ProseMirror .taut-image-frame > img.taut-image {

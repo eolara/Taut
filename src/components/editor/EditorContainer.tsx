@@ -188,14 +188,6 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
             });
             return;
           }
-          if (commandId === "format.image") {
-            setInsertDialog({
-              kind: "image",
-              initialText: getActiveSelectionText(),
-              pendingDeleteRange,
-            });
-            return;
-          }
         }
 
         const activeMode = useEditorStore.getState().mode;
@@ -218,8 +210,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
         if (pendingRange) {
           wysiwygRef.current?.deleteRange(pendingRange.from, pendingRange.to);
         }
-        const commandId: EditorCommandId =
-          kind === "table" ? "paragraph.table" : kind === "link" ? "format.link" : "format.image";
+        const commandId: EditorCommandId = kind === "table" ? "paragraph.table" : "format.link";
         void dispatchEditorCommand(commandId, payload);
       },
       [dispatchEditorCommand, insertDialog],

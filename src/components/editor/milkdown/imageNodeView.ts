@@ -1,6 +1,7 @@
 import { nodeViewCtx, SchemaReady } from "@milkdown/kit/core";
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
+import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView, NodeView, NodeViewConstructor } from "@milkdown/kit/prose/view";
 import { translate } from "@/i18n";
 import {
@@ -10,19 +11,46 @@ import {
   setImageWidthPercent,
   type Platform,
 } from "@/services/asset-url";
+import { isTauriRuntime, pickLocalImageFile } from "@/services/tauri-api";
+import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { inferImageExtension } from "./imagePastePlugin";
+
+export const FOCUS_INLINE_IMAGE_EVENT = "taut:focus-inline-image";
+const MAX_WEB_PREVIEW_DATA_URL_BYTES = 2 * 1024 * 1024;
+
+const IMAGE_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>`;
+
+const FOLDER_ICON_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>`;
+
+const SPINNER_ICON_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="taut-image-spinner" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`;
 
 export interface ImageProxyOptions {
   getAssetToken: () => string | null;
   getRootAssetToken?: () => string | null;
   getPlatform: () => Platform;
+  onSaveImage?: (bytes: number[], ext: string, alt: string) => Promise<string | null>;
+}
+
+function readFileAsDataUrl(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
+
+function stripFileExtension(name: string): string {
+  return name.replace(/\.[^.]+$/, "").trim();
 }
 
 /**
  * Registers an interactive ProseMirror NodeView for Markdown `image` nodes:
- * - Maps relative paths to platform-specific `taut-img` URLs without mutating `node.attrs.src`
- * - Renders a subtle right-edge drag handle for WYSIWYG resizing (persisted cleanly via `#w=XX%`,
- *   Shift-snappable to 25/50/75/100%, and undoable in a single Ctrl+Z step)
+ * - When `src` is empty (`![alt]()`), renders a sleek inline image insertion pill with
+ *   path/URL input, editable alt text, local file browser button, paste & drag-drop import;
+ * - When `src` is populated, renders the resolved image with a right-edge drag-resize handle
+ *   (persisted cleanly via `#w=XX%`, Shift-snappable to 25/50/75/100%, single-step Ctrl+Z undo).
  */
 export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlugin {
   return (ctx) => async () => {
@@ -35,7 +63,21 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
     ): NodeView => {
       let currentNode = initialNode;
       let dragging = false;
+      let destroyed = false;
       let activeDragCleanup: (() => void) | null = null;
+
+      // Inline placeholder state (active only when node.attrs.src is empty)
+      let placeholderEl: HTMLSpanElement | null = null;
+      let altInput: HTMLInputElement | null = null;
+      let srcInput: HTMLInputElement | null = null;
+      let browseBtn: HTMLButtonElement | null = null;
+      let hiddenFileInput: HTMLInputElement | null = null;
+      let createdInteractively = false;
+      let restoreTextOnCancel = "";
+      let pickingFile = false;
+      let busyImporting = false;
+      let blurTimerId: number | null = null;
+      let focusRafId: number | null = null;
 
       const wrapper = document.createElement("span");
       wrapper.className = "taut-image-frame";
@@ -50,17 +92,6 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
       handle.type = "button";
       handle.className = "taut-image-resize-handle taut-no-print";
       handle.dataset.tautImageResize = "true";
-      const syncHandleLocale = () => {
-        const locale = useSettingsStore.getState().locale;
-        handle.setAttribute("aria-label", translate(locale, "image.resizeHandleAria"));
-        handle.title = translate(locale, "image.resizeHandleTitle");
-      };
-      syncHandleLocale();
-      const unsubscribeLocale = useSettingsStore.subscribe((state, prev) => {
-        if (state.locale !== prev.locale) {
-          syncHandleLocale();
-        }
-      });
 
       const badge = document.createElement("span");
       badge.className = "taut-image-resize-badge taut-no-print";
@@ -69,11 +100,475 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
       wrapper.appendChild(handle);
       wrapper.appendChild(badge);
 
+      const syncLocaleLabels = () => {
+        const locale = useSettingsStore.getState().locale;
+        handle.setAttribute("aria-label", translate(locale, "image.resizeHandleAria"));
+        handle.title = translate(locale, "image.resizeHandleTitle");
+        if (placeholderEl) {
+          placeholderEl.setAttribute(
+            "aria-label",
+            translate(locale, "image.inlinePlaceholderAria"),
+          );
+        }
+        if (altInput) {
+          altInput.placeholder = translate(locale, "image.inlineAltPlaceholder");
+          altInput.setAttribute("aria-label", translate(locale, "insert.imageAlt"));
+        }
+        if (srcInput) {
+          srcInput.placeholder = translate(locale, "image.inlineSrcPlaceholder");
+          srcInput.setAttribute("aria-label", translate(locale, "insert.imageSrc"));
+        }
+        if (browseBtn) {
+          const label = translate(locale, "image.browseLocal");
+          browseBtn.title = label;
+          browseBtn.setAttribute("aria-label", label);
+        }
+      };
+
+      const syncAltInputWidth = () => {
+        if (!altInput) return;
+        const textLen = altInput.value.length;
+        const placeholderLen = altInput.placeholder.length;
+        const chars = Math.max(2, Math.min(20, Math.max(textLen, placeholderLen)));
+        altInput.size = chars;
+      };
+
+      const setBrowseBusy = (busy: boolean) => {
+        busyImporting = busy;
+        if (!browseBtn) return;
+        browseBtn.disabled = busy;
+        browseBtn.dataset.busy = String(busy);
+        browseBtn.innerHTML = busy ? SPINNER_ICON_SVG : FOLDER_ICON_SVG;
+      };
+
+      const clearTransientTimers = () => {
+        if (blurTimerId !== null) {
+          window.clearTimeout(blurTimerId);
+          blurTimerId = null;
+        }
+        if (focusRafId !== null && typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(focusRafId);
+          focusRafId = null;
+        }
+      };
+
+      const focusSrcInput = () => {
+        if (destroyed || !srcInput || !document.contains(srcInput)) return;
+        srcInput.focus();
+        const len = srcInput.value.length;
+        srcInput.setSelectionRange(len, len);
+      };
+
+      const commitImage = (rawSrc: string, rawAlt: string) => {
+        if (destroyed || view.isDestroyed) return;
+        const trimmedSrc = rawSrc.trim();
+        if (!trimmedSrc) return;
+        const pos = getPos();
+        if (typeof pos !== "number") return;
+        const nodeAtPos = view.state.doc.nodeAt(pos);
+        if (!nodeAtPos || nodeAtPos.type.name !== "image") return;
+
+        clearTransientTimers();
+        const tr = view.state.tr.setNodeMarkup(pos, undefined, {
+          ...nodeAtPos.attrs,
+          src: trimmedSrc,
+          alt: rawAlt.trim(),
+        });
+        const afterPos = Math.min(pos + nodeAtPos.nodeSize, tr.doc.content.size);
+        tr.setSelection(TextSelection.near(tr.doc.resolve(afterPos)));
+        view.dispatch(tr.scrollIntoView());
+        view.focus();
+      };
+
+      const cancelPlaceholder = () => {
+        if (destroyed || view.isDestroyed) return;
+        const pos = getPos();
+        if (typeof pos !== "number") return;
+        const nodeAtPos = view.state.doc.nodeAt(pos);
+        if (!nodeAtPos || nodeAtPos.type.name !== "image") return;
+        if (String(nodeAtPos.attrs.src ?? "").trim().length > 0) return;
+
+        clearTransientTimers();
+        let tr = view.state.tr;
+        if (restoreTextOnCancel) {
+          const textNode = view.state.schema.text(restoreTextOnCancel);
+          tr = tr.replaceWith(pos, pos + nodeAtPos.nodeSize, textNode);
+          const endPos = Math.min(pos + restoreTextOnCancel.length, tr.doc.content.size);
+          tr = tr.setSelection(TextSelection.create(tr.doc, endPos));
+        } else {
+          tr = tr.delete(pos, pos + nodeAtPos.nodeSize);
+          const safePos = Math.max(0, Math.min(pos, tr.doc.content.size));
+          tr = tr.setSelection(TextSelection.near(tr.doc.resolve(safePos)));
+        }
+        view.dispatch(tr.scrollIntoView());
+        view.focus();
+      };
+
+      const importPickedBytes = async (
+        bytes: number[],
+        ext: string,
+        suggestedAlt: string,
+        webFallbackFile?: File,
+      ) => {
+        if (destroyed || busyImporting) return;
+        const nextAlt = altInput?.value.trim() || "" || suggestedAlt;
+        setBrowseBusy(true);
+        try {
+          let resolvedSrc: string | null = null;
+          if (options.onSaveImage) {
+            resolvedSrc = await options.onSaveImage(bytes, ext, nextAlt || "image");
+          }
+          if (
+            !resolvedSrc &&
+            !isTauriRuntime() &&
+            webFallbackFile &&
+            webFallbackFile.size <= MAX_WEB_PREVIEW_DATA_URL_BYTES
+          ) {
+            resolvedSrc = await readFileAsDataUrl(webFallbackFile);
+          }
+          if (destroyed) return;
+          if (resolvedSrc) {
+            commitImage(resolvedSrc, nextAlt);
+          } else {
+            focusSrcInput();
+          }
+        } finally {
+          if (!destroyed) {
+            setBrowseBusy(false);
+          }
+        }
+      };
+
+      const importBrowserFile = async (file: File) => {
+        const ext = inferImageExtension(file);
+        if (!ext) return;
+        const buffer = await file.arrayBuffer();
+        if (destroyed) return;
+        const bytes = Array.from(new Uint8Array(buffer));
+        const suggestedAlt = file.name ? stripFileExtension(file.name) : "";
+        await importPickedBytes(bytes, ext, suggestedAlt, file);
+      };
+
+      const handleBrowseClick = async () => {
+        if (destroyed || busyImporting) return;
+        clearTransientTimers();
+
+        if (isTauriRuntime()) {
+          pickingFile = true;
+          try {
+            const locale = useSettingsStore.getState().locale;
+            const picked = await pickLocalImageFile(
+              translate(locale, "image.pickerTitle"),
+              translate(locale, "image.pickerFilterName"),
+            );
+            if (destroyed) return;
+            if (!picked) {
+              focusSrcInput();
+              return;
+            }
+            await importPickedBytes(picked.bytes, picked.ext, picked.suggestedAlt);
+          } catch (err) {
+            if (!destroyed) {
+              useEditorStore.getState().showNotice({
+                kind: "error",
+                text: err instanceof Error ? err.message : String(err),
+              });
+              focusSrcInput();
+            }
+          } finally {
+            pickingFile = false;
+          }
+          return;
+        }
+
+        if (!hiddenFileInput) return;
+        pickingFile = true;
+        hiddenFileInput.value = "";
+        const handleWindowFocusAfterPicker = () => {
+          window.setTimeout(() => {
+            pickingFile = false;
+          }, 150);
+        };
+        window.addEventListener("focus", handleWindowFocusAfterPicker, { once: true });
+        hiddenFileInput.click();
+      };
+
+      const ensurePlaceholderDom = (initialAlt: string) => {
+        if (placeholderEl) {
+          if (altInput && document.activeElement !== altInput && altInput.value !== initialAlt) {
+            altInput.value = initialAlt;
+            syncAltInputWidth();
+          }
+          return;
+        }
+
+        const pill = document.createElement("span");
+        pill.className = "taut-image-placeholder taut-no-print";
+        pill.dataset.tautImagePlaceholder = "true";
+        pill.dataset.testid = "inline-image-placeholder";
+
+        const iconSpan = document.createElement("span");
+        iconSpan.className = "taut-image-placeholder-icon";
+        iconSpan.setAttribute("aria-hidden", "true");
+        iconSpan.innerHTML = IMAGE_ICON_SVG;
+
+        const openBracket = document.createElement("span");
+        openBracket.className = "taut-image-placeholder-syntax";
+        openBracket.setAttribute("aria-hidden", "true");
+        openBracket.textContent = "![";
+
+        const altEl = document.createElement("input");
+        altEl.type = "text";
+        altEl.className = "taut-image-placeholder-alt";
+        altEl.dataset.testid = "inline-image-alt-input";
+        altEl.setAttribute("spellcheck", "false");
+        altEl.value = initialAlt;
+
+        const midSyntax = document.createElement("span");
+        midSyntax.className = "taut-image-placeholder-syntax";
+        midSyntax.setAttribute("aria-hidden", "true");
+        midSyntax.textContent = "](";
+
+        const srcEl = document.createElement("input");
+        srcEl.type = "text";
+        srcEl.className = "taut-image-placeholder-src";
+        srcEl.dataset.testid = "inline-image-src-input";
+        srcEl.setAttribute("spellcheck", "false");
+        srcEl.value = "";
+
+        const browseEl = document.createElement("button");
+        browseEl.type = "button";
+        browseEl.className = "taut-image-placeholder-browse";
+        browseEl.dataset.testid = "inline-image-browse-btn";
+        browseEl.innerHTML = FOLDER_ICON_SVG;
+
+        const closeParen = document.createElement("span");
+        closeParen.className = "taut-image-placeholder-syntax";
+        closeParen.setAttribute("aria-hidden", "true");
+        closeParen.textContent = ")";
+
+        const fileEl = document.createElement("input");
+        fileEl.type = "file";
+        fileEl.accept = "image/*";
+        fileEl.tabIndex = -1;
+        fileEl.className = "sr-only";
+        fileEl.dataset.testid = "inline-image-file-input";
+
+        altEl.addEventListener("input", () => {
+          syncAltInputWidth();
+        });
+
+        altEl.addEventListener("keydown", (e) => {
+          if (e.isComposing) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.stopPropagation();
+            if (srcEl.value.trim()) {
+              commitImage(srcEl.value, altEl.value);
+            } else {
+              focusSrcInput();
+            }
+            return;
+          }
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            cancelPlaceholder();
+            return;
+          }
+          if (e.key === "Backspace" && altEl.value.length === 0 && srcEl.value.length === 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            cancelPlaceholder();
+          }
+        });
+
+        srcEl.addEventListener("keydown", (e) => {
+          if (e.isComposing) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.stopPropagation();
+            if (srcEl.value.trim()) {
+              commitImage(srcEl.value, altEl.value);
+            }
+            return;
+          }
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            cancelPlaceholder();
+            return;
+          }
+          if (
+            e.key === "Backspace" &&
+            srcEl.value.length === 0 &&
+            srcEl.selectionStart === 0 &&
+            srcEl.selectionEnd === 0
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (altEl.value.length === 0) {
+              cancelPlaceholder();
+            } else {
+              altEl.focus();
+              altEl.setSelectionRange(altEl.value.length, altEl.value.length);
+            }
+          }
+        });
+
+        browseEl.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+        });
+        browseEl.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          void handleBrowseClick();
+        });
+
+        fileEl.addEventListener("change", () => {
+          pickingFile = false;
+          const file = fileEl.files?.[0];
+          if (!file) {
+            focusSrcInput();
+            return;
+          }
+          void importBrowserFile(file);
+        });
+
+        pill.addEventListener("paste", (e) => {
+          const files = e.clipboardData?.files;
+          if (!files || files.length === 0) return;
+          for (let i = 0; i < files.length; i++) {
+            const f = files[i];
+            if (f && inferImageExtension(f)) {
+              e.preventDefault();
+              e.stopPropagation();
+              void importBrowserFile(f);
+              return;
+            }
+          }
+        });
+
+        pill.addEventListener("dragover", (e) => {
+          if (e.dataTransfer?.types?.includes("Files")) {
+            e.preventDefault();
+            e.stopPropagation();
+            pill.dataset.dragover = "true";
+          }
+        });
+
+        pill.addEventListener("dragleave", () => {
+          delete pill.dataset.dragover;
+        });
+
+        pill.addEventListener("drop", (e) => {
+          delete pill.dataset.dragover;
+          const files = e.dataTransfer?.files;
+          if (!files || files.length === 0) return;
+          for (let i = 0; i < files.length; i++) {
+            const f = files[i];
+            if (f && inferImageExtension(f)) {
+              e.preventDefault();
+              e.stopPropagation();
+              void importBrowserFile(f);
+              return;
+            }
+          }
+        });
+
+        pill.addEventListener("focusout", () => {
+          if (destroyed || pickingFile || busyImporting) return;
+          if (blurTimerId !== null) {
+            window.clearTimeout(blurTimerId);
+          }
+          blurTimerId = window.setTimeout(() => {
+            blurTimerId = null;
+            if (destroyed || pickingFile || busyImporting || !placeholderEl) return;
+            const active = document.activeElement;
+            if (active && placeholderEl.contains(active)) return;
+            const draftSrc = srcInput?.value.trim() ?? "";
+            if (draftSrc) {
+              commitImage(draftSrc, altInput?.value ?? "");
+            } else if (createdInteractively) {
+              cancelPlaceholder();
+            }
+          }, 0);
+        });
+
+        pill.append(iconSpan, openBracket, altEl, midSyntax, srcEl, browseEl, closeParen, fileEl);
+
+        placeholderEl = pill;
+        altInput = altEl;
+        srcInput = srcEl;
+        browseBtn = browseEl;
+        hiddenFileInput = fileEl;
+        wrapper.appendChild(pill);
+        syncLocaleLabels();
+        syncAltInputWidth();
+      };
+
+      const teardownPlaceholderDom = () => {
+        if (!placeholderEl) return;
+        clearTransientTimers();
+        placeholderEl.remove();
+        placeholderEl = null;
+        altInput = null;
+        srcInput = null;
+        browseBtn = null;
+        hiddenFileInput = null;
+        createdInteractively = false;
+        restoreTextOnCancel = "";
+      };
+
+      const handleFocusInlineEvent = (event: Event) => {
+        if (destroyed) return;
+        const custom = event as CustomEvent<{ restoreTextOnCancel?: string }>;
+        createdInteractively = true;
+        if (typeof custom.detail?.restoreTextOnCancel === "string") {
+          restoreTextOnCancel = custom.detail.restoreTextOnCancel;
+        }
+        const rawAlt = typeof currentNode.attrs.alt === "string" ? currentNode.attrs.alt : "";
+        ensurePlaceholderDom(rawAlt);
+        focusSrcInput();
+        queueMicrotask(focusSrcInput);
+        if (typeof requestAnimationFrame === "function") {
+          focusRafId = requestAnimationFrame(() => {
+            focusRafId = null;
+            focusSrcInput();
+          });
+        }
+      };
+
+      wrapper.addEventListener(FOCUS_INLINE_IMAGE_EVENT, handleFocusInlineEvent);
+
+      const unsubscribeLocale = useSettingsStore.subscribe((state, prev) => {
+        if (state.locale !== prev.locale) {
+          syncLocaleLabels();
+          syncAltInputWidth();
+        }
+      });
+
       const applyAttrs = (node: ProseMirrorNode) => {
         currentNode = node;
         const rawSrc = typeof node.attrs.src === "string" ? node.attrs.src : "";
         const alt = typeof node.attrs.alt === "string" ? node.attrs.alt : "";
         const title = typeof node.attrs.title === "string" ? node.attrs.title : "";
+
+        if (!rawSrc.trim()) {
+          wrapper.dataset.placeholder = "true";
+          wrapper.style.width = "";
+          img.style.width = "";
+          delete img.dataset.widthPercent;
+          img.dataset.rawSrc = "";
+          img.removeAttribute("src");
+          img.alt = alt;
+          ensurePlaceholderDom(alt);
+          return;
+        }
+
+        delete wrapper.dataset.placeholder;
+        teardownPlaceholderDom();
+
         const widthPercent = parseImageWidthPercent(rawSrc);
 
         img.dataset.rawSrc = rawSrc;
@@ -177,7 +672,22 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
 
       handle.addEventListener("pointerdown", onPointerDown);
 
+      syncLocaleLabels();
       applyAttrs(initialNode);
+
+      // If an empty-src image node was just typed interactively (e.g. `![]()` input rule)
+      // while the editor has focus, auto-focus its path input without hijacking passive doc loads.
+      const startedEmpty = String(initialNode.attrs.src ?? "").trim().length === 0;
+      if (startedEmpty && (view.hasFocus() || document.activeElement === view.dom)) {
+        createdInteractively = true;
+        queueMicrotask(focusSrcInput);
+        if (typeof requestAnimationFrame === "function") {
+          focusRafId = requestAnimationFrame(() => {
+            focusRafId = null;
+            focusSrcInput();
+          });
+        }
+      }
 
       return {
         dom: wrapper,
@@ -190,14 +700,21 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
         },
         stopEvent: (event) => {
           const target = event.target;
-          return (
-            target instanceof Element && Boolean(target.closest('[data-taut-image-resize="true"]'))
+          if (!(target instanceof Element)) return false;
+          return Boolean(
+            target.closest('[data-taut-image-resize="true"]') ||
+            target.closest('[data-taut-image-placeholder="true"]'),
           );
         },
+        ignoreMutation: () => true,
         destroy: () => {
+          destroyed = true;
+          clearTransientTimers();
           activeDragCleanup?.();
           unsubscribeLocale();
+          wrapper.removeEventListener(FOCUS_INLINE_IMAGE_EVENT, handleFocusInlineEvent);
           handle.removeEventListener("pointerdown", onPointerDown);
+          teardownPlaceholderDom();
         },
       };
     };

@@ -48,11 +48,7 @@ function slugifyHeadingText(text: string): string {
     .replace(/\s+/g, "-");
 }
 
-const MODAL_SLASH_COMMANDS = new Set<EditorCommandId>([
-  "paragraph.table",
-  "format.link",
-  "format.image",
-]);
+const MODAL_SLASH_COMMANDS = new Set<EditorCommandId>(["paragraph.table", "format.link"]);
 
 export interface UseFloatingToolbarsParams {
   containerRef: RefObject<HTMLDivElement | null>;
@@ -355,6 +351,12 @@ export function useFloatingToolbars({
           return;
         }
       }
+      if (!String(node.attrs.src ?? "").trim()) {
+        setImagePopoverTarget(null);
+        activeImageElRef.current = null;
+        return;
+      }
+
       const rect = imgEl.getBoundingClientRect();
       const scroller = scrollContainerRef?.current;
       const scrollerRect = scroller

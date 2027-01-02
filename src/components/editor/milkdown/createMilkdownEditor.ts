@@ -188,6 +188,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
         getAssetToken: options.getAssetToken,
         getRootAssetToken: options.getRootAssetToken,
         getPlatform: options.getPlatform,
+        onSaveImage: options.onSaveImage,
       }),
     );
 

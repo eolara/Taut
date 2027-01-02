@@ -5,6 +5,7 @@ import {
   createCodeBlockCommand,
   headingSchema,
   hrSchema,
+  imageSchema,
   insertHrCommand,
   insertImageCommand,
   linkSchema,
@@ -43,6 +44,7 @@ import type {
   EditorCommandPayload,
   EditorCommandResult,
 } from "../editor-commands";
+import { FOCUS_INLINE_IMAGE_EVENT } from "./imageNodeView";
 import { insertCalloutBlock } from "./calloutPlugin";
 import { moveActiveBlockInView } from "./ergonomicsPlugin";
 import { toggleHighlightCommand } from "./highlightPlugin";
@@ -367,12 +369,34 @@ export async function executeWysiwygCommand(
 
       case "format.image": {
         const src = (payload?.src ?? "").trim();
-        if (!src) return false;
-        return commands.call(insertImageCommand.key, {
-          src,
-          alt: (payload?.alt ?? "").trim(),
-          title: "",
-        });
+        if (src) {
+          return commands.call(insertImageCommand.key, {
+            src,
+            alt: (payload?.alt ?? "").trim(),
+            title: "",
+          });
+        }
+
+        // Interactive trigger (Ctrl+Shift+I, menu, /image): insert an inline empty-src
+        // image node right at the caret so ImageNodeView renders the inline path/browse pill.
+        const { from, to } = view.state.selection;
+        const selectedText = from !== to ? view.state.doc.textBetween(from, to, " ").trim() : "";
+        const alt = (payload?.alt ?? "").trim() || selectedText;
+        const imageType = imageSchema.type(ctx);
+        const node = imageType.create({ src: "", alt, title: "" });
+        const tr = view.state.tr.replaceSelectionWith(node, false);
+        const insertedPos = Math.max(0, tr.selection.from - node.nodeSize);
+        view.dispatch(tr.scrollIntoView());
+
+        const dom = view.nodeDOM(insertedPos);
+        if (dom instanceof HTMLElement) {
+          dom.dispatchEvent(
+            new CustomEvent(FOCUS_INLINE_IMAGE_EVENT, {
+              detail: { restoreTextOnCancel: selectedText },
+            }),
+          );
+        }
+        return true;
       }
 
       case "format.clearFormat": {

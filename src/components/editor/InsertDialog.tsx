@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import type { EditorCommandPayload } from "./editor-commands";
 
-export type InsertDialogKind = "table" | "link" | "image";
+export type InsertDialogKind = "table" | "link";
 
 export interface InsertDialogProps {
   kind: InsertDialogKind | null;
@@ -19,8 +19,6 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
   const [hoverGrid, setHoverGrid] = useState<{ r: number; c: number } | null>(null);
   const [linkText, setLinkText] = useState("");
   const [linkUrl, setLinkUrl] = useState("https://");
-  const [imageSrc, setImageSrc] = useState("");
-  const [imageAlt, setImageAlt] = useState("");
   const firstInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -32,9 +30,6 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
     } else if (kind === "link") {
       setLinkText(initialText);
       setLinkUrl("https://");
-    } else if (kind === "image") {
-      setImageSrc("");
-      setImageAlt(initialText);
     }
   }, [initialText, kind]);
 
@@ -61,12 +56,7 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
     return null;
   }
 
-  const title =
-    kind === "table"
-      ? t("insert.tableTitle")
-      : kind === "link"
-        ? t("insert.linkTitle")
-        : t("insert.imageTitle");
+  const title = kind === "table" ? t("insert.tableTitle") : t("insert.linkTitle");
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -78,9 +68,6 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
     } else if (kind === "link") {
       if (!linkUrl.trim()) return;
       onConfirm("link", { href: linkUrl.trim(), text: linkText.trim() });
-    } else if (kind === "image") {
-      if (!imageSrc.trim()) return;
-      onConfirm("image", { src: imageSrc.trim(), alt: imageAlt.trim() });
     }
   };
 
@@ -248,43 +235,6 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
                     color: "var(--taut-text)",
                   }}
                   className="h-8 w-full rounded-md border px-2.5 font-mono outline-none"
-                />
-              </label>
-            </>
-          )}
-
-          {kind === "image" && (
-            <>
-              <label className="block space-y-1">
-                <span className="block opacity-75">{t("insert.imageSrc")}</span>
-                <input
-                  ref={firstInputRef}
-                  type="text"
-                  required
-                  value={imageSrc}
-                  onChange={(e) => setImageSrc(e.target.value)}
-                  placeholder="./assets/demo.png"
-                  style={{
-                    backgroundColor: "var(--taut-bg)",
-                    borderColor: "var(--taut-border)",
-                    color: "var(--taut-text)",
-                  }}
-                  className="h-8 w-full rounded-md border px-2.5 font-mono outline-none"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="block opacity-75">{t("insert.imageAlt")}</span>
-                <input
-                  type="text"
-                  value={imageAlt}
-                  onChange={(e) => setImageAlt(e.target.value)}
-                  placeholder="Diagram"
-                  style={{
-                    backgroundColor: "var(--taut-bg)",
-                    borderColor: "var(--taut-border)",
-                    color: "var(--taut-text)",
-                  }}
-                  className="h-8 w-full rounded-md border px-2.5 outline-none"
                 />
               </label>
             </>

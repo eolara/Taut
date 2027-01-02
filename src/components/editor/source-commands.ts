@@ -375,12 +375,12 @@ export async function executeSourceCommand(
 
     case "format.image": {
       const src = (payload?.src ?? "").trim();
-      if (!src) return { handled: false };
-      const alt = (payload?.alt ?? "").trim();
+      const alt = (payload?.alt ?? "").trim() || selected;
       const insert = `![${alt}](${src})`;
+      const cursorPos = src ? from + insert.length : from + 2 + alt.length + 2;
       view.dispatch({
         changes: { from, to, insert },
-        selection: { anchor: from + insert.length },
+        selection: { anchor: cursorPos },
       });
       return { handled: true };
     }

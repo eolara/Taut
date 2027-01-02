@@ -1880,4 +1880,72 @@ test.describe("Taut core editor E2E regressions", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("29. Inline image placeholder opens via /image and Ctrl+Shift+I without modal, commits URL & local file picker, cancels cleanly on Escape, and works in Source Mode", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toBeVisible();
+
+    await loadMarkdownViaSourceMode(page, "");
+    await editor.click();
+
+    // 1. Trigger via /image slash command: renders inline pill (NO modal dialog) and auto-focuses src input
+    await page.keyboard.type("/image");
+    const slashMenu = page.getByTestId("slash-command-menu");
+    await expect(slashMenu).toBeVisible();
+    await page.keyboard.press("Enter");
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const placeholder = page.getByTestId("inline-image-placeholder");
+    const srcInput = page.getByTestId("inline-image-src-input");
+    await expect(placeholder).toBeVisible();
+    await expect(srcInput).toBeFocused();
+
+    // Enter a valid inline SVG data URI and press Enter -> turns immediately into rendered image
+    const sampleSvgDataUri =
+      "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32'%3E%3Crect width='64' height='32' fill='%232563eb'/%3E%3C/svg%3E";
+    await srcInput.fill(sampleSvgDataUri);
+    await srcInput.press("Enter");
+    await expect(placeholder).toHaveCount(0);
+    await expect(editor.locator("img.taut-image").first()).toBeVisible();
+
+    // 2. Ctrl+Shift+I opens inline placeholder, and Escape removes it cleanly without orphan `![]()`
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Control+Shift+I");
+    await expect(placeholder).toBeVisible();
+    await expect(srcInput).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(placeholder).toHaveCount(0);
+
+    // 3. Clicking the browse button accepts a local image file and renders it inline
+    await page.keyboard.press("Control+Shift+I");
+    await expect(placeholder).toBeVisible();
+    const [fileChooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByTestId("inline-image-browse-btn").click(),
+    ]);
+    await fileChooser.setFiles("src-tauri/icons/32x32.png");
+    await expect(placeholder).toHaveCount(0);
+    await expect(editor.locator("img.taut-image")).toHaveCount(2);
+
+    // 4. Switch to Source Mode: verify no orphan `![]()` and Ctrl+Shift+I puts caret inside `()`
+    await page.keyboard.press("Control+/");
+    const cmContent = page.locator(".cm-content");
+    await expect(cmContent).toBeVisible();
+    const beforeSource = await cmContent.innerText();
+    expect(beforeSource).not.toContain("![]()");
+
+    await cmContent.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Control+Shift+I");
+    await page.keyboard.type("hero.png");
+    await expect(cmContent).toContainText("![](hero.png)");
+    await page.keyboard.press("Control+/");
+
+    expect(errors).toEqual([]);
+  });
 });
