@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/eolara/Taut/releases
     about: Download the latest Windows, macOS, and Linux installers with SHA256SUMS.txt.
   - name: Keyboard Shortcuts Guide / 快捷键一览
-    url: https://github.com/eolara/Taut/blob/main/SHORTCUTS.md
+    url: https://github.com/eolara/Taut/blob/main/guides/SHORTCUTS.md
     about: Check built-in shortcuts and customization options before requesting new bindings.
