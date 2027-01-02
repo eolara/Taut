@@ -135,7 +135,6 @@ describe("Shared shortcuts SSOT & Titlebar menu configuration", () => {
     const runCmd = vi.fn();
     const runAction = vi.fn((fn: () => void) => fn());
     const onOpenFind = vi.fn();
-    const onExportPdf = vi.fn();
 
     const groups = buildMenuGroups({
       t: (key, params) => translate("zh-CN", key, params),
@@ -153,12 +152,6 @@ describe("Shared shortcuts SSOT & Titlebar menu configuration", () => {
       runCmd,
       onNewWindow: vi.fn(),
       onImportPandoc: vi.fn(),
-      onExportPdf,
-      onExportHtml: vi.fn(),
-      onExportPng: vi.fn(),
-      onExportPandoc: vi.fn(),
-      onExportWithPrevious: vi.fn(),
-      onExportOverwritePrevious: vi.fn(),
       onOpenFind,
       onOpenReplace: vi.fn(),
       onOpenWorkspaceSearch: vi.fn(),
@@ -181,14 +174,17 @@ describe("Shared shortcuts SSOT & Titlebar menu configuration", () => {
     ]);
 
     const fileGroup = groups.find((g) => g.key === "file")!;
-    const exportPdfItem = fileGroup.items.find(
-      (i) => i.type === "item" && i.label === translate("zh-CN", "menu.exportPdf"),
-    );
-    expect(exportPdfItem).toBeDefined();
-    if (exportPdfItem && exportPdfItem.type === "item") {
-      exportPdfItem.action();
-    }
-    expect(onExportPdf).toHaveBeenCalledTimes(1);
+    const exportSubmenuItem = fileGroup.items.find((i) => i.type === "export-submenu");
+    expect(exportSubmenuItem).toEqual({
+      type: "export-submenu",
+      label: translate("zh-CN", "menu.exportSubmenu"),
+    });
+    // Export formats must be collapsed inside ExportSubmenu instead of cluttering the top-level File menu
+    expect(
+      fileGroup.items.some(
+        (i) => i.type === "item" && i.label === translate("zh-CN", "menu.exportPdf"),
+      ),
+    ).toBe(false);
 
     const editGroup = groups.find((g) => g.key === "edit")!;
     const findItem = editGroup.items.find(

@@ -20,6 +20,10 @@
   --taut-danger-border: rgba(220, 38, 38, 0.24);
   --taut-danger-bg-hover: rgba(220, 38, 38, 0.11);
   --taut-danger-border-hover: rgba(220, 38, 38, 0.42);
+  --taut-warn-btn-bg: #b45309;
+  --taut-warn-btn-hover: #92400e;
+  --taut-warn-btn-border: transparent;
+  --taut-warn-btn-fg: #ffffff;
 }
 
 [data-theme="taut-dark"],
@@ -36,6 +40,25 @@
   --taut-danger-border: rgba(248, 113, 113, 0.26);
   --taut-danger-bg-hover: rgba(248, 113, 113, 0.16);
   --taut-danger-border-hover: rgba(248, 113, 113, 0.45);
+  --taut-warn-btn-bg: rgba(217, 119, 6, 0.22);
+  --taut-warn-btn-hover: rgba(217, 119, 6, 0.34);
+  --taut-warn-btn-border: rgba(245, 158, 11, 0.42);
+  --taut-warn-btn-fg: #fcd34d;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input[type="checkbox"]:disabled {
+    cursor: not-allowed;
+  }
 }
 
 html,
@@ -95,6 +118,44 @@ body,
 .taut-btn-danger-soft:hover {
   background-color: var(--taut-danger-bg-hover);
   border-color: var(--taut-danger-border-hover);
+}
+
+.taut-btn-primary {
+  background-color: var(--taut-accent);
+  color: var(--taut-accent-fg, #ffffff);
+  transition:
+    opacity 120ms ease,
+    transform 100ms ease;
+}
+
+.taut-btn-primary:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.taut-btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.taut-btn-warn {
+  background-color: var(--taut-warn-btn-bg);
+  border-color: var(--taut-warn-btn-border);
+  color: var(--taut-warn-btn-fg);
+}
+
+.taut-btn-warn:hover:not(:disabled) {
+  background-color: var(--taut-warn-btn-hover);
+}
+
+.taut-input {
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.taut-input:focus,
+.taut-input:focus-visible {
+  border-color: var(--taut-accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--taut-accent) 18%, transparent);
 }
 
 /* Auto-Fade Chrome during immersive continuous typing in Focus Mode */

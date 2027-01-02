@@ -1,4 +1,5 @@
 import { Check, FolderOpen, RefreshCw } from "lucide-react";
+import { Switch } from "@/components/common/Switch";
 import type { TranslationKey } from "@/i18n";
 import { useI18n } from "@/i18n/useI18n";
 import { openThemesDir, type UserThemeMeta } from "@/services/tauri-api";
@@ -195,26 +196,13 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
             </p>
           </div>
 
-          <button
+          <Switch
             id="taut-follow-system-theme-toggle"
-            type="button"
-            role="switch"
-            aria-checked={followSystemTheme}
+            checked={followSystemTheme}
             data-testid="follow-system-theme-toggle"
-            onClick={() => void setFollowSystemTheme(!followSystemTheme)}
-            style={{
-              backgroundColor: followSystemTheme
-                ? "var(--taut-accent)"
-                : "rgba(148, 163, 184, 0.55)",
-            }}
-            className="relative mt-1 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                followSystemTheme ? "translate-x-4.5" : "translate-x-1"
-              }`}
-            />
-          </button>
+            onChange={(checked) => void setFollowSystemTheme(checked)}
+            className="mt-1"
+          />
         </div>
 
         {/* Light themes */}
@@ -316,7 +304,7 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
               id="taut-body-font"
               value={editorFontFamily}
               onChange={(e) => void setEditorFontFamily(e.target.value)}
-              className="h-8 w-full rounded-md border px-2 text-xs leading-normal outline-none"
+              className="taut-input h-8 w-full rounded-md border px-2 text-xs leading-normal outline-none"
               style={{
                 backgroundColor: "var(--taut-bg)",
                 borderColor: "var(--taut-border)",
@@ -338,7 +326,7 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
               id="taut-code-font"
               value={editorMonoFamily}
               onChange={(e) => void setEditorMonoFamily(e.target.value)}
-              className="h-8 w-full rounded-md border px-2 text-xs leading-normal outline-none"
+              className="taut-input h-8 w-full rounded-md border px-2 text-xs leading-normal outline-none"
               style={{
                 backgroundColor: "var(--taut-bg)",
                 borderColor: "var(--taut-border)",
@@ -465,24 +453,13 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
               {t("settings.cjkAutoSpaceDesc")}
             </p>
           </div>
-          <button
+          <Switch
             id="taut-cjk-autospace-toggle"
-            type="button"
-            role="switch"
-            aria-checked={cjkAutoSpace}
+            checked={cjkAutoSpace}
             data-testid="cjk-autospace-toggle"
-            onClick={() => void setCjkAutoSpace(!cjkAutoSpace)}
-            style={{
-              backgroundColor: cjkAutoSpace ? "var(--taut-accent)" : "rgba(148, 163, 184, 0.55)",
-            }}
-            className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                cjkAutoSpace ? "translate-x-4.5" : "translate-x-1"
-              }`}
-            />
-          </button>
+            onChange={(checked) => void setCjkAutoSpace(checked)}
+            className="mt-0.5"
+          />
         </div>
 
         <div className="flex items-start justify-between gap-4 pt-1">
@@ -494,24 +471,13 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
               {t("settings.firstLineIndentDesc")}
             </p>
           </div>
-          <button
+          <Switch
             id="taut-first-line-indent-toggle"
-            type="button"
-            role="switch"
-            aria-checked={firstLineIndent}
+            checked={firstLineIndent}
             data-testid="first-line-indent-toggle"
-            onClick={() => void setFirstLineIndent(!firstLineIndent)}
-            style={{
-              backgroundColor: firstLineIndent ? "var(--taut-accent)" : "rgba(148, 163, 184, 0.55)",
-            }}
-            className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                firstLineIndent ? "translate-x-4.5" : "translate-x-1"
-              }`}
-            />
-          </button>
+            onChange={(checked) => void setFirstLineIndent(checked)}
+            className="mt-0.5"
+          />
         </div>
 
         <div className="flex items-start justify-between gap-4 pt-1">
@@ -523,25 +489,12 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
               {t("settings.inlineRevealDesc")}
             </p>
           </div>
-          <button
+          <Switch
             id="taut-inline-reveal-toggle"
-            type="button"
-            role="switch"
-            aria-checked={inlineSyntaxReveal}
-            onClick={() => void setInlineSyntaxReveal(!inlineSyntaxReveal)}
-            style={{
-              backgroundColor: inlineSyntaxReveal
-                ? "var(--taut-accent)"
-                : "rgba(148, 163, 184, 0.55)",
-            }}
-            className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                inlineSyntaxReveal ? "translate-x-4.5" : "translate-x-1"
-              }`}
-            />
-          </button>
+            checked={inlineSyntaxReveal}
+            onChange={(checked) => void setInlineSyntaxReveal(checked)}
+            className="mt-0.5"
+          />
         </div>
 
         <div className="flex items-start justify-between gap-4 pt-1">
@@ -553,26 +506,13 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
               {t("settings.selectionToolbarDesc")}
             </p>
           </div>
-          <button
+          <Switch
             id="taut-selection-toolbar-toggle"
-            type="button"
-            role="switch"
-            aria-checked={selectionToolbar}
+            checked={selectionToolbar}
             data-testid="selection-toolbar-toggle"
-            onClick={() => void setSelectionToolbar(!selectionToolbar)}
-            style={{
-              backgroundColor: selectionToolbar
-                ? "var(--taut-accent)"
-                : "rgba(148, 163, 184, 0.55)",
-            }}
-            className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                selectionToolbar ? "translate-x-4.5" : "translate-x-1"
-              }`}
-            />
-          </button>
+            onChange={(checked) => void setSelectionToolbar(checked)}
+            className="mt-0.5"
+          />
         </div>
 
         {!isMac && (
@@ -588,25 +528,12 @@ export function AppearanceTab({ userThemes, onRefreshThemes }: AppearanceTabProp
                 {t("settings.compactTitlebarDesc")}
               </p>
             </div>
-            <button
+            <Switch
               id="taut-compact-titlebar-toggle"
-              type="button"
-              role="switch"
-              aria-checked={compactTitlebar}
-              onClick={() => void setCompactTitlebar(!compactTitlebar)}
-              style={{
-                backgroundColor: compactTitlebar
-                  ? "var(--taut-accent)"
-                  : "rgba(148, 163, 184, 0.55)",
-              }}
-              className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-            >
-              <span
-                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                  compactTitlebar ? "translate-x-4.5" : "translate-x-1"
-                }`}
-              />
-            </button>
+              checked={compactTitlebar}
+              onChange={(checked) => void setCompactTitlebar(checked)}
+              className="mt-0.5"
+            />
           </div>
         )}
       </div>

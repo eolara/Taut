@@ -10,6 +10,7 @@ import { useExportHistoryStore } from "@/stores/exportHistoryStore";
 import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { ExportSubmenu } from "./ExportSubmenu";
 import { buildMenuGroups, type MenuGroupKey } from "./menu-config";
 import { RecentSubmenu } from "./RecentSubmenu";
 import { WindowControls } from "./WindowControls";
@@ -63,7 +64,7 @@ export function Titlebar({
   const [openMenu, setOpenMenu] = useState<MenuGroupKey | null>(null);
   const [compactMenuOpen, setCompactMenuOpen] = useState(false);
   const [activeCompactGroup, setActiveCompactGroup] = useState<MenuGroupKey>("file");
-  const [recentSubmenuOpen, setRecentSubmenuOpen] = useState(false);
+  const [openSubmenu, setOpenSubmenu] = useState<"recent" | "export" | null>(null);
   const menubarRef = useRef<HTMLDivElement | null>(null);
 
   const isMac = platform === "macos";
@@ -114,7 +115,7 @@ export function Titlebar({
   const anyModalOpen = useAnyModalOpen();
 
   const closeAllMenus = useCallback(() => {
-    setRecentSubmenuOpen(false);
+    setOpenSubmenu(null);
     setOpenMenu(null);
     setCompactMenuOpen(false);
   }, []);
@@ -132,8 +133,10 @@ export function Titlebar({
       const insideMenubar = Boolean(
         menubarRef.current && target && menubarRef.current.contains(target),
       );
-      const insideRecentPortal = Boolean(target?.closest?.('[data-recent-submenu-panel="true"]'));
-      if (!insideMenubar && !insideRecentPortal) {
+      const insideSubmenuPortal = Boolean(
+        target?.closest?.('[data-titlebar-submenu-panel="true"]'),
+      );
+      if (!insideMenubar && !insideSubmenuPortal) {
         closeAllMenus();
       }
     };
@@ -160,7 +163,7 @@ export function Titlebar({
     if (openMenu === "file" || (compactMenuOpen && activeCompactGroup === "file")) {
       void refreshRecent();
     } else {
-      setRecentSubmenuOpen(false);
+      setOpenSubmenu(null);
     }
   }, [activeCompactGroup, compactMenuOpen, openMenu, refreshRecent]);
 
@@ -169,70 +172,56 @@ export function Titlebar({
     void openNewWindow();
   };
 
+  const showOutcomeNotice = (res: { ok: boolean; message: string; outputPath?: string }) => {
+    if (res.message) {
+      showNotice({
+        kind: res.ok ? "success" : "error",
+        text: res.message,
+        revealPath: res.ok ? res.outputPath : undefined,
+      });
+    }
+  };
+
   const handleExportHtml = () => {
     closeAllMenus();
     void import("@/services/export-actions")
       .then((m) => m.exportCurrentDocumentHtml(t))
-      .then((res) => {
-        if (res.message) {
-          showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-        }
-      });
+      .then(showOutcomeNotice);
   };
 
   const handleExportPng = () => {
     closeAllMenus();
     void import("@/services/export-actions")
       .then((m) => m.exportCurrentDocumentPng(t))
-      .then((res) => {
-        if (res.message) {
-          showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-        }
-      });
+      .then(showOutcomeNotice);
   };
 
   const handleExportWithPrevious = () => {
     closeAllMenus();
     void import("@/services/export-actions")
       .then((m) => m.exportWithPreviousSettings(t))
-      .then((res) => {
-        if (res.message) {
-          showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-        }
-      });
+      .then(showOutcomeNotice);
   };
 
   const handleExportOverwritePrevious = () => {
     closeAllMenus();
     void import("@/services/export-actions")
       .then((m) => m.exportAndOverwritePrevious(t))
-      .then((res) => {
-        if (res.message) {
-          showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-        }
-      });
+      .then(showOutcomeNotice);
   };
 
   const handleExportPandoc = (format: "docx" | "epub") => {
     closeAllMenus();
     void import("@/services/export-actions")
       .then((m) => m.exportCurrentDocumentPandoc(format, t))
-      .then((res) => {
-        if (res.message) {
-          showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-        }
-      });
+      .then(showOutcomeNotice);
   };
 
   const handleImportPandoc = () => {
     closeAllMenus();
     void import("@/services/export-actions")
       .then((m) => m.importDocumentWithPandoc(t))
-      .then((res) => {
-        if (res.message) {
-          showNotice({ kind: res.ok ? "success" : "error", text: res.message });
-        }
-      });
+      .then(showOutcomeNotice);
   };
 
   const runAction = (fn: () => void) => {
@@ -258,13 +247,6 @@ export function Titlebar({
     runCmd,
     onNewWindow: handleNewWindow,
     onImportPandoc: handleImportPandoc,
-    onExportPdf: openPdfExport,
-    onExportHtml: handleExportHtml,
-    onExportPng: handleExportPng,
-    onExportPandoc: handleExportPandoc,
-    lastExport,
-    onExportWithPrevious: handleExportWithPrevious,
-    onExportOverwritePrevious: handleExportOverwritePrevious,
     onOpenFind,
     onOpenReplace,
     onOpenWorkspaceSearch,
@@ -292,9 +274,28 @@ export function Titlebar({
         <RecentSubmenu
           key={`${group.key}-recent-submenu`}
           label={item.label}
-          open={recentSubmenuOpen}
-          onOpenChange={setRecentSubmenuOpen}
+          open={openSubmenu === "recent"}
+          onOpenChange={(next) =>
+            setOpenSubmenu((prev) => (next ? "recent" : prev === "recent" ? null : prev))
+          }
           onCloseAllMenus={closeAllMenus}
+        />
+      ) : item.type === "export-submenu" ? (
+        <ExportSubmenu
+          key={`${group.key}-export-submenu`}
+          label={item.label}
+          open={openSubmenu === "export"}
+          onOpenChange={(next) =>
+            setOpenSubmenu((prev) => (next ? "export" : prev === "export" ? null : prev))
+          }
+          onCloseAllMenus={closeAllMenus}
+          lastExport={lastExport}
+          onExportPdf={openPdfExport}
+          onExportHtml={handleExportHtml}
+          onExportPng={handleExportPng}
+          onExportPandoc={handleExportPandoc}
+          onExportWithPrevious={handleExportWithPrevious}
+          onExportOverwritePrevious={handleExportOverwritePrevious}
         />
       ) : (
         <button
@@ -304,7 +305,7 @@ export function Titlebar({
           disabled={item.disabled}
           onMouseDown={(e) => e.preventDefault()}
           onMouseEnter={() => {
-            if (recentSubmenuOpen) setRecentSubmenuOpen(false);
+            if (openSubmenu !== null) setOpenSubmenu(null);
           }}
           onClick={() => {
             if (!item.disabled) {

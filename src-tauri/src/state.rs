@@ -78,6 +78,9 @@ impl AppState {
         let normalized_target = canonical_parent.join(file_name);
         let mut files = write_or_recover(&self.authorized_files);
         files.insert(normalized_target.clone());
+        if let Ok(existing_canonical) = normalized_target.canonicalize() {
+            files.insert(existing_canonical);
+        }
         Ok(normalized_target)
     }
 
@@ -289,6 +292,14 @@ mod tests {
             .authorize_save_target(&new_doc)
             .expect("authorize save target");
         assert!(state.is_save_target_authorized(&new_doc));
+
+        // Overwriting an existing file (even with differing case on case-insensitive FS)
+        // must authorize its canonical on-disk path for subsequent reveal_in_explorer calls.
+        let alt_case_doc = dir.path().join("TEST.MD");
+        state
+            .authorize_save_target(&alt_case_doc)
+            .expect("authorize existing overwrite target");
+        assert!(state.is_path_authorized(&doc));
 
         state.record_self_write(&doc);
         assert!(state.is_recent_self_write(&doc));

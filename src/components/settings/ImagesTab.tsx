@@ -87,7 +87,7 @@ export function ImagesTab() {
         id="taut-image-strategy"
         value={imageSaveStrategy}
         onChange={(e) => void setImageSaveStrategy(e.target.value as ImageSaveStrategy)}
-        className="h-8 w-full rounded-md border px-2.5 text-xs leading-normal outline-none"
+        className="taut-input h-8 w-full rounded-md border px-2.5 text-xs leading-normal outline-none"
         style={{
           backgroundColor: "var(--taut-bg)",
           borderColor: "var(--taut-border)",
@@ -216,6 +216,7 @@ export function ImagesTab() {
                           <input
                             type="checkbox"
                             checked={checked}
+                            className="h-3.5 w-3.5 rounded accent-[var(--taut-accent)]"
                             onChange={() => {
                               setSelectedUnusedPaths((prev) => {
                                 const next = new Set(prev);

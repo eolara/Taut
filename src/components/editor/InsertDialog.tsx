@@ -180,7 +180,7 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
                       borderColor: "var(--taut-border)",
                       color: "var(--taut-text)",
                     }}
-                    className="h-8 w-full rounded-md border px-2.5 outline-none"
+                    className="taut-input h-8 w-full rounded-md border px-2.5 outline-none"
                   />
                 </label>
                 <label className="space-y-1">
@@ -196,7 +196,7 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
                       borderColor: "var(--taut-border)",
                       color: "var(--taut-text)",
                     }}
-                    className="h-8 w-full rounded-md border px-2.5 outline-none"
+                    className="taut-input h-8 w-full rounded-md border px-2.5 outline-none"
                   />
                 </label>
               </div>
@@ -217,7 +217,7 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
                     borderColor: "var(--taut-border)",
                     color: "var(--taut-text)",
                   }}
-                  className="h-8 w-full rounded-md border px-2.5 outline-none"
+                  className="taut-input h-8 w-full rounded-md border px-2.5 outline-none"
                 />
               </label>
               <label className="block space-y-1">
@@ -234,7 +234,7 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
                     borderColor: "var(--taut-border)",
                     color: "var(--taut-text)",
                   }}
-                  className="h-8 w-full rounded-md border px-2.5 font-mono outline-none"
+                  className="taut-input h-8 w-full rounded-md border px-2.5 font-mono outline-none"
                 />
               </label>
             </>
@@ -253,14 +253,7 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
           >
             {t("dialog.cancel")}
           </button>
-          <button
-            type="submit"
-            style={{
-              backgroundColor: "var(--taut-accent)",
-              color: "var(--taut-accent-fg, #ffffff)",
-            }}
-            className="h-7 rounded-md px-3 font-medium hover:opacity-90"
-          >
+          <button type="submit" className="taut-btn-primary h-7 rounded-md px-3 font-medium">
             {t("insert.confirm")}
           </button>
         </div>

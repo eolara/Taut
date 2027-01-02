@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef } from "react";
 import { EditorErrorBoundary } from "@/components/common/ErrorBoundary";
+import { NoticeToast } from "@/components/common/NoticeToast";
 import { EditorContainer, type EditorContainerHandle } from "@/components/editor/EditorContainer";
 import { Sidebar } from "@/components/sidebar/Sidebar";
 import { Statusbar } from "@/components/statusbar/Statusbar";
@@ -169,11 +170,18 @@ export function App() {
         </div>
       </div>
 
+      <div
+        data-testid="toast-stack"
+        className="taut-no-print pointer-events-none fixed right-4 bottom-9 z-40 flex flex-col-reverse items-end gap-2.5"
+      >
+        <NoticeToast />
+        <Suspense fallback={null}>{showUpdateToast && <LazyUpdateToast />}</Suspense>
+      </div>
+
       <Suspense fallback={null}>
         {settingsOpen && <LazySettingsModal />}
         {aboutOpen && <LazyAboutModal />}
         {updateModalOpen && <LazyUpdateModal />}
-        {showUpdateToast && <LazyUpdateToast />}
         {quickOpenOpen && <LazyQuickOpenModal />}
         {pdfExportOpen && <LazyPdfExportModal />}
         {hasUnsavedDialog && <LazyUnsavedChangesModal />}

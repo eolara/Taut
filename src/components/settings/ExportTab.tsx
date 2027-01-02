@@ -1,4 +1,6 @@
+import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Switch } from "@/components/common/Switch";
 import { useI18n } from "@/i18n/useI18n";
 import { detectPandoc, isTauriRuntime, type PandocInfo } from "@/services/tauri-api";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -46,24 +48,13 @@ export function ExportTab() {
             {t("settings.pngForceLightPaperDesc")}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={pngForceLightPaper}
+        <Switch
+          checked={pngForceLightPaper}
           aria-label={t("settings.pngForceLightPaperLabel")}
           data-testid="png-light-paper-toggle"
-          onClick={() => void setPngForceLightPaper(!pngForceLightPaper)}
-          className="relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors"
-          style={{
-            backgroundColor: pngForceLightPaper ? "var(--taut-accent)" : "var(--taut-border)",
-          }}
-        >
-          <span
-            className={`block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
-              pngForceLightPaper ? "translate-x-4.5" : "translate-x-0.5"
-            }`}
-          />
-        </button>
+          onChange={(checked) => void setPngForceLightPaper(checked)}
+          className="mt-0.5"
+        />
       </div>
 
       <div className="space-y-4">
@@ -89,7 +80,7 @@ export function ExportTab() {
               borderColor: "var(--taut-border)",
               color: "var(--taut-text)",
             }}
-            className="h-8 flex-1 rounded-md border px-2.5 font-mono text-xs outline-none"
+            className="taut-input h-8 flex-1 rounded-md border px-2.5 font-mono text-xs outline-none"
           />
           <button
             type="button"
@@ -100,34 +91,44 @@ export function ExportTab() {
               runPandocCheck(trimmed);
             }}
             style={{ borderColor: "var(--taut-border)" }}
-            className="h-8 rounded-md border px-3 text-xs font-medium"
+            className="taut-hover flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors disabled:opacity-50"
           >
-            {checkingPandoc ? t("settings.pandocChecking") : t("settings.pandocDetect")}
+            {checkingPandoc && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            <span>
+              {checkingPandoc ? t("settings.pandocChecking") : t("settings.pandocDetect")}
+            </span>
           </button>
         </div>
 
         {pandocInfo && (
           <div
             style={{ color: "var(--taut-text)" }}
-            className={`rounded-md border p-3 text-xs ${
-              pandocInfo.available
-                ? "border-emerald-500/35 bg-emerald-500/10"
-                : "border-amber-500/35 bg-amber-500/10"
+            className={`flex items-start gap-2 rounded-md border p-3 text-xs leading-relaxed ${
+              checkingPandoc
+                ? "border-[var(--taut-border)] bg-[var(--taut-bg-subtle)]"
+                : pandocInfo.available
+                  ? "border-emerald-500/35 bg-emerald-500/10"
+                  : "border-amber-500/35 bg-amber-500/10"
             }`}
           >
-            {pandocInfo.available ? (
-              <div>
-                {t("settings.pandocAvailable", {
-                  version: pandocInfo.version ?? "pandoc",
-                })}
-              </div>
+            {checkingPandoc ? (
+              <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin opacity-70" />
+            ) : pandocInfo.available ? (
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
             ) : (
-              <div>
-                {!isTauriRuntime()
-                  ? t("export.desktopOnly")
-                  : (pandocInfo.error ?? t("export.pandocMissing"))}
-              </div>
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
             )}
+            <div className="min-w-0 flex-1">
+              {checkingPandoc
+                ? t("settings.pandocChecking")
+                : pandocInfo.available
+                  ? t("settings.pandocAvailable", {
+                      version: pandocInfo.version ?? "pandoc",
+                    })
+                  : !isTauriRuntime()
+                    ? t("export.desktopOnly")
+                    : (pandocInfo.error ?? t("export.pandocMissing"))}
+            </div>
           </div>
         )}
       </div>

@@ -179,9 +179,11 @@ export function EditorContextMenu({
       )
       .then((res) => {
         if (res.message) {
-          useEditorStore
-            .getState()
-            .showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+          useEditorStore.getState().showNotice({
+            kind: res.ok ? "success" : "error",
+            text: res.message,
+            revealPath: res.ok ? res.outputPath : undefined,
+          });
         }
       });
   };

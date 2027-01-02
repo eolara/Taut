@@ -48,8 +48,9 @@ export {
 };
 
 export interface EditorNotice {
-  kind: "info" | "success" | "error";
+  kind: "info" | "success" | "error" | "loading";
   text: string;
+  revealPath?: string;
 }
 
 export interface LoadDocumentOptions {

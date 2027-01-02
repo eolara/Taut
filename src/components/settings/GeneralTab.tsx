@@ -8,6 +8,7 @@ import {
   Save,
   SpellCheck,
 } from "lucide-react";
+import { Switch } from "@/components/common/Switch";
 import type { LocaleSetting } from "@/i18n";
 import { useI18n } from "@/i18n/useI18n";
 import { clearSkippedUpdateVersion, openUpdateDialogAndCheck } from "@/services/updater-actions";
@@ -65,7 +66,7 @@ export function GeneralTab() {
           id="taut-language-select"
           value={localeSetting}
           onChange={(e) => void setLocaleSetting(e.target.value as LocaleSetting)}
-          className="h-8 shrink-0 rounded-md border px-2.5 text-xs leading-normal outline-none"
+          className="taut-input h-8 shrink-0 rounded-md border px-2.5 text-xs leading-normal outline-none"
           style={{
             backgroundColor: "var(--taut-bg)",
             borderColor: "var(--taut-border)",
@@ -97,23 +98,12 @@ export function GeneralTab() {
             </p>
           </div>
 
-          <button
+          <Switch
             id="taut-autosave-toggle"
-            type="button"
-            role="switch"
-            aria-checked={autoSaveEnabled}
-            onClick={() => void setAutoSaveEnabled(!autoSaveEnabled)}
-            style={{
-              backgroundColor: autoSaveEnabled ? "var(--taut-accent)" : "rgba(148, 163, 184, 0.55)",
-            }}
-            className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                autoSaveEnabled ? "translate-x-4.5" : "translate-x-1"
-              }`}
-            />
-          </button>
+            checked={autoSaveEnabled}
+            onChange={(checked) => void setAutoSaveEnabled(checked)}
+            className="mt-0.5"
+          />
         </div>
 
         {autoSaveEnabled && (
@@ -129,7 +119,7 @@ export function GeneralTab() {
               id="taut-autosave-delay"
               value={autoSaveDelayMs}
               onChange={(e) => void setAutoSaveDelayMs(Number(e.target.value))}
-              className="h-7 rounded-md border px-2 text-xs leading-normal outline-none"
+              className="taut-input h-7 rounded-md border px-2 text-xs leading-normal outline-none"
               style={{
                 backgroundColor: "var(--taut-bg)",
                 borderColor: "var(--taut-border)",
@@ -162,25 +152,12 @@ export function GeneralTab() {
           </p>
         </div>
 
-        <button
+        <Switch
           id="taut-restore-session-toggle"
-          type="button"
-          role="switch"
-          aria-checked={restoreLastSession}
-          onClick={() => void setRestoreLastSession(!restoreLastSession)}
-          style={{
-            backgroundColor: restoreLastSession
-              ? "var(--taut-accent)"
-              : "rgba(148, 163, 184, 0.55)",
-          }}
-          className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-        >
-          <span
-            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-              restoreLastSession ? "translate-x-4.5" : "translate-x-1"
-            }`}
-          />
-        </button>
+          checked={restoreLastSession}
+          onChange={(checked) => void setRestoreLastSession(checked)}
+          className="mt-0.5"
+        />
       </div>
 
       <div className="flex items-start justify-between gap-4">
@@ -197,23 +174,12 @@ export function GeneralTab() {
           </p>
         </div>
 
-        <button
+        <Switch
           id="taut-open-tabs-toggle"
-          type="button"
-          role="switch"
-          aria-checked={openFilesInNewTab}
-          onClick={() => void setOpenFilesInNewTab(!openFilesInNewTab)}
-          style={{
-            backgroundColor: openFilesInNewTab ? "var(--taut-accent)" : "rgba(148, 163, 184, 0.55)",
-          }}
-          className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-        >
-          <span
-            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-              openFilesInNewTab ? "translate-x-4.5" : "translate-x-1"
-            }`}
-          />
-        </button>
+          checked={openFilesInNewTab}
+          onChange={(checked) => void setOpenFilesInNewTab(checked)}
+          className="mt-0.5"
+        />
       </div>
 
       <div className="flex items-start justify-between gap-4">
@@ -230,23 +196,12 @@ export function GeneralTab() {
           </p>
         </div>
 
-        <button
+        <Switch
           id="taut-spellcheck-toggle"
-          type="button"
-          role="switch"
-          aria-checked={spellcheckEnabled}
-          onClick={() => void setSpellcheckEnabled(!spellcheckEnabled)}
-          style={{
-            backgroundColor: spellcheckEnabled ? "var(--taut-accent)" : "rgba(148, 163, 184, 0.55)",
-          }}
-          className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-        >
-          <span
-            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-              spellcheckEnabled ? "translate-x-4.5" : "translate-x-1"
-            }`}
-          />
-        </button>
+          checked={spellcheckEnabled}
+          onChange={(checked) => void setSpellcheckEnabled(checked)}
+          className="mt-0.5"
+        />
       </div>
 
       <div className="flex items-start justify-between gap-4">
@@ -263,24 +218,13 @@ export function GeneralTab() {
           </p>
         </div>
 
-        <button
+        <Switch
           id="taut-auto-pair-toggle"
           data-testid="auto-pair-toggle"
-          type="button"
-          role="switch"
-          aria-checked={autoPairSymbols}
-          onClick={() => void setAutoPairSymbols(!autoPairSymbols)}
-          style={{
-            backgroundColor: autoPairSymbols ? "var(--taut-accent)" : "rgba(148, 163, 184, 0.55)",
-          }}
-          className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-        >
-          <span
-            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-              autoPairSymbols ? "translate-x-4.5" : "translate-x-1"
-            }`}
-          />
-        </button>
+          checked={autoPairSymbols}
+          onChange={(checked) => void setAutoPairSymbols(checked)}
+          className="mt-0.5"
+        />
       </div>
 
       <div className="border-t" style={{ borderColor: "var(--taut-border)" }} />
@@ -330,25 +274,12 @@ export function GeneralTab() {
             </p>
           </div>
 
-          <button
+          <Switch
             id="taut-auto-updates-toggle"
-            type="button"
-            role="switch"
-            aria-checked={autoCheckUpdates}
-            onClick={() => void setAutoCheckUpdates(!autoCheckUpdates)}
-            style={{
-              backgroundColor: autoCheckUpdates
-                ? "var(--taut-accent)"
-                : "rgba(148, 163, 184, 0.55)",
-            }}
-            className="relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                autoCheckUpdates ? "translate-x-4.5" : "translate-x-1"
-              }`}
-            />
-          </button>
+            checked={autoCheckUpdates}
+            onChange={(checked) => void setAutoCheckUpdates(checked)}
+            className="mt-0.5"
+          />
         </div>
 
         {skippedUpdateVersion && (

@@ -46,7 +46,13 @@ export function RecentSubmenu({ label, open, onOpenChange, onCloseAllMenus }: Re
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      return;
+    }
     updatePosition();
     const handleReposition = () => updatePosition();
     window.addEventListener("resize", handleReposition);
@@ -79,6 +85,7 @@ export function RecentSubmenu({ label, open, onOpenChange, onCloseAllMenus }: Re
   const submenuPanel = open ? (
     <div
       role="menu"
+      data-titlebar-submenu-panel="true"
       data-recent-submenu-panel="true"
       data-testid="recent-submenu-panel"
       onMouseEnter={openSubmenu}

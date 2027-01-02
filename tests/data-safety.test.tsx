@@ -968,8 +968,6 @@ describe("Data-safety adversarial regression suite", () => {
         const clearConflict = useEditorStore((s) => s.clearExternalConflict);
         return (
           <EditorBanners
-            notice={null}
-            onDismissNotice={() => {}}
             externalConflict={conflict}
             filePath={activePath}
             onDismissConflict={() => clearConflict(activeId)}

@@ -604,6 +604,8 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(page.locator(".ProseMirror")).toBeVisible();
 
     await page.getByRole("menuitem", { name: /^(File|文件)$/ }).click();
+    await page.getByTestId("export-submenu-trigger").hover();
+    await expect(page.getByTestId("export-submenu-panel")).toBeVisible();
     await page.getByRole("menuitem", { name: /Export PDF|导出 PDF/i }).click();
 
     const pdfDialog = page.getByRole("dialog", { name: /Export PDF|导出 PDF/i });
@@ -625,6 +627,8 @@ test.describe("Taut core editor E2E regressions", () => {
 
     // Reopen and verify chosen presets persisted cleanly
     await page.getByRole("menuitem", { name: /^(File|文件)$/ }).click();
+    await page.getByTestId("export-submenu-trigger").hover();
+    await expect(page.getByTestId("export-submenu-panel")).toBeVisible();
     await page.getByRole("menuitem", { name: /Export PDF|导出 PDF/i }).click();
     await expect(pdfDialog).toBeVisible();
     await expect(pdfDialog.getByRole("button", { name: /^Letter$/i })).toHaveAttribute(
@@ -1464,6 +1468,8 @@ test.describe("Taut core editor E2E regressions", () => {
     // 1. Export Long Image (PNG) -> valid PNG signature and restores dark theme afterward
     const pngDownloadPromise = page.waitForEvent("download");
     await page.getByRole("menuitem", { name: /^(File|文件)$/ }).click();
+    await page.getByTestId("export-submenu-trigger").hover();
+    await expect(page.getByTestId("export-submenu-panel")).toBeVisible();
     await page.getByRole("menuitem", { name: /Export Long Image|导出为长图/i }).click();
     const pngDownload = await pngDownloadPromise;
     expect(pngDownload.suggestedFilename()).toMatch(/\.png$/i);
@@ -2162,6 +2168,89 @@ test.describe("Taut core editor E2E regressions", () => {
     expect(indentCheck.topIndent).toBeGreaterThan(20);
     expect(indentCheck.quoteIndent).toBe(0);
     expect(indentCheck.listIndent).toBe(0);
+
+    expect(errors).toEqual([]);
+  });
+
+  test("31. Action/Export UI polish: ExportSubmenu portal, unified Switch controls, zero-shift NoticeToast, and pointer/focus feedback", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/");
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toBeVisible();
+
+    // 1. File menu collapses export actions under Export submenu and omits disabled previous-export rows initially
+    await page.getByRole("menuitem", { name: /^(File|文件)$/ }).click();
+    await expect(page.getByRole("menuitem", { name: /Export PDF|导出 PDF/i })).toHaveCount(0);
+    await page.getByTestId("export-submenu-trigger").hover();
+    const exportPanel = page.getByTestId("export-submenu-panel");
+    await expect(exportPanel).toBeVisible();
+    await expect(page.getByTestId("export-previous-settings")).toHaveCount(0);
+
+    // Hovering Recent submenu closes Export submenu cleanly (mutually exclusive)
+    await page.getByTestId("recent-submenu-trigger").hover();
+    await expect(exportPanel).toHaveCount(0);
+    await expect(page.getByTestId("recent-submenu-panel")).toBeVisible();
+
+    // Switch back to Export submenu and open PdfExportModal via portal click
+    await page.getByTestId("export-submenu-trigger").hover();
+    await expect(exportPanel).toBeVisible();
+    await page.getByRole("menuitem", { name: /Export PDF|导出 PDF/i }).click();
+
+    const pdfDialog = page.getByRole("dialog", { name: /Export PDF|导出 PDF/i });
+    await expect(pdfDialog).toBeVisible();
+
+    // 2. PdfExportModal uses 5 unified role="switch" controls + pointer cursor on buttons
+    const pdfSwitches = pdfDialog.getByRole("switch");
+    await expect(pdfSwitches).toHaveCount(5);
+    await expect(pdfDialog.locator('input[type="checkbox"]')).toHaveCount(0);
+
+    const exportBtnCursor = await pdfDialog
+      .getByRole("button", { name: /Export PDF|导出 PDF/i })
+      .evaluate((el) => getComputedStyle(el).cursor);
+    expect(exportBtnCursor).toBe("pointer");
+
+    // Toggle header/footer switch and verify template input exposes .taut-input focus feedback
+    const headerFooterSwitch = pdfSwitches.nth(4);
+    await headerFooterSwitch.click();
+    await expect(headerFooterSwitch).toHaveAttribute("aria-checked", "true");
+    const headerTemplateInput = pdfDialog.locator("input.taut-input").first();
+    await expect(headerTemplateInput).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(pdfDialog).toBeHidden();
+
+    // 3. NoticeToast produces 0px layout shift on the editor surface during PNG export
+    const topBefore = await editor.evaluate((el) => el.getBoundingClientRect().top);
+    const pngDownloadPromise = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: /^(File|文件)$/ }).click();
+    await page.getByTestId("export-submenu-trigger").hover();
+    await page.getByRole("menuitem", { name: /Export Long Image|导出为长图/i }).click();
+    await pngDownloadPromise;
+
+    const noticeToast = page.getByTestId("notice-toast");
+    await expect(noticeToast).toBeVisible();
+    await expect(noticeToast).toHaveAttribute("data-notice-kind", "success");
+    const topWithToast = await editor.evaluate((el) => el.getBoundingClientRect().top);
+    expect(Math.abs(topWithToast - topBefore)).toBe(0);
+    await page.getByTestId("notice-toast-close").click();
+    await expect(noticeToast).toHaveCount(0);
+
+    // 4. Compact hamburger titlebar mode also opens ExportSubmenu cleanly
+    await page.keyboard.press("Control+,");
+    const settingsDialog = page.getByRole("dialog", { name: /Preferences|偏好设置/i });
+    await settingsDialog.getByRole("button", { name: /Appearance|外观/i }).click();
+    await settingsDialog.locator("#taut-compact-titlebar-toggle").click();
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toBeHidden();
+
+    await page.getByTestId("compact-menu-trigger").click();
+    await page.getByTestId("export-submenu-trigger").click();
+    await expect(page.getByTestId("export-submenu-panel")).toBeVisible();
+    await page.getByRole("menuitem", { name: /Export PDF|导出 PDF/i }).click();
+    await expect(pdfDialog).toBeVisible();
+    await page.keyboard.press("Escape");
 
     expect(errors).toEqual([]);
   });

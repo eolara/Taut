@@ -32,6 +32,7 @@ type TranslateFn = (key: TranslationKey, params?: Record<string, string | number
 export interface ExportOutcome {
   ok: boolean;
   message: string;
+  outputPath?: string;
 }
 
 export interface RichTextSnapshot {
@@ -890,6 +891,10 @@ export async function exportCurrentDocumentNativePdf(
     return { ok: false, message: "" };
   }
 
+  if (!useSettingsStore.getState().pdfExportOpen) {
+    useEditorStore.getState().showNotice({ kind: "loading", text: t("export.pdfExporting") });
+  }
+
   const wasSource = store.mode === "source";
   if (wasSource) {
     store.setMode("wysiwyg");
@@ -920,7 +925,11 @@ export async function exportCurrentDocumentNativePdf(
       targetPath: savedPath,
       preset: { ...preset },
     });
-    return { ok: true, message: t("export.success", { path: savedPath }) };
+    return {
+      ok: true,
+      message: t("export.success", { path: savedPath }),
+      outputPath: savedPath,
+    };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
   } finally {
@@ -952,6 +961,8 @@ export async function exportCurrentDocumentHtml(
     return { ok: false, message: "" };
   }
 
+  useEditorStore.getState().showNotice({ kind: "loading", text: t("export.exportingHtml") });
+
   const wasSource = store.mode === "source";
   if (wasSource) {
     store.setMode("wysiwyg");
@@ -976,7 +987,11 @@ export async function exportCurrentDocumentHtml(
       format: "html",
       targetPath: outputPath,
     });
-    return { ok: true, message: t("export.success", { path: outputPath }) };
+    return {
+      ok: true,
+      message: t("export.success", { path: outputPath }),
+      outputPath,
+    };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
   } finally {
@@ -1016,6 +1031,8 @@ export async function exportCurrentDocumentPng(
       return { ok: false, message: "" };
     }
   }
+
+  useEditorStore.getState().showNotice({ kind: "loading", text: t("export.exportingPng") });
 
   const wasSource = store.mode === "source";
   if (wasSource) {
@@ -1077,7 +1094,11 @@ export async function exportCurrentDocumentPng(
         format: "png",
         targetPath: savedPath,
       });
-      return { ok: true, message: `${t("export.success", { path: savedPath })}${fallbackSuffix}` };
+      return {
+        ok: true,
+        message: `${t("export.success", { path: savedPath })}${fallbackSuffix}`,
+        outputPath: savedPath,
+      };
     }
 
     const fileName = `${baseName}.png`;
@@ -1146,6 +1167,11 @@ export async function exportCurrentDocumentPandoc(
     return { ok: false, message: "" };
   }
 
+  useEditorStore.getState().showNotice({
+    kind: "loading",
+    text: format === "docx" ? t("export.exportingDocx") : t("export.exportingEpub"),
+  });
+
   try {
     const out = await exportWithPandoc({
       input: state.filePath,
@@ -1157,7 +1183,7 @@ export async function exportCurrentDocumentPandoc(
       format,
       targetPath: out,
     });
-    return { ok: true, message: t("export.success", { path: out }) };
+    return { ok: true, message: t("export.success", { path: out }), outputPath: out };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
   }
@@ -1246,7 +1272,11 @@ export async function exportBlockAsSvg(
       }
       const bytes = Array.from(new TextEncoder().encode(serialized.svg));
       const savedPath = await exportBinaryFile({ outputPath, bytes });
-      return { ok: true, message: t("export.success", { path: savedPath }) };
+      return {
+        ok: true,
+        message: t("export.success", { path: savedPath }),
+        outputPath: savedPath,
+      };
     }
 
     const fileName = `${defaultStem}.svg`;
@@ -1313,7 +1343,11 @@ export async function exportBlockAsPng(
         outputPath,
         bytes: Array.from(rendered.bytes),
       });
-      return { ok: true, message: t("export.success", { path: savedPath }) };
+      return {
+        ok: true,
+        message: t("export.success", { path: savedPath }),
+        outputPath: savedPath,
+      };
     }
 
     const fileName = `${defaultStem}.png`;
@@ -1386,6 +1420,8 @@ export async function importDocumentWithPandoc(t: TranslateFn): Promise<ExportOu
   if (!inputPath) {
     return { ok: false, message: "" };
   }
+
+  useEditorStore.getState().showNotice({ kind: "loading", text: t("import.importing") });
 
   try {
     const imported = await importWithPandoc({ input: inputPath, pandocPath });

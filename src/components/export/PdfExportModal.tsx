@@ -1,5 +1,6 @@
 import { AlertCircle, FileDown, Loader2, Printer, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Switch } from "@/components/common/Switch";
 import { formatShortcut } from "@/constants/shortcuts";
 import type { TranslationKey } from "@/i18n";
 import { useI18n } from "@/i18n/useI18n";
@@ -117,7 +118,11 @@ export function PdfExportModal() {
       if (outcome.ok) {
         closePdfExport();
         if (outcome.message) {
-          showNotice({ kind: "success", text: outcome.message });
+          showNotice({
+            kind: "success",
+            text: outcome.message,
+            revealPath: outcome.outputPath,
+          });
         }
       } else if (outcome.message) {
         setErrorMsg(outcome.message);
@@ -288,13 +293,11 @@ export function PdfExportModal() {
                   {t("export.pdfForceLightPaperDesc")}
                 </span>
               </div>
-              <input
-                type="checkbox"
+              <Switch
                 disabled={exporting}
                 checked={forceLightPaper}
-                onChange={(e) => void updatePdfPreset({ forceLightPaper: e.target.checked })}
-                style={{ accentColor: "var(--taut-accent)" }}
-                className="h-4 w-4"
+                aria-label={t("export.pdfForceLightPaper")}
+                onChange={(checked) => void updatePdfPreset({ forceLightPaper: checked })}
               />
             </label>
 
@@ -305,13 +308,11 @@ export function PdfExportModal() {
                   {t("export.pdfIncludeBookmarksDesc")}
                 </span>
               </div>
-              <input
-                type="checkbox"
+              <Switch
                 disabled={exporting}
                 checked={includeBookmarks}
-                onChange={(e) => void updatePdfPreset({ includeBookmarks: e.target.checked })}
-                style={{ accentColor: "var(--taut-accent)" }}
-                className="h-4 w-4"
+                aria-label={t("export.pdfIncludeBookmarks")}
+                onChange={(checked) => void updatePdfPreset({ includeBookmarks: checked })}
               />
             </label>
 
@@ -324,13 +325,11 @@ export function PdfExportModal() {
                   {t("export.pdfPageBreakH1Desc")}
                 </span>
               </div>
-              <input
-                type="checkbox"
+              <Switch
                 disabled={layoutControlsDisabled}
                 checked={pageBreakBeforeH1}
-                onChange={(e) => void updatePdfPreset({ pageBreakBeforeH1: e.target.checked })}
-                style={{ accentColor: "var(--taut-accent)" }}
-                className="h-4 w-4"
+                aria-label={t("export.pdfPageBreakH1")}
+                onChange={(checked) => void updatePdfPreset({ pageBreakBeforeH1: checked })}
               />
             </label>
 
@@ -343,13 +342,11 @@ export function PdfExportModal() {
                   {t("export.pdfPrintBackgroundDesc")}
                 </span>
               </div>
-              <input
-                type="checkbox"
+              <Switch
                 disabled={layoutControlsDisabled}
                 checked={printBackground}
-                onChange={(e) => void updatePdfPreset({ printBackground: e.target.checked })}
-                style={{ accentColor: "var(--taut-accent)" }}
-                className="h-4 w-4"
+                aria-label={t("export.pdfPrintBackground")}
+                onChange={(checked) => void updatePdfPreset({ printBackground: checked })}
               />
             </label>
 
@@ -362,13 +359,11 @@ export function PdfExportModal() {
                   {t("export.pdfShowHeaderFooterDesc")}
                 </span>
               </div>
-              <input
-                type="checkbox"
+              <Switch
                 disabled={layoutControlsDisabled}
                 checked={showHeaderFooter}
-                onChange={(e) => void updatePdfPreset({ showHeaderFooter: e.target.checked })}
-                style={{ accentColor: "var(--taut-accent)" }}
-                className="h-4 w-4"
+                aria-label={t("export.pdfShowHeaderFooter")}
+                onChange={(checked) => void updatePdfPreset({ showHeaderFooter: checked })}
               />
             </label>
 
@@ -391,7 +386,7 @@ export function PdfExportModal() {
                       borderColor: "var(--taut-border)",
                       color: "var(--taut-text)",
                     }}
-                    className="h-7 rounded border px-2 font-mono text-[11px] outline-none"
+                    className="taut-input h-7 rounded border px-2 font-mono text-[11px] outline-none"
                   />
                 </label>
                 <label className="flex flex-col gap-1">
@@ -408,7 +403,7 @@ export function PdfExportModal() {
                       borderColor: "var(--taut-border)",
                       color: "var(--taut-text)",
                     }}
-                    className="h-7 rounded border px-2 font-mono text-[11px] outline-none"
+                    className="taut-input h-7 rounded border px-2 font-mono text-[11px] outline-none"
                   />
                 </label>
                 <span
@@ -466,11 +461,7 @@ export function PdfExportModal() {
               type="button"
               disabled={exporting}
               onClick={() => void handleExportPdf()}
-              style={{
-                backgroundColor: "var(--taut-accent)",
-                color: "var(--taut-accent-fg, #ffffff)",
-              }}
-              className="flex h-8 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="taut-btn-primary flex h-8 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium disabled:opacity-60"
             >
               {exporting ? (
                 <>

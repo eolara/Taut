@@ -250,10 +250,10 @@ describe("Native PDF export presets & modal", () => {
       expect(
         (screen.getByRole("button", { name: "Landscape" }) as HTMLButtonElement).disabled,
       ).toBe(true);
-      const lightPaperCheckbox = screen.getByRole("checkbox", {
+      const lightPaperSwitch = screen.getByRole("switch", {
         name: /Use light paper in dark themes/i,
-      }) as HTMLInputElement;
-      expect(lightPaperCheckbox.disabled).toBe(false);
+      }) as HTMLButtonElement;
+      expect(lightPaperSwitch.disabled).toBe(false);
     } finally {
       cleanup();
       useEditorStore.setState({ platform: prevPlatform });

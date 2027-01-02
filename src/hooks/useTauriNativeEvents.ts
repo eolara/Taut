@@ -113,7 +113,11 @@ export function useTauriNativeEvents({
               .then((m) => m.importDocumentWithPandoc(tr))
               .then((res) => {
                 if (res.message)
-                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+                  showNotice({
+                    kind: res.ok ? "success" : "error",
+                    text: res.message,
+                    revealPath: res.ok ? res.outputPath : undefined,
+                  });
               });
             break;
           case "file.export_html":
@@ -121,7 +125,11 @@ export function useTauriNativeEvents({
               .then((m) => m.exportCurrentDocumentHtml(tr))
               .then((res) => {
                 if (res.message)
-                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+                  showNotice({
+                    kind: res.ok ? "success" : "error",
+                    text: res.message,
+                    revealPath: res.ok ? res.outputPath : undefined,
+                  });
               });
             break;
           case "file.export_png":
@@ -129,7 +137,11 @@ export function useTauriNativeEvents({
               .then((m) => m.exportCurrentDocumentPng(tr))
               .then((res) => {
                 if (res.message)
-                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+                  showNotice({
+                    kind: res.ok ? "success" : "error",
+                    text: res.message,
+                    revealPath: res.ok ? res.outputPath : undefined,
+                  });
               });
             break;
           case "file.export_pdf":
@@ -143,7 +155,11 @@ export function useTauriNativeEvents({
               .then((m) => m.exportCurrentDocumentPandoc("docx", tr))
               .then((res) => {
                 if (res.message)
-                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+                  showNotice({
+                    kind: res.ok ? "success" : "error",
+                    text: res.message,
+                    revealPath: res.ok ? res.outputPath : undefined,
+                  });
               });
             break;
           case "file.export_epub":
@@ -151,7 +167,11 @@ export function useTauriNativeEvents({
               .then((m) => m.exportCurrentDocumentPandoc("epub", tr))
               .then((res) => {
                 if (res.message)
-                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+                  showNotice({
+                    kind: res.ok ? "success" : "error",
+                    text: res.message,
+                    revealPath: res.ok ? res.outputPath : undefined,
+                  });
               });
             break;
           case "file.export_again":
@@ -159,7 +179,11 @@ export function useTauriNativeEvents({
               .then((m) => m.exportWithPreviousSettings(tr))
               .then((res) => {
                 if (res.message)
-                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+                  showNotice({
+                    kind: res.ok ? "success" : "error",
+                    text: res.message,
+                    revealPath: res.ok ? res.outputPath : undefined,
+                  });
               });
             break;
           case "file.export_overwrite":
@@ -167,7 +191,11 @@ export function useTauriNativeEvents({
               .then((m) => m.exportAndOverwritePrevious(tr))
               .then((res) => {
                 if (res.message)
-                  showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+                  showNotice({
+                    kind: res.ok ? "success" : "error",
+                    text: res.message,
+                    revealPath: res.ok ? res.outputPath : undefined,
+                  });
               });
             break;
           case "file.close_tab": {

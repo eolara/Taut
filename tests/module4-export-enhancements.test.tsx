@@ -216,15 +216,10 @@ describe("Module 4: Long-Image PNG, Single-Block SVG/PNG, and Re-Export/Overwrit
       expect(useRecentStore.getState().loaded).toBe(true);
     });
 
+    fireEvent.mouseEnter(screen.getByTestId("export-submenu-trigger"));
     expect(screen.getByRole("menuitem", { name: /Export Long Image \(PNG\)/ })).toBeTruthy();
-    const prevBtn = screen.getByRole("menuitem", {
-      name: /Export with Previous Settings/,
-    }) as HTMLButtonElement;
-    const overwriteBtn = screen.getByRole("menuitem", {
-      name: /Export and Overwrite Previous/,
-    }) as HTMLButtonElement;
-    expect(prevBtn.disabled).toBe(true);
-    expect(overwriteBtn.disabled).toBe(true);
+    expect(screen.queryByTestId("export-previous-settings")).toBeNull();
+    expect(screen.queryByTestId("export-overwrite-previous")).toBeNull();
 
     const { filePath, activeTabId } = useEditorStore.getState();
     act(() => {

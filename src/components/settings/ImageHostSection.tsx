@@ -1,5 +1,6 @@
 import { CheckCircle2, CloudUpload, KeyRound, Loader2, PlugZap, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Switch } from "@/components/common/Switch";
 import { useI18n } from "@/i18n/useI18n";
 import {
   batchUploadActiveDocumentImages,
@@ -282,7 +283,7 @@ export function ImageHostSection() {
           void flushPendingDraft();
           void updateImageHostSettings({ imageHostProvider: e.target.value as ImageHostProvider });
         }}
-        className="h-8 w-full rounded-md border px-2.5 text-xs leading-normal outline-none"
+        className="taut-input h-8 w-full rounded-md border px-2.5 text-xs leading-normal outline-none"
         style={inputStyle}
       >
         <option value="none">{t("settings.imageHostNone")}</option>
@@ -306,11 +307,10 @@ export function ImageHostSection() {
                 {t("settings.imageAutoUploadDesc")}
               </div>
             </div>
-            <input
-              type="checkbox"
+            <Switch
               checked={autoUpload}
-              onChange={(e) => void updateImageHostSettings({ imageAutoUpload: e.target.checked })}
-              className="h-4 w-4 accent-blue-600"
+              aria-label={t("settings.imageAutoUploadLabel")}
+              onChange={(checked) => void updateImageHostSettings({ imageAutoUpload: checked })}
             />
           </label>
 
@@ -324,7 +324,7 @@ export function ImageHostSection() {
                 onBlur={() => void flushPendingDraft()}
                 placeholder="http://127.0.0.1:36677/upload"
                 style={inputStyle}
-                className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
+                className="taut-input h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
               />
             </div>
           )}
@@ -340,7 +340,7 @@ export function ImageHostSection() {
                   onBlur={() => void flushPendingDraft()}
                   placeholder="https://<account>.r2.cloudflarestorage.com"
                   style={inputStyle}
-                  className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
+                  className="taut-input h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
                 />
               </div>
               <div className="space-y-1">
@@ -352,7 +352,7 @@ export function ImageHostSection() {
                   onBlur={() => void flushPendingDraft()}
                   placeholder="my-assets"
                   style={inputStyle}
-                  className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
+                  className="taut-input h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
                 />
               </div>
               <div className="space-y-1">
@@ -364,7 +364,7 @@ export function ImageHostSection() {
                   onBlur={() => void flushPendingDraft()}
                   placeholder="auto"
                   style={inputStyle}
-                  className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
+                  className="taut-input h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
                 />
               </div>
               <div className="col-span-2 space-y-1">
@@ -376,7 +376,7 @@ export function ImageHostSection() {
                   onBlur={() => void flushPendingDraft()}
                   placeholder="AKIA…"
                   style={inputStyle}
-                  className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
+                  className="taut-input h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
                 />
               </div>
               <div className="space-y-1">
@@ -388,7 +388,7 @@ export function ImageHostSection() {
                   onBlur={() => void flushPendingDraft()}
                   placeholder="https://cdn.example.com"
                   style={inputStyle}
-                  className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
+                  className="taut-input h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
                 />
               </div>
               <div className="space-y-1">
@@ -400,7 +400,7 @@ export function ImageHostSection() {
                   onBlur={() => void flushPendingDraft()}
                   placeholder="taut/{year}/{month}/{hash}.{ext}"
                   style={inputStyle}
-                  className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
+                  className="taut-input h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
                 />
               </div>
             </div>
@@ -417,7 +417,7 @@ export function ImageHostSection() {
                   onBlur={() => void flushPendingDraft()}
                   placeholder="username"
                   style={inputStyle}
-                  className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
+                  className="taut-input h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
                 />
               </div>
               <div className="space-y-1">
@@ -429,7 +429,7 @@ export function ImageHostSection() {
                   onBlur={() => void flushPendingDraft()}
                   placeholder="image-bed"
                   style={inputStyle}
-                  className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
+                  className="taut-input h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
                 />
               </div>
               <div className="space-y-1">
@@ -441,7 +441,7 @@ export function ImageHostSection() {
                   onBlur={() => void flushPendingDraft()}
                   placeholder="main"
                   style={inputStyle}
-                  className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
+                  className="taut-input h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
                 />
               </div>
               <div className="space-y-1">
@@ -453,7 +453,7 @@ export function ImageHostSection() {
                   onBlur={() => void flushPendingDraft()}
                   placeholder="images/{year}/{month}/{hash}.{ext}"
                   style={inputStyle}
-                  className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
+                  className="taut-input h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
                 />
               </div>
               <div className="col-span-2 space-y-1">
@@ -465,7 +465,7 @@ export function ImageHostSection() {
                   onBlur={() => void flushPendingDraft()}
                   placeholder="https://cdn.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}"
                   style={inputStyle}
-                  className="h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
+                  className="taut-input h-8 w-full rounded-md border px-2.5 font-mono text-[11px] outline-none"
                 />
               </div>
             </div>
@@ -502,13 +502,13 @@ export function ImageHostSection() {
                       : t("settings.imageHostSecretPlaceholder")
                   }
                   style={inputStyle}
-                  className="h-8 min-w-0 flex-1 rounded-md border px-2.5 font-mono text-[11px] outline-none"
+                  className="taut-input h-8 min-w-0 flex-1 rounded-md border px-2.5 font-mono text-[11px] outline-none"
                 />
                 <button
                   type="button"
                   disabled={!inTauri || savingSecret || !secretDraft.trim()}
                   onClick={() => void handleSaveSecret(false)}
-                  className="h-8 shrink-0 rounded-md bg-blue-600 px-2.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-45"
+                  className="taut-btn-primary h-8 shrink-0 rounded-md px-2.5 text-xs font-medium disabled:opacity-45"
                 >
                   {t("link.save")}
                 </button>

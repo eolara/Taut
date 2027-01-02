@@ -69,7 +69,6 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const autoSwitchedLargeDoc = useEditorStore((s) => s.autoSwitchedLargeDoc);
     const focusMode = useEditorStore((s) => s.focusMode);
     const typewriterMode = useEditorStore((s) => s.typewriterMode);
-    const notice = useEditorStore((s) => s.notice);
     const updateTabContent = useEditorStore((s) => s.updateTabContent);
     const clearExternalConflict = useEditorStore((s) => s.clearExternalConflict);
     const setMode = useEditorStore((s) => s.setMode);
@@ -413,13 +412,6 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       return () => window.clearTimeout(timer);
     }, [content, setHeadings]);
 
-    // Auto-clear transient info/success notices after 4.5s
-    useEffect(() => {
-      if (!notice || notice.kind === "error") return;
-      const timer = window.setTimeout(() => showNotice(null), 4500);
-      return () => window.clearTimeout(timer);
-    }, [notice, showNotice]);
-
     // Clean up any pending transient timers or rAF callbacks on unmount
     useEffect(() => {
       return () => {
@@ -673,8 +665,6 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
         />
 
         <EditorBanners
-          notice={notice}
-          onDismissNotice={() => showNotice(null)}
           externalConflict={externalConflict}
           filePath={filePath}
           onDismissConflict={() => clearExternalConflict(activeTabId)}

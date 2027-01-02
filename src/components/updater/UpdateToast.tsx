@@ -40,7 +40,7 @@ export function UpdateToast() {
       aria-live="polite"
       aria-label={t("settings.updateAvailableTitle", { version: availableVersion })}
       data-testid="update-toast"
-      className="taut-no-print taut-animate-toast fixed right-4 bottom-9 z-40 w-[328px] max-w-[calc(100vw-2rem)] rounded-xl border p-3.5"
+      className="taut-no-print taut-animate-toast pointer-events-auto w-[328px] max-w-[calc(100vw-2rem)] rounded-xl border p-3.5"
       style={{
         backgroundColor: "var(--taut-bg)",
         borderColor: "var(--taut-border)",
