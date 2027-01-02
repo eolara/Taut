@@ -8,11 +8,17 @@ import {
 import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
 import { codeBlockSchema, commonmark, inlineCodeAttr } from "@milkdown/kit/preset/commonmark";
-import { extendListItemSchemaForTask, gfm, taskCheckboxPlugin } from "@milkdown/kit/preset/gfm";
+import {
+  extendListItemSchemaForTask,
+  gfm,
+  remarkGFMPlugin,
+  taskCheckboxPlugin,
+} from "@milkdown/kit/preset/gfm";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type { Platform } from "@/services/asset-url";
 import { autoPairPlugin } from "./autoPairPlugin";
 import { calloutPlugin } from "./calloutPlugin";
+import { cjkEmphasisPlugin } from "./cjkEmphasisPlugin";
 import { codeBlockViewPlugin } from "./codeBlockView";
 import { editorErgonomicsPlugin } from "./ergonomicsPlugin";
 import { focusBlockPlugin } from "./focusBlockPlugin";
@@ -137,6 +143,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
       ctx.set(defaultValueCtx, options.defaultValue);
       ctx.set(preserveSourceCtx, true);
       ctx.set(inlineCodeAttr.key, () => ({ spellcheck: "false" }));
+      ctx.set(remarkGFMPlugin.options.key, { singleTilde: false });
       ctx.set(remarkStringifyOptionsCtx, {
         bullet: "-",
         emphasis: "*",
@@ -158,6 +165,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     .use(commonmark)
     .use(codeBlockMetaPlugin)
     .use(gfm)
+    .use(cjkEmphasisPlugin)
     .use(tightListItemPlugin)
     .use(taskCheckboxPlugin)
     .use(history)

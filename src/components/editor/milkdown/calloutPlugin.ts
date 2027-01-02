@@ -108,13 +108,22 @@ function createCalloutTitleWidget(kind: CalloutKind, locale: "en" | "zh-CN"): HT
   return titleBar;
 }
 
+const BLOCKQUOTE_CONTAINER_TYPES = new Set([
+  "blockquote",
+  "bullet_list",
+  "ordered_list",
+  "list_item",
+]);
+
 function buildCalloutDecorations(state: EditorState): DecorationSet {
   const decorations: Decoration[] = [];
   const { from: selFrom, to: selTo } = state.selection;
   const locale = useSettingsStore.getState().locale;
 
   state.doc.descendants((node, pos) => {
-    if (node.type.name !== "blockquote") return true;
+    if (node.type.name !== "blockquote") {
+      return BLOCKQUOTE_CONTAINER_TYPES.has(node.type.name);
+    }
 
     const firstPara = node.firstChild;
     const parsed = detectCalloutFromFirstParagraph(firstPara);
@@ -256,7 +265,10 @@ export const calloutPlugin = $prose(
           return buildCalloutDecorations(state);
         },
         apply(tr, prev, _oldState, newState) {
-          if (tr.docChanged || tr.selectionSet || tr.getMeta(calloutPluginKey)) {
+          if (tr.docChanged || tr.getMeta(calloutPluginKey)) {
+            return buildCalloutDecorations(newState);
+          }
+          if (tr.selectionSet && prev !== DecorationSet.empty) {
             return buildCalloutDecorations(newState);
           }
           return prev;

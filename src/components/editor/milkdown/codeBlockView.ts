@@ -1,5 +1,6 @@
 import { nodeViewCtx, SchemaReady } from "@milkdown/kit/core";
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
+import { redo, undo } from "@milkdown/kit/prose/history";
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import type { EditorView, NodeView, NodeViewConstructor } from "@milkdown/kit/prose/view";
 import { translate } from "@/i18n";
@@ -20,8 +21,87 @@ import {
   sanitizeCodeLanguageInput,
   type LanguageOption,
 } from "./cmCodeBlockLoader";
+import { undoLastInputRule } from "./ergonomicsPlugin";
 import { renderMermaidSvg } from "./mermaidLoader";
 import { getSearchMatchesForBlock, SEARCH_HIGHLIGHT_CHANGED_EVENT } from "./searchHighlightPlugin";
+
+export const MAX_CONCURRENT_CM_INSTANCES = 16;
+const DEHYDRATE_DISTANCE_PX = 1400;
+const VIEWPORT_ROOT_MARGIN = "350px 0px";
+
+interface ManagedCodeBlockEntry {
+  wrapper: HTMLElement;
+  isIntersecting: boolean;
+  lastTouchedAt: number;
+  canDehydrate: () => boolean;
+  onViewportEnter: () => void;
+  dehydrate: () => void;
+}
+
+const entryByElement = new WeakMap<Element, ManagedCodeBlockEntry>();
+const mountedCmEntries = new Set<ManagedCodeBlockEntry>();
+let sharedViewportObserver: IntersectionObserver | null = null;
+
+function getViewportDistance(el: HTMLElement): number {
+  const viewportHeight = typeof window !== "undefined" ? window.innerHeight || 900 : 900;
+  const rect = el.getBoundingClientRect();
+  if (rect.bottom < 0) return -rect.bottom;
+  if (rect.top > viewportHeight) return rect.top - viewportHeight;
+  return 0;
+}
+
+function evictDistantCodeMirrorInstances(): void {
+  if (mountedCmEntries.size <= MAX_CONCURRENT_CM_INSTANCES) return;
+
+  const candidates: Array<{ entry: ManagedCodeBlockEntry; distance: number }> = [];
+  for (const entry of mountedCmEntries) {
+    if (!entry.isIntersecting && entry.canDehydrate()) {
+      candidates.push({ entry, distance: getViewportDistance(entry.wrapper) });
+    }
+  }
+
+  candidates.sort((a, b) => {
+    const aFar = a.distance >= DEHYDRATE_DISTANCE_PX ? 1 : 0;
+    const bFar = b.distance >= DEHYDRATE_DISTANCE_PX ? 1 : 0;
+    if (aFar !== bFar) return bFar - aFar;
+    if (a.distance !== b.distance) return b.distance - a.distance;
+    return a.entry.lastTouchedAt - b.entry.lastTouchedAt;
+  });
+
+  for (const candidate of candidates) {
+    if (mountedCmEntries.size <= MAX_CONCURRENT_CM_INSTANCES) break;
+    candidate.entry.dehydrate();
+  }
+}
+
+function getSharedViewportObserver(): IntersectionObserver | null {
+  if (typeof IntersectionObserver === "undefined") {
+    sharedViewportObserver = null;
+    return null;
+  }
+  if (sharedViewportObserver && !(sharedViewportObserver instanceof IntersectionObserver)) {
+    sharedViewportObserver = null;
+  }
+  if (!sharedViewportObserver) {
+    sharedViewportObserver = new IntersectionObserver(
+      (entries) => {
+        const now = Date.now();
+        for (const ioEntry of entries) {
+          const managed = entryByElement.get(ioEntry.target);
+          if (!managed) continue;
+          managed.isIntersecting = ioEntry.isIntersecting;
+          if (ioEntry.isIntersecting) {
+            managed.lastTouchedAt = now;
+            managed.onViewportEnter();
+          }
+        }
+        evictDistantCodeMirrorInstances();
+      },
+      { root: null, rootMargin: VIEWPORT_ROOT_MARGIN, threshold: 0 },
+    );
+  }
+  return sharedViewportObserver;
+}
 
 /**
  * Registers an enhanced ProseMirror NodeView for fenced `code_block` nodes:
@@ -60,6 +140,9 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     let pendingFocusEdge: "start" | "end" | null = null;
     let userLeftFallback = false;
     let focusRafId: number | null = null;
+    let dehydrateHeightRafId: number | null = null;
+    let lastSearchMatchCount = 0;
+    let observingViewport = false;
 
     const tr = (key: Parameters<typeof translate>[1]) =>
       translate(useSettingsStore.getState().locale, key);
@@ -97,6 +180,25 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       const pos = getPos();
       if (typeof pos !== "number") return false;
       return exitBlockNode(view, pos, currentNode.nodeSize, direction);
+    };
+
+    const delegateOuterUndo = (): boolean => {
+      if (destroyed) return false;
+      const handled =
+        undoLastInputRule(view.state, view.dispatch) || undo(view.state, view.dispatch);
+      if (handled && !view.isDestroyed) {
+        view.focus();
+      }
+      return handled;
+    };
+
+    const delegateOuterRedo = (): boolean => {
+      if (destroyed) return false;
+      const handled = redo(view.state, view.dispatch);
+      if (handled && !view.isDestroyed) {
+        view.focus();
+      }
+      return handled;
     };
 
     const copySelf = () => {
@@ -185,14 +287,22 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       } else {
         trDoc.delete(from, to);
       }
+      // Keep in-block character history owned by embedded CodeMirror 6 so emptying
+      // CM6's undo stack delegates cleanly back to outer ProseMirror block history.
+      trDoc.setMeta("addToHistory", false);
       view.dispatch(trDoc);
     };
 
     const syncSearchHighlights = () => {
-      if (destroyed || !cmHandle) return;
+      if (destroyed) return;
       const pos = getPos();
       const ranges = typeof pos === "number" ? getSearchMatchesForBlock(view, pos) : [];
-      cmHandle.setSearchHighlights(ranges);
+      lastSearchMatchCount = ranges.length;
+      if (cmHandle) {
+        cmHandle.setSearchHighlights(ranges);
+      } else if (ranges.length > 0 && (currentLang !== "mermaid" || mermaidEditing)) {
+        ensureCodeMirrorMounted();
+      }
     };
 
     const clearPendingFocusRaf = () => {
@@ -202,12 +312,66 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       }
     };
 
+    const clearDehydrateHeightRaf = () => {
+      if (dehydrateHeightRafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(dehydrateHeightRafId);
+        dehydrateHeightRafId = null;
+      }
+    };
+
+    const dehydrateCodeMirror = () => {
+      if (destroyed || !cmHandle) return;
+      const currentHeight = editorHost.getBoundingClientRect().height;
+      fallbackPre.textContent = currentNode.textContent;
+      if (currentHeight > 0) {
+        editorHost.style.minHeight = `${Math.round(currentHeight)}px`;
+      }
+      cmHandle.destroy();
+      cmHandle = null;
+      mountedCmEntries.delete(managedEntry);
+      if (!fallbackPre.isConnected && !fallbackTextarea) {
+        editorHost.appendChild(fallbackPre);
+      }
+      clearDehydrateHeightRaf();
+      if (typeof requestAnimationFrame === "function") {
+        dehydrateHeightRafId = requestAnimationFrame(() => {
+          dehydrateHeightRafId = null;
+          if (!destroyed && !cmHandle) {
+            editorHost.style.minHeight = "";
+          }
+        });
+      }
+    };
+
+    const managedEntry: ManagedCodeBlockEntry = {
+      wrapper,
+      isIntersecting: false,
+      lastTouchedAt: Date.now(),
+      canDehydrate: () => {
+        if (!cmHandle || destroyed) return false;
+        if (cmHandle.view.hasFocus || cmHandle.view.composing || fallbackComposing) return false;
+        if (wrapper.contains(document.activeElement)) return false;
+        if (lastSearchMatchCount > 0) return false;
+        if (currentLang === "mermaid" && mermaidEditing) return false;
+        return true;
+      },
+      onViewportEnter: () => {
+        if (destroyed) return;
+        if (currentLang !== "mermaid" || mermaidEditing) {
+          ensureCodeMirrorMounted();
+        }
+      },
+      dehydrate: dehydrateCodeMirror,
+    };
+
     const completeCodeMirrorHandoff = (handle: EmbeddedCmHandle) => {
       if (destroyed) {
         handle.destroy();
         return;
       }
       pendingCmHandle = null;
+      clearDehydrateHeightRaf();
+      editorHost.style.minHeight = "";
       handle.view.dom.style.display = "";
       clearPendingFocusRaf();
       let handoffTarget: "start" | "end" | number | null =
@@ -232,12 +396,15 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       }
 
       cmHandle = handle;
+      managedEntry.lastTouchedAt = Date.now();
+      mountedCmEntries.add(managedEntry);
       pendingFocusEdge = null;
       void handle.setLanguage(currentLang);
       syncSearchHighlights();
       if (handoffTarget !== null) {
         handle.focusAt(handoffTarget);
       }
+      evictDistantCodeMirrorInstances();
     };
 
     const focusBlockAt = (edge: "start" | "end") => {
@@ -259,7 +426,8 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
         const ta = document.createElement("textarea");
         ta.className = "taut-code-block-fallback taut-code-block-fallback-input";
         ta.setAttribute("spellcheck", "false");
-        ta.value = currentNode.textContent;
+        const initialFallbackValue = currentNode.textContent;
+        ta.value = initialFallbackValue;
         ta.rows = Math.max(1, ta.value.split("\n").length);
 
         ta.addEventListener("input", () => {
@@ -306,6 +474,25 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
 
         ta.addEventListener("keydown", (e) => {
           if (e.isComposing) return;
+          if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+            const lowerKey = e.key.toLowerCase();
+            if (lowerKey === "z" && !e.shiftKey && ta.value === initialFallbackValue) {
+              if (delegateOuterUndo()) {
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+              }
+            } else if (
+              (lowerKey === "y" || (lowerKey === "z" && e.shiftKey)) &&
+              ta.value === initialFallbackValue
+            ) {
+              if (delegateOuterRedo()) {
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+              }
+            }
+          }
           if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
             e.preventDefault();
             e.stopPropagation();
@@ -405,10 +592,26 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
         },
         onExitBefore: () => exitSelf("before"),
         onExitAfter: () => exitSelf("after"),
+        onUndo: delegateOuterUndo,
+        onRedo: delegateOuterRedo,
       })
         .then((handle) => {
           cmMounting = false;
           if (destroyed) {
+            handle.destroy();
+            return;
+          }
+          // If the user rapidly scrolled past this block before async mount finished and
+          // the active CM6 pool is already full, discard it immediately to cap memory.
+          const observerAvailable = getSharedViewportObserver() !== null;
+          if (
+            observerAvailable &&
+            !managedEntry.isIntersecting &&
+            !pendingFocusEdge &&
+            !fallbackTextarea &&
+            lastSearchMatchCount === 0 &&
+            mountedCmEntries.size >= MAX_CONCURRENT_CM_INSTANCES
+          ) {
             handle.destroy();
             return;
           }
@@ -461,7 +664,20 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       syncLabels();
 
       if (!isMermaid || mermaidEditing) {
-        ensureCodeMirrorMounted();
+        const observer = getSharedViewportObserver();
+        if (!observer) {
+          // Environments without IntersectionObserver (e.g. jsdom unit tests) mount immediately.
+          ensureCodeMirrorMounted();
+        } else {
+          if (!observingViewport) {
+            entryByElement.set(wrapper, managedEntry);
+            observer.observe(wrapper);
+            observingViewport = true;
+          }
+          if (managedEntry.isIntersecting || (isMermaid && mermaidEditing)) {
+            ensureCodeMirrorMounted();
+          }
+        }
       }
       if (isMermaid) {
         renderMermaid(currentNode.textContent);
@@ -733,7 +949,7 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
           syncModeUi();
         }
         if (cmHandle) {
-          cmHandle.setCode(updatedNode.textContent);
+          cmHandle.setCode(updatedNode.textContent, { addToHistory: false });
           syncSearchHighlights();
         } else if (fallbackTextarea) {
           if (document.activeElement !== fallbackTextarea) {
@@ -751,10 +967,17 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       destroy() {
         destroyed = true;
         clearPendingFocusRaf();
+        clearDehydrateHeightRaf();
         if (copyResetTimer !== null) {
           window.clearTimeout(copyResetTimer);
           copyResetTimer = null;
         }
+        if (observingViewport) {
+          sharedViewportObserver?.unobserve(wrapper);
+          entryByElement.delete(wrapper);
+          observingViewport = false;
+        }
+        mountedCmEntries.delete(managedEntry);
         fallbackTextarea = null;
         fallbackComposing = false;
         view.dom.removeEventListener(SEARCH_HIGHLIGHT_CHANGED_EVENT, syncSearchHighlights);

@@ -1,5 +1,6 @@
 import { prosePluginsCtx, SchemaReady } from "@milkdown/kit/core";
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
+import { undoInputRule } from "@milkdown/kit/prose/inputrules";
 import { keymap } from "@milkdown/kit/prose/keymap";
 import { Fragment } from "@milkdown/kit/prose/model";
 import {
@@ -232,12 +233,55 @@ const handleArrowUpErgonomics: Command = (state, dispatch, view) => {
   return handleArrowIntoAdjacentCodeBlock("up")(state, dispatch, view);
 };
 
+/**
+ * Undoes the most recently triggered InputRule in one step.
+ * For Enter-triggered block rules (`text === "\n"`, e.g. ```` ```js ```` + Enter or `---` + Enter),
+ * inverts the transformation back to the pre-Enter paragraph without inserting a literal newline.
+ */
+export const undoLastInputRule: Command = (state, dispatch) => {
+  for (const plugin of state.plugins) {
+    if (!plugin.spec.isInputRules) continue;
+    const undoable = plugin.getState(state) as
+      | {
+          transform: Transaction;
+          from: number;
+          to: number;
+          text: string;
+        }
+      | null
+      | undefined;
+    if (!undoable) continue;
+
+    if (undoable.text === "\n") {
+      if (dispatch) {
+        const tr = state.tr;
+        const toUndo = undoable.transform;
+        for (let j = toUndo.steps.length - 1; j >= 0; j -= 1) {
+          const step = toUndo.steps[j];
+          const doc = toUndo.docs[j];
+          if (step && doc) {
+            tr.step(step.invert(doc));
+          }
+        }
+        const safePos = Math.max(0, Math.min(undoable.from, tr.doc.content.size));
+        tr.setSelection(TextSelection.near(tr.doc.resolve(safePos)));
+        dispatch(tr.scrollIntoView());
+      }
+      return true;
+    }
+
+    return undoInputRule(state, dispatch);
+  }
+  return false;
+};
+
 export const editorErgonomicsPlugin: MilkdownPlugin = (ctx) => async () => {
   await ctx.wait(SchemaReady);
   // Allow preset keymaps to register, then prepend high-priority ergonomics handlers.
   await Promise.resolve();
 
   const ergKeymap = keymap({
+    "Mod-z": undoLastInputRule,
     Home: handleHomeOnFirstVisualLine,
     Backspace: handleHeadingStartBackspace,
     ArrowDown: handleArrowDownErgonomics,

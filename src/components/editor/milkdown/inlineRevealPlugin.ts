@@ -1,7 +1,7 @@
 import { prosePluginsCtx, SchemaReady } from "@milkdown/kit/core";
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
-import type { Mark } from "@milkdown/kit/prose/model";
-import { type EditorState, Plugin, PluginKey } from "@milkdown/kit/prose/state";
+import type { Mark, Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
+import { type EditorState, Plugin, PluginKey, TextSelection } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { imeGuardPluginKey, isImeComposing } from "./imeSafeRules";
@@ -29,6 +29,16 @@ const MARK_ORDER: Record<string, number> = {
   inlineCode: 7,
 };
 
+const UNWRAP_ELIGIBLE_MARKS = new Set<string>([
+  "strong",
+  "emphasis",
+  "strike_through",
+  "inlineCode",
+  "highlight",
+  "subscript",
+  "superscript",
+]);
+
 function getMarkDelimiters(mark: Mark): { open: string; close: string } | null {
   switch (mark.type.name) {
     case "strong":
@@ -53,6 +63,58 @@ function getMarkDelimiters(mark: Mark): { open: string; close: string } | null {
     default:
       return null;
   }
+}
+
+function findMarkSpanAtPos(
+  parent: ProseMirrorNode,
+  parentStart: number,
+  cursorPos: number,
+  mark: Mark,
+): RevealedMarkSpan | null {
+  const delims = getMarkDelimiters(mark);
+  if (!delims) return null;
+
+  let runStart = -1;
+  let runEnd = -1;
+  let matchedFrom = -1;
+  let matchedTo = -1;
+  let offset = parentStart;
+
+  for (let i = 0; i < parent.childCount; i += 1) {
+    const child = parent.child(i);
+    const childFrom = offset;
+    const childTo = offset + child.nodeSize;
+    offset = childTo;
+
+    const hasMark = mark.isInSet(child.marks);
+    if (hasMark) {
+      if (runStart < 0) runStart = childFrom;
+      runEnd = childTo;
+    } else {
+      if (runStart >= 0 && cursorPos >= runStart && cursorPos <= runEnd) {
+        matchedFrom = runStart;
+        matchedTo = runEnd;
+        break;
+      }
+      runStart = -1;
+      runEnd = -1;
+    }
+  }
+  if (matchedFrom < 0 && runStart >= 0 && cursorPos >= runStart && cursorPos <= runEnd) {
+    matchedFrom = runStart;
+    matchedTo = runEnd;
+  }
+
+  if (matchedFrom >= 0 && matchedTo > matchedFrom) {
+    return {
+      markName: mark.type.name,
+      from: matchedFrom,
+      to: matchedTo,
+      openToken: delims.open,
+      closeToken: delims.close,
+    };
+  }
+  return null;
 }
 
 /**
@@ -94,51 +156,10 @@ export function findActiveInlineMarkSpans(state: EditorState): RevealedMarkSpan[
   if (candidateMarks.length === 0) return [];
 
   const spans: RevealedMarkSpan[] = [];
-
   for (const mark of candidateMarks) {
-    const delims = getMarkDelimiters(mark);
-    if (!delims) continue;
-
-    // Walk direct children of parent textblock to find the maximal contiguous span containing cursorPos.
-    let runStart = -1;
-    let runEnd = -1;
-    let matchedFrom = -1;
-    let matchedTo = -1;
-    let offset = parentStart;
-
-    for (let i = 0; i < parent.childCount; i += 1) {
-      const child = parent.child(i);
-      const childFrom = offset;
-      const childTo = offset + child.nodeSize;
-      offset = childTo;
-
-      const hasMark = mark.isInSet(child.marks);
-      if (hasMark) {
-        if (runStart < 0) runStart = childFrom;
-        runEnd = childTo;
-      } else {
-        if (runStart >= 0 && cursorPos >= runStart && cursorPos <= runEnd) {
-          matchedFrom = runStart;
-          matchedTo = runEnd;
-          break;
-        }
-        runStart = -1;
-        runEnd = -1;
-      }
-    }
-    if (matchedFrom < 0 && runStart >= 0 && cursorPos >= runStart && cursorPos <= runEnd) {
-      matchedFrom = runStart;
-      matchedTo = runEnd;
-    }
-
-    if (matchedFrom >= 0 && matchedTo > matchedFrom) {
-      spans.push({
-        markName: mark.type.name,
-        from: matchedFrom,
-        to: matchedTo,
-        openToken: delims.open,
-        closeToken: delims.close,
-      });
+    const span = findMarkSpanAtPos(parent, parentStart, cursorPos, mark);
+    if (span) {
+      spans.push(span);
     }
   }
 
@@ -222,6 +243,78 @@ function tryEnterAdjacentInlineMath(view: EditorView, direction: "right" | "left
   return true;
 }
 
+function tryEscapeLeadingMarkOnArrowLeft(view: EditorView): boolean {
+  const { state } = view;
+  const { selection } = state;
+  if (!selection.empty) return false;
+  const { $from } = selection;
+  if (!$from.parent.isTextblock || $from.parent.type.spec.code) return false;
+  if ($from.parentOffset !== 0) return false;
+
+  if (findActiveInlineMarkSpans(state).length === 0) return false;
+  view.dispatch(state.tr.setStoredMarks([]));
+  return true;
+}
+
+function tryReenterLeadingMarkOnArrowRight(view: EditorView): boolean {
+  const { state } = view;
+  const { selection } = state;
+  if (!selection.empty) return false;
+  const { $from } = selection;
+  if (!$from.parent.isTextblock || $from.parent.type.spec.code) return false;
+  if ($from.parentOffset !== 0) return false;
+  if (state.storedMarks === null || state.storedMarks.length > 0) return false;
+
+  const afterNode = $from.nodeAfter;
+  if (!afterNode || !afterNode.marks.some((m) => getMarkDelimiters(m) !== null)) {
+    return false;
+  }
+
+  view.dispatch(state.tr.setStoredMarks(afterNode.marks));
+  return true;
+}
+
+function tryEscapeTrailingMarkOnEnd(view: EditorView): boolean {
+  const { state } = view;
+  const { selection } = state;
+  if (!selection.empty) return false;
+  const { $from } = selection;
+  if (!$from.parent.isTextblock || $from.parent.type.spec.code) return false;
+  if (!view.endOfTextblock("down")) return false;
+
+  const lastChild = $from.parent.lastChild;
+  const trailingHasRevealable = Boolean(
+    lastChild && lastChild.marks.some((m) => getMarkDelimiters(m) !== null),
+  );
+  const activeAtEnd =
+    $from.parentOffset === $from.parent.content.size &&
+    (state.storedMarks ?? $from.marks()).some((m) => getMarkDelimiters(m) !== null);
+  if (!trailingHasRevealable && !activeAtEnd) return false;
+
+  const endPos = $from.end();
+  const tr = state.tr.setSelection(TextSelection.create(state.doc, endPos)).setStoredMarks([]);
+  view.dispatch(tr.scrollIntoView());
+  return true;
+}
+
+function tryReenterTrailingMarkOnArrowLeft(view: EditorView): boolean {
+  const { state } = view;
+  const { selection } = state;
+  if (!selection.empty) return false;
+  const { $from } = selection;
+  if (!$from.parent.isTextblock || $from.parent.type.spec.code) return false;
+  if ($from.parentOffset !== $from.parent.content.size) return false;
+  if (state.storedMarks === null || state.storedMarks.length > 0) return false;
+
+  const beforeNode = $from.nodeBefore;
+  if (!beforeNode || !beforeNode.marks.some((m) => getMarkDelimiters(m) !== null)) {
+    return false;
+  }
+
+  view.dispatch(state.tr.setStoredMarks(beforeNode.marks));
+  return true;
+}
+
 function tryEscapeTrailingMarkOnArrowRight(view: EditorView): boolean {
   const { state } = view;
   const { selection } = state;
@@ -236,6 +329,68 @@ function tryEscapeTrailingMarkOnArrowRight(view: EditorView): boolean {
   if (!hasRevealableMark) return false;
 
   view.dispatch(state.tr.setStoredMarks([]));
+  return true;
+}
+
+/**
+ * Unwraps the innermost inline mark immediately preceding the caret when the caret sits
+ * OUTSIDE that mark's closing delimiter (e.g. `hi **bold**|` after `End` or `ArrowRight`),
+ * turning `**bold**` into literal `**bold*` in a single undoable transaction.
+ * Does NOT trigger when the caret is inside the mark (where Backspace deletes text normally).
+ */
+function tryUnwrapMarkOnClosingBackspace(view: EditorView): boolean {
+  const { state } = view;
+  const { selection } = state;
+  if (!selection.empty) return false;
+
+  const { $from } = selection;
+  if (!$from.parent.isTextblock || $from.parent.type.spec.code || $from.parentOffset === 0) {
+    return false;
+  }
+
+  const beforeNode = $from.nodeBefore;
+  if (!beforeNode || beforeNode.marks.length === 0) return false;
+
+  const activeMarks = state.storedMarks !== null ? state.storedMarks : $from.marks();
+  const candidates: Array<{ mark: Mark; span: RevealedMarkSpan }> = [];
+
+  for (const mark of beforeNode.marks) {
+    if (!UNWRAP_ELIGIBLE_MARKS.has(mark.type.name)) continue;
+    if (activeMarks.some((active) => active.eq(mark))) continue;
+    const span = findMarkSpanAtPos($from.parent, $from.start(), $from.pos, mark);
+    if (span && span.to === $from.pos) {
+      candidates.push({ mark, span });
+    }
+  }
+
+  if (candidates.length === 0) return false;
+
+  candidates.sort((a, b) => {
+    const widthDiff = b.span.to - b.span.from - (a.span.to - a.span.from);
+    if (widthDiff !== 0) return widthDiff;
+    return (MARK_ORDER[a.span.markName] ?? 99) - (MARK_ORDER[b.span.markName] ?? 99);
+  });
+
+  const target = candidates[candidates.length - 1];
+  if (!target) return false;
+
+  const { mark, span } = target;
+  const outerMarks = beforeNode.marks.filter((m) => !m.eq(mark));
+  const closeRemainder = span.closeToken.slice(0, -1);
+
+  const tr = state.tr.removeMark(span.from, span.to, mark.type);
+  if (closeRemainder.length > 0) {
+    tr.insert(span.to, state.schema.text(closeRemainder, outerMarks));
+  }
+  tr.insert(span.from, state.schema.text(span.openToken, outerMarks));
+
+  const nextPos = Math.min(
+    span.to + span.openToken.length + closeRemainder.length,
+    tr.doc.content.size,
+  );
+  tr.setSelection(TextSelection.create(tr.doc, nextPos));
+  tr.setStoredMarks(outerMarks);
+  view.dispatch(tr.scrollIntoView());
   return true;
 }
 
@@ -324,6 +479,10 @@ export const inlineRevealPlugin: MilkdownPlugin = (ctx) => async () => {
             event.preventDefault();
             return true;
           }
+          if (tryReenterLeadingMarkOnArrowRight(view)) {
+            event.preventDefault();
+            return true;
+          }
           if (tryEscapeTrailingMarkOnArrowRight(view)) {
             event.preventDefault();
             return true;
@@ -333,7 +492,24 @@ export const inlineRevealPlugin: MilkdownPlugin = (ctx) => async () => {
             event.preventDefault();
             return true;
           }
+          if (tryEscapeLeadingMarkOnArrowLeft(view)) {
+            event.preventDefault();
+            return true;
+          }
+          if (tryReenterTrailingMarkOnArrowLeft(view)) {
+            event.preventDefault();
+            return true;
+          }
+        } else if (event.key === "End") {
+          if (tryEscapeTrailingMarkOnEnd(view)) {
+            event.preventDefault();
+            return true;
+          }
         } else if (event.key === "Backspace") {
+          if (tryUnwrapMarkOnClosingBackspace(view)) {
+            event.preventDefault();
+            return true;
+          }
           if (tryCleanLastCharMarkOnBackspace(view)) {
             event.preventDefault();
             return true;

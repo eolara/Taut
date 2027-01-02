@@ -1,6 +1,7 @@
 import { prosePluginsCtx, SchemaReady } from "@milkdown/kit/core";
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
 import { toggleMark } from "@milkdown/kit/prose/commands";
+import { closeHistory } from "@milkdown/kit/prose/history";
 import { Plugin, PluginKey, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -149,9 +150,18 @@ export function tryHandleAutoPairInput(
     }
   }
 
-  const tr = state.tr.insertText(`${text}${autoCloser}`, from, to);
-  tr.setSelection(TextSelection.create(tr.doc, from + text.length));
-  view.dispatch(tr.scrollIntoView());
+  // Split opener and auto-inserted closer across a history boundary so a single Ctrl+Z
+  // reverts only the auto-inserted closing delimiter while preserving the typed opener.
+  const openTr = state.tr.insertText(text, from, to);
+  openTr.setSelection(TextSelection.create(openTr.doc, from + text.length));
+  view.dispatch(openTr);
+
+  const closePos = from + text.length;
+  const closeTr = closeHistory(view.state.tr).insertText(autoCloser, closePos, closePos);
+  closeTr.setSelection(TextSelection.create(closeTr.doc, closePos));
+  view.dispatch(closeTr.scrollIntoView());
+  // Seal the closer's history group so subsequent typing inside the pair does not merge with it.
+  view.dispatch(closeHistory(view.state.tr));
   return true;
 }
 

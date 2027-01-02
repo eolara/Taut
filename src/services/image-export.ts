@@ -411,6 +411,7 @@ function buildLongImageBaseCss(params: {
 .taut-export-article .ProseMirror h1,.taut-export-article .ProseMirror h2,.taut-export-article .ProseMirror h3,.taut-export-article .ProseMirror h4,.taut-export-article .ProseMirror h5,.taut-export-article .ProseMirror h6{margin:1.25em 0 0.55em;line-height:1.35;}
 .taut-export-article .ProseMirror .taut-mermaid-preview{display:flex;justify-content:center;margin:0.9em 0;}
 .taut-export-article .ProseMirror .taut-math-block-preview{margin:0.9em 0;text-align:center;}
+.taut-export-article .ProseMirror .taut-code-block,.taut-export-article .ProseMirror .taut-code-block-editor,.taut-export-article .ProseMirror .taut-mermaid-preview,.taut-export-article .ProseMirror .taut-math-block{content-visibility:visible!important;}
 .taut-export-article .ProseMirror>:first-child{margin-top:0!important;}
 .taut-export-article .ProseMirror>:last-child{margin-bottom:0!important;}
 ${params.themeCss}`;

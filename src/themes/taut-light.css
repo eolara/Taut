@@ -659,7 +659,14 @@ footer {
   border-radius: 6px;
   background-color: var(--taut-code-bg);
   overflow: visible;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
   transition: border-color 140ms ease;
+}
+
+.taut-editor .ProseMirror .taut-code-block:hover,
+.taut-editor .ProseMirror .taut-code-block:focus-within {
+  content-visibility: visible;
 }
 
 .taut-editor .ProseMirror .taut-code-block[data-mermaid-preview="true"] {
@@ -898,7 +905,7 @@ footer {
   overflow-x: auto;
   min-height: 72px;
   content-visibility: auto;
-  contain-intrinsic-size: auto 240px;
+  contain-intrinsic-size: auto 180px;
 }
 
 .taut-editor .ProseMirror .taut-mermaid-preview svg {
@@ -943,9 +950,17 @@ footer {
   border: 1px solid transparent;
   border-radius: 6px;
   padding: 8px 12px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
   transition:
     border-color 140ms ease,
     background-color 140ms ease;
+}
+
+.taut-editor .ProseMirror .taut-math-block:hover,
+.taut-editor .ProseMirror .taut-math-block:focus-within,
+.taut-editor .ProseMirror .taut-math-block[data-editing="true"] {
+  content-visibility: visible;
 }
 
 .taut-editor .ProseMirror .taut-math-block:hover,

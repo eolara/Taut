@@ -11,6 +11,8 @@ import { BLOCK_DELETE_EVENT, createBlockDeleteButton, deleteBlockNode } from "./
 
 const TOC_REFRESH_EVENT = "taut:toc-refresh";
 const TOC_LINE_RE = /^\[toc\]$/i;
+const HEADING_CONTAINER_TYPES = new Set(["blockquote", "bullet_list", "ordered_list", "list_item"]);
+let activeTocViewCount = 0;
 
 export interface TocHeadingEntry {
   index: number;
@@ -61,7 +63,7 @@ export function extractDocHeadings(doc: ProseMirrorNode): TocHeadingEntry[] {
       }
       return false;
     }
-    return true;
+    return HEADING_CONTAINER_TYPES.has(node.type.name);
   });
 
   return items;
@@ -220,10 +222,18 @@ const tocSyncPlugin = $prose(
     new Plugin({
       key: tocSyncPluginKey,
       view(editorView) {
-        let lastSig = headingsSignature(extractDocHeadings(editorView.state.doc));
+        let lastSig: string | null =
+          activeTocViewCount > 0
+            ? headingsSignature(extractDocHeadings(editorView.state.doc))
+            : null;
         return {
           update(view, prevState) {
             if (view.state.doc === prevState.doc) return;
+            // Skip O(N) heading extraction on every keystroke when no `[TOC]` block exists.
+            if (activeTocViewCount === 0) {
+              lastSig = null;
+              return;
+            }
             const nextSig = headingsSignature(extractDocHeadings(view.state.doc));
             if (nextSig !== lastSig) {
               lastSig = nextSig;
@@ -245,6 +255,7 @@ const tocViewPlugin: MilkdownPlugin = (ctx) => async () => {
   ): NodeView => {
     let currentNode = initialNode;
     let destroyed = false;
+    activeTocViewCount += 1;
 
     const tr = (key: Parameters<typeof translate>[1]) =>
       translate(useSettingsStore.getState().locale, key);
@@ -357,6 +368,9 @@ const tocViewPlugin: MilkdownPlugin = (ctx) => async () => {
         return true;
       },
       destroy() {
+        if (!destroyed) {
+          activeTocViewCount = Math.max(0, activeTocViewCount - 1);
+        }
         destroyed = true;
         view.dom.removeEventListener(TOC_REFRESH_EVENT, handleRefresh);
         nav.removeEventListener(BLOCK_DELETE_EVENT, deleteSelf);

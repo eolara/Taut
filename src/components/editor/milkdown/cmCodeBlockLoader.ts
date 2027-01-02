@@ -378,11 +378,22 @@ export async function createEmbeddedCodeMirror(options: {
   onChange: (nextCode: string) => void;
   onExitBefore?: () => boolean;
   onExitAfter?: () => boolean;
+  onUndo?: () => boolean;
+  onRedo?: () => boolean;
 }) {
   const [
-    { Compartment, EditorState, Prec, RangeSetBuilder, StateEffect, StateField },
+    { Compartment, EditorState, Prec, RangeSetBuilder, StateEffect, StateField, Transaction },
     { Decoration, EditorView, drawSelection, keymap },
-    { defaultKeymap, history, historyKeymap, indentWithTab },
+    {
+      defaultKeymap,
+      history,
+      historyKeymap,
+      indentWithTab,
+      redo: cmRedo,
+      redoDepth,
+      undo: cmUndo,
+      undoDepth,
+    },
     { HighlightStyle, syntaxHighlighting },
     { tags },
     langExt,
@@ -459,6 +470,33 @@ export async function createEmbeddedCodeMirror(options: {
 
   const boundaryExitKeymap = Prec.high(
     keymap.of([
+      {
+        key: "Mod-z",
+        run: (cmView) => {
+          if (undoDepth(cmView.state) > 0) {
+            return cmUndo(cmView);
+          }
+          return options.onUndo?.() ?? false;
+        },
+      },
+      {
+        key: "Mod-y",
+        run: (cmView) => {
+          if (redoDepth(cmView.state) > 0) {
+            return cmRedo(cmView);
+          }
+          return options.onRedo?.() ?? false;
+        },
+      },
+      {
+        key: "Shift-Mod-z",
+        run: (cmView) => {
+          if (redoDepth(cmView.state) > 0) {
+            return cmRedo(cmView);
+          }
+          return options.onRedo?.() ?? false;
+        },
+      },
       {
         key: "Mod-Enter",
         run: () => options.onExitAfter?.() ?? false,
@@ -539,10 +577,14 @@ export async function createEmbeddedCodeMirror(options: {
       view.dispatch({ selection: { anchor } });
       view.focus();
     },
-    setCode(nextCode: string) {
+    setCode(nextCode: string, setOptions?: { addToHistory?: boolean }) {
       const current = view.state.doc.toString();
       if (nextCode !== current) {
-        view.dispatch({ changes: { from: 0, to: current.length, insert: nextCode } });
+        view.dispatch({
+          changes: { from: 0, to: current.length, insert: nextCode },
+          annotations:
+            setOptions?.addToHistory === false ? Transaction.addToHistory.of(false) : undefined,
+        });
       }
     },
     setSearchHighlights(ranges: EmbeddedSearchHighlightRange[]) {

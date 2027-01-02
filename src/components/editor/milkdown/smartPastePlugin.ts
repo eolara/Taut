@@ -5,7 +5,7 @@ import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import { isInTable } from "@milkdown/kit/prose/tables";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { normalizeAiLatexDelimiters } from "./mathSyntax";
-import { buildProseMirrorTableFromGrid } from "./tableUtils";
+import { buildProseMirrorTableFromGrid, type TableGridCell } from "./tableUtils";
 
 const smartPastePluginKey = new PluginKey("taut-smart-paste");
 
@@ -62,10 +62,14 @@ function normalizeCellText(raw: string): string {
     .trim();
 }
 
-function normalizeGridRows(rows: string[][]): string[][] | null {
+function cellTextOf(cell: TableGridCell): string {
+  return typeof cell === "string" ? cell : cell.text;
+}
+
+function normalizeGridRows<T extends TableGridCell>(rows: T[][], emptyCell: () => T): T[][] | null {
   // Trim trailing completely empty rows.
   let end = rows.length;
-  while (end > 0 && rows[end - 1].every((cell) => cell.length === 0)) {
+  while (end > 0 && rows[end - 1].every((cell) => cellTextOf(cell).length === 0)) {
     end -= 1;
   }
   const trimmed = rows.slice(0, end);
@@ -83,7 +87,7 @@ function normalizeGridRows(rows: string[][]): string[][] | null {
 
   return trimmed.map((row) => {
     if (row.length === maxCols) return row;
-    return [...row, ...Array.from({ length: maxCols - row.length }, () => "")];
+    return [...row, ...Array.from({ length: maxCols - row.length }, emptyCell)];
   });
 }
 
@@ -140,15 +144,20 @@ export function parseTsvGrid(plainText: string): string[][] | null {
   const multiColRows = rows.filter((r) => r.length >= 2).length;
   if (multiColRows < 2) return null;
 
-  return normalizeGridRows(rows);
+  return normalizeGridRows(rows, () => "");
+}
+
+export interface RichTableCell {
+  text: string;
+  html?: string;
 }
 
 /**
- * Extracts a clean rectangular 2D table matrix when clipboard HTML represents a standalone
- * spreadsheet/web `<table>` (e.g. Excel, Google Sheets, WPS, Notion, Feishu), expanding `colspan`
- * cleanly so column positions stay aligned.
+ * Extracts a rectangular 2D table matrix preserving each cell's cleaned inline HTML
+ * (`<strong>`, `<code>`, `<a href>`, `<em>`, `<del>`, `<sub>`, `<sup>`, `<mark>`)
+ * when clipboard HTML represents a standalone spreadsheet/web `<table>`.
  */
-export function parseHtmlTableGrid(html: string): string[][] | null {
+export function parseHtmlTableRichGrid(html: string): RichTableCell[][] | null {
   if (!html || !/<table\b/i.test(html) || typeof DOMParser === "undefined") {
     return null;
   }
@@ -167,7 +176,7 @@ export function parseHtmlTableGrid(html: string): string[][] | null {
   }
 
   const trList = Array.from(table.querySelectorAll("tr"));
-  const rows: string[][] = [];
+  const rows: RichTableCell[][] = [];
   const activeRowSpans: number[] = [];
 
   for (const tr of trList) {
@@ -176,12 +185,12 @@ export function parseHtmlTableGrid(html: string): string[][] | null {
     );
     if (cells.length === 0) continue;
 
-    const rowValues: string[] = [];
+    const rowValues: RichTableCell[] = [];
     let col = 0;
 
     const fillOccupiedCols = () => {
       while ((activeRowSpans[col] ?? 0) > 0) {
-        rowValues.push("");
+        rowValues.push({ text: "" });
         activeRowSpans[col] -= 1;
         col += 1;
       }
@@ -190,11 +199,12 @@ export function parseHtmlTableGrid(html: string): string[][] | null {
     for (const cell of cells) {
       fillOccupiedCols();
       const text = normalizeCellText(cell.textContent ?? "");
+      const cellHtml = cell.innerHTML.trim();
       const colSpan = Math.max(1, Math.min(8, Number(cell.getAttribute("colspan")) || 1));
       const rowSpan = Math.max(1, Math.min(20, Number(cell.getAttribute("rowspan")) || 1));
 
       for (let s = 0; s < colSpan; s += 1) {
-        rowValues.push(s === 0 ? text : "");
+        rowValues.push(s === 0 ? { text, html: cellHtml || undefined } : { text: "" });
         if (rowSpan > 1) {
           activeRowSpans[col] = Math.max(activeRowSpans[col] ?? 0, rowSpan - 1);
         }
@@ -204,7 +214,7 @@ export function parseHtmlTableGrid(html: string): string[][] | null {
 
     while (col < activeRowSpans.length) {
       if ((activeRowSpans[col] ?? 0) > 0) {
-        rowValues.push("");
+        rowValues.push({ text: "" });
         activeRowSpans[col] -= 1;
       }
       col += 1;
@@ -213,7 +223,37 @@ export function parseHtmlTableGrid(html: string): string[][] | null {
     rows.push(rowValues);
   }
 
-  return normalizeGridRows(rows);
+  return normalizeGridRows(rows, () => ({ text: "" }));
+}
+
+/**
+ * Extracts a clean rectangular 2D plain-text table matrix when clipboard HTML represents
+ * a standalone spreadsheet/web `<table>`, expanding `colspan` cleanly.
+ */
+export function parseHtmlTableGrid(html: string): string[][] | null {
+  const rich = parseHtmlTableRichGrid(html);
+  if (!rich) return null;
+  return rich.map((row) => row.map((cell) => cell.text));
+}
+
+const RICH_HTML_STRUCTURE_SELECTOR =
+  "h1, h2, h3, h4, h5, h6, ul, ol, li, table, blockquote, strong, b, em, i, a[href], img, hr";
+
+/**
+ * Returns `true` when clipboard `text/html` is merely a styled or syntax-highlighted
+ * plain-text wrapper (e.g. copied from VS Code, Cursor, GitHub code view, or terminals:
+ * `<div style="font-family: Consolas">...</div>`) with zero semantic rich-text tags,
+ * allowing Markdown in `text/plain` to be parsed cleanly instead of escaped.
+ */
+export function isPlainStyledHtmlWrapper(html: string): boolean {
+  const trimmed = html.trim();
+  if (!trimmed) return true;
+  const cleaned = cleanPastedHtml(trimmed);
+  if (typeof DOMParser === "undefined") {
+    return !/<(?:h[1-6]|ul|ol|li|table|blockquote|strong|b|em|i|a|img|hr)\b/i.test(cleaned);
+  }
+  const doc = new DOMParser().parseFromString(cleaned, "text/html");
+  return doc.body.querySelector(RICH_HTML_STRUCTURE_SELECTOR) === null;
 }
 
 /**
@@ -340,10 +380,11 @@ export const smartPastePlugin: MilkdownPlugin = (ctx) => async () => {
         // Do not nest tables inside an existing table cell.
         const inTable = isInTable(view.state);
 
-        // 2. Excel / WPS / Google Sheets / standalone HTML table -> clean GFM table node.
+        // 2. Excel / WPS / Google Sheets / standalone HTML table -> clean GFM table node
+        //    preserving inline formatting & links inside HTML table cells.
         if (!inTable) {
           const grid =
-            (html ? parseHtmlTableGrid(html) : null) ?? (plain ? parseTsvGrid(plain) : null);
+            (html ? parseHtmlTableRichGrid(html) : null) ?? (plain ? parseTsvGrid(plain) : null);
           if (grid) {
             const tableNode = buildProseMirrorTableFromGrid(view.state.schema, grid);
             if (tableNode) {
@@ -354,13 +395,15 @@ export const smartPastePlugin: MilkdownPlugin = (ctx) => async () => {
           }
         }
 
-        // 3. Plain-text Markdown or AI LaTeX snippet -> normalize `\(...\)`/`\[...\]` and parse via Milkdown.
+        // 3. Plain-text Markdown (including code-editor styled HTML wrappers such as VS Code /
+        //    Cursor / terminals) or AI LaTeX snippet -> normalize `\(...\)`/`\[...\]` and parse.
         if (!inTable && plain) {
           const normalizedPlain = normalizeAiLatexDelimiters(plain);
           const convertedAiLatex = normalizedPlain !== plain;
+          const plainStyledHtml = !html || isPlainStyledHtmlWrapper(html);
           const shouldParse =
             (convertedAiLatex && (!html || !/<table\b/i.test(html))) ||
-            (!html && shouldParsePastedPlainMarkdown(normalizedPlain));
+            (plainStyledHtml && shouldParsePastedPlainMarkdown(normalizedPlain));
 
           if (shouldParse) {
             try {

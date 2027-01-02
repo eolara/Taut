@@ -1,4 +1,9 @@
-import { Fragment, type Node as ProseMirrorNode, type Schema } from "@milkdown/kit/prose/model";
+import {
+  DOMParser as ProseMirrorDOMParser,
+  Fragment,
+  type Node as ProseMirrorNode,
+  type Schema,
+} from "@milkdown/kit/prose/model";
 import {
   type Command,
   type EditorState,
@@ -258,13 +263,136 @@ export const handleTableArrowUp: Command = (state, dispatch, view) => {
   return true;
 };
 
+export type TableGridCell = string | { text: string; html?: string };
+
+const RICH_CELL_TAG_RE = /<(?:strong|b|em|i|code|del|s|strike|a|sub|sup|mark)\b/i;
+const UNSAFE_HREF_RE = /^\s*(?:javascript|vbscript|data):/i;
+
+function sanitizeRichCellContainer(container: HTMLElement): void {
+  // Replace `<br>` with a single space so GFM single-line table cells remain valid.
+  container.querySelectorAll("br").forEach((br) => {
+    br.replaceWith(document.createTextNode(" "));
+  });
+
+  // Unwrap unsafe anchor URLs while keeping their readable label text.
+  container.querySelectorAll<HTMLAnchorElement>("a").forEach((anchor) => {
+    const href = anchor.getAttribute("href")?.trim() ?? "";
+    if (!href || UNSAFE_HREF_RE.test(href)) {
+      anchor.replaceWith(...Array.from(anchor.childNodes));
+    }
+  });
+
+  // Collapse multi-line indentation whitespace inside HTML table cells cleanly.
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  const textNodes: Text[] = [];
+  let current = walker.nextNode();
+  while (current) {
+    textNodes.push(current as Text);
+    current = walker.nextNode();
+  }
+  for (const textNode of textNodes) {
+    const raw = textNode.nodeValue ?? "";
+    const inCode = Boolean(textNode.parentElement?.closest("code"));
+    textNode.nodeValue = inCode ? raw.replace(/\r?\n+/g, " ") : raw.replace(/\s+/g, " ");
+  }
+}
+
+function collectInlineNodesFromFragment(
+  fragment: Fragment,
+  schema: Schema,
+  out: ProseMirrorNode[],
+): void {
+  for (let i = 0; i < fragment.childCount; i += 1) {
+    const child = fragment.child(i);
+    if (child.isInline) {
+      if (child.type.name === "hard_break") {
+        out.push(schema.text(" "));
+      } else {
+        out.push(child);
+      }
+      continue;
+    }
+
+    const beforeCount = out.length;
+    if (child.content.size > 0) {
+      if (beforeCount > 0) {
+        const prev = out[beforeCount - 1];
+        if (prev && (!prev.isText || !/\s$/.test(prev.text ?? ""))) {
+          out.push(schema.text(" "));
+        }
+      }
+      collectInlineNodesFromFragment(child.content, schema, out);
+    }
+  }
+}
+
+function trimEdgeSpacesFromInlineNodes(
+  nodes: ProseMirrorNode[],
+  schema: Schema,
+): ProseMirrorNode[] {
+  const result = [...nodes];
+  while (result.length > 0) {
+    const first = result[0];
+    if (!first?.isText || !first.text) break;
+    const trimmed = first.text.replace(/^\s+/, "");
+    if (trimmed === first.text) break;
+    if (trimmed.length === 0) {
+      result.shift();
+    } else {
+      result[0] = schema.text(trimmed, first.marks);
+      break;
+    }
+  }
+  while (result.length > 0) {
+    const last = result[result.length - 1];
+    if (!last?.isText || !last.text) break;
+    const trimmed = last.text.replace(/\s+$/, "");
+    if (trimmed === last.text) break;
+    if (trimmed.length === 0) {
+      result.pop();
+    } else {
+      result[result.length - 1] = schema.text(trimmed, last.marks);
+      break;
+    }
+  }
+  return result;
+}
+
+function createTableCellParagraph(schema: Schema, cell: TableGridCell): ProseMirrorNode | null {
+  const paragraph = schema.nodes.paragraph;
+  if (!paragraph) return null;
+
+  const rawText = (typeof cell === "string" ? cell : cell.text).trim();
+  const rawHtml = typeof cell === "string" ? "" : (cell.html ?? "").trim();
+
+  if (rawHtml && RICH_CELL_TAG_RE.test(rawHtml) && typeof document !== "undefined") {
+    try {
+      const container = document.createElement("div");
+      container.innerHTML = rawHtml;
+      sanitizeRichCellContainer(container);
+      const slice = ProseMirrorDOMParser.fromSchema(schema).parseSlice(container);
+      const collected: ProseMirrorNode[] = [];
+      collectInlineNodesFromFragment(slice.content, schema, collected);
+      const trimmed = trimEdgeSpacesFromInlineNodes(collected, schema);
+      if (trimmed.length > 0) {
+        return paragraph.createChecked(null, trimmed);
+      }
+    } catch {
+      // Fall back cleanly to plain text if nested/exotic HTML violates table paragraph content rules.
+    }
+  }
+
+  return rawText ? paragraph.create(null, schema.text(rawText)) : paragraph.createAndFill();
+}
+
 /**
  * Builds a schema-valid Milkdown GFM ProseMirror `table` node from a normalized
- * rectangular 2D string matrix (row 0 becomes `table_header_row` + `table_header`).
+ * rectangular 2D cell matrix (row 0 becomes `table_header_row` + `table_header`).
+ * Cells may be plain strings or `{ text, html }` descriptors preserving inline formatting.
  */
 export function buildProseMirrorTableFromGrid(
   schema: Schema,
-  grid: readonly (readonly string[])[],
+  grid: readonly (readonly TableGridCell[])[],
 ): ProseMirrorNode | null {
   if (grid.length < 2) return null;
   const colCount = grid[0]?.length ?? 0;
@@ -286,10 +414,8 @@ export function buildProseMirrorTableFromGrid(
     const cells: ProseMirrorNode[] = [];
 
     for (let c = 0; c < colCount; c += 1) {
-      const rawText = (grid[r]?.[c] ?? "").trim();
-      const para = rawText
-        ? paragraph.create(null, schema.text(rawText))
-        : paragraph.createAndFill();
+      const cellSpec = grid[r]?.[c] ?? "";
+      const para = createTableCellParagraph(schema, cellSpec);
       const cell = cellType.createAndFill(null, para ? [para] : undefined);
       if (!cell) return null;
       cells.push(cell);

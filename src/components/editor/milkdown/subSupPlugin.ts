@@ -1,6 +1,8 @@
+import { inputRulesCtx, SchemaReady } from "@milkdown/kit/core";
+import type { MilkdownPlugin } from "@milkdown/kit/ctx";
+import { strikethroughInputRule, strikethroughSchema } from "@milkdown/kit/preset/gfm";
 import { markRule } from "@milkdown/kit/prose";
 import { toggleMark } from "@milkdown/kit/prose/commands";
-import type { MilkdownPlugin } from "@milkdown/kit/ctx";
 import { $command, $inputRule, $markSchema, $remark } from "@milkdown/kit/utils";
 
 const TILDE_CODE = 126; // '~'
@@ -291,11 +293,44 @@ interface UnifiedDataBucket {
   toMarkdownExtensions?: unknown[];
 }
 
+interface UnsafeRuleLike {
+  character?: string;
+  after?: string;
+  before?: string;
+  inConstruct?: string | string[];
+}
+
+interface ToMarkdownExtensionLike {
+  unsafe?: UnsafeRuleLike[];
+  extensions?: ToMarkdownExtensionLike[];
+}
+
+function tightenSingleTildeUnsafeRules(extensions: unknown[]): void {
+  for (const ext of extensions) {
+    if (!ext || typeof ext !== "object") continue;
+    const typed = ext as ToMarkdownExtensionLike;
+    if (Array.isArray(typed.unsafe)) {
+      for (const rule of typed.unsafe) {
+        // `mdast-util-gfm-strikethrough` escapes every single `~` unconditionally even when
+        // `singleTilde: false`; tighten it to `~~` so prose like `10 ~ 20 ~ 30` stays clean.
+        if (rule.character === "~" && !rule.after && !rule.before) {
+          rule.after = "~";
+        }
+      }
+    }
+    if (Array.isArray(typed.extensions)) {
+      tightenSingleTildeUnsafeRules(typed.extensions);
+    }
+  }
+}
+
 function remarkTautSubSup(this: { data: () => UnifiedDataBucket }) {
   const data = this.data();
   const micromarkExtensions = data.micromarkExtensions ?? (data.micromarkExtensions = []);
   const fromMarkdownExtensions = data.fromMarkdownExtensions ?? (data.fromMarkdownExtensions = []);
   const toMarkdownExtensions = data.toMarkdownExtensions ?? (data.toMarkdownExtensions = []);
+
+  tightenSingleTildeUnsafeRules(toMarkdownExtensions);
 
   micromarkExtensions.push(
     createSingleCharInlineExtension({ name: "subscript", code: TILDE_CODE }),
@@ -411,6 +446,28 @@ export const toggleSuperscriptCommand = $command("ToggleSuperscript", (ctx) => (
   return toggleMark(superscriptSchema.type(ctx));
 });
 
+/**
+ * Replaces GFM's default `~{1,2}` strikethrough InputRule with a strict double-tilde
+ * `~~...~~` rule so live typing `~sub~` / `H~2~O` is never hijacked into `<del>`.
+ */
+export const strictDoubleTildeStrikethroughPlugin: MilkdownPlugin = (ctx) => async () => {
+  await ctx.wait(SchemaReady);
+  if (!ctx.isInjected(strikethroughSchema.ctx.key)) {
+    return;
+  }
+
+  const strictStrikeRule = markRule(
+    /(?<![~\\])~~([^~\s](?:[^~]*[^~\s])?)~~$/,
+    strikethroughSchema.type(ctx),
+  );
+
+  ctx.update(inputRulesCtx, (rules) => {
+    const gfmRule = strikethroughInputRule.inputRule;
+    const filtered = gfmRule ? rules.filter((r) => r !== gfmRule) : rules;
+    return [...filtered, strictStrikeRule];
+  });
+};
+
 export const subscriptInputRule = $inputRule((ctx) => {
   return markRule(/(?<![~\\])~([^\s~]+)~$/, subscriptSchema.type(ctx));
 });
@@ -428,6 +485,7 @@ export const subSupPlugins: MilkdownPlugin[] = [
   superscriptSchema.mark,
   toggleSubscriptCommand,
   toggleSuperscriptCommand,
+  strictDoubleTildeStrikethroughPlugin,
   subscriptInputRule,
   superscriptInputRule,
 ];

@@ -2254,4 +2254,132 @@ test.describe("Taut core editor E2E regressions", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("32. Writing kernel parity: CJK emphasis roundtrip, live ~sub~/~~del~~, codeblock Ctrl+Z, inline mark unwrap, rich table & VS Code Markdown paste", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.goto("/");
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toBeVisible();
+
+    // 1. CJK fullwidth punctuation adjacent to bold/italic roundtrips with ZERO &#x entities
+    const cjkSample = "测试**「引号」**文本\n\n测试**（说明）**后文\n\n参考*《书名》*一节\n";
+    await loadMarkdownViaSourceMode(page, cjkSample);
+    await expect(editor.locator("strong", { hasText: "「引号」" })).toBeVisible();
+    await expect(editor.locator("strong", { hasText: "（说明）" })).toBeVisible();
+    await expect(editor.locator("em", { hasText: "《书名》" })).toBeVisible();
+
+    await page.keyboard.press("Control+/");
+    const cjkSource = await page.locator(".cm-content").innerText();
+    expect(cjkSource).not.toContain("&#x");
+    expect(cjkSource).toContain("测试**「引号」**文本");
+    expect(cjkSource).toContain("测试**（说明）**后文");
+    expect(cjkSource).toContain("参考*《书名》*一节");
+
+    // Toggle back to WYSIWYG to prove parse -> serialize -> parse closed loop
+    await page.keyboard.press("Control+/");
+    await expect(editor.locator("strong", { hasText: "「引号」" })).toBeVisible();
+
+    // 2. Live typing H~2~O, x^2^, ~~del~~, and 10 ~ 20 ~ 30
+    await loadMarkdownViaSourceMode(page, "\n");
+    await editor.click();
+    await page.keyboard.type("H~2~O x^2^ ~~del~~ 10 ~ 20 ~ 30");
+    await expect(editor.locator("sub", { hasText: "2" })).toBeVisible();
+    await expect(editor.locator("sup", { hasText: "2" })).toBeVisible();
+    await expect(editor.locator("del", { hasText: "del" })).toBeVisible();
+    await expect(editor.locator("del")).toHaveCount(1);
+
+    // 3. Newly created fenced code block (```js + Enter) reverts to ```js on single Ctrl+Z
+    await loadMarkdownViaSourceMode(page, "\n");
+    await editor.click();
+    await page.keyboard.type("```js");
+    await page.keyboard.press("Enter");
+    await expect(editor.locator(".taut-code-block")).toHaveCount(1);
+    // Wait briefly so either fallbackTextarea or CM6 holds focus, then press Ctrl+Z
+    await page.waitForTimeout(120);
+    await page.keyboard.press("Control+z");
+    await expect(editor.locator(".taut-code-block")).toHaveCount(0);
+    await expect(editor).toContainText("```js");
+
+    // 4. Inline mark boundary escape (Home -> ArrowLeft, End -> type, End -> Backspace unwrap)
+    await loadMarkdownViaSourceMode(page, "**bold** tail\n\nhi **bold**\n");
+    const firstPara = editor.locator("> p").nth(0);
+    await firstPara.locator("strong").click();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.type("pre ");
+    await expect(firstPara.locator("strong")).toHaveText("bold");
+    await expect(firstPara).toContainText("pre ");
+
+    const secondPara = editor.locator("> p").nth(1);
+    await secondPara.locator("strong").click();
+    await page.keyboard.press("End");
+    // Unwrap closing **bold** -> **bold* via Backspace, then single Ctrl+Z restores bold
+    await page.keyboard.press("Backspace");
+    await expect(secondPara.locator("strong")).toHaveCount(0);
+    await expect(secondPara).toHaveText("hi **bold*");
+    await page.keyboard.press("Control+z");
+    await expect(secondPara.locator("strong")).toHaveText("bold");
+
+    // End -> type " after" stays outside bold
+    await secondPara.locator("strong").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" after");
+    await expect(secondPara.locator("strong")).toHaveText("bold");
+    await expect(secondPara).toHaveText("hi bold after");
+
+    // Verify exact Markdown serialization for both escaped boundary edits
+    await page.keyboard.press("Control+/");
+    const boundarySource = await page.locator(".cm-content").innerText();
+    expect(boundarySource).toContain("pre **bold** tail");
+    expect(boundarySource).toContain("hi **bold** after");
+    await page.keyboard.press("Control+/");
+    await expect(editor).toBeVisible();
+
+    // 5. Rich HTML table paste preserves bold, inline code, and link
+    await loadMarkdownViaSourceMode(page, "\n");
+    await editor.click();
+    await page.evaluate(() => {
+      const target = document.querySelector(".ProseMirror");
+      if (!target) return;
+      const dt = new DataTransfer();
+      dt.setData(
+        "text/html",
+        '<table><tr><th>Col1</th><th>Col2</th></tr><tr><td><strong>BoldCell</strong> and <code>code</code></td><td><a href="https://taut.dev">Taut</a></td></tr></table>',
+      );
+      dt.setData("text/plain", "Col1\tCol2\nBoldCell and code\tTaut");
+      target.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }),
+      );
+    });
+    await expect(editor.locator("table strong", { hasText: "BoldCell" })).toBeVisible();
+    await expect(editor.locator("table code", { hasText: "code" })).toBeVisible();
+    await expect(
+      editor.locator('table a[href="https://taut.dev"]', { hasText: "Taut" }),
+    ).toBeVisible();
+
+    // 6. VS Code styled HTML wrapper + Markdown plain text parses cleanly with zero backslash escapes
+    await loadMarkdownViaSourceMode(page, "\n");
+    await editor.click();
+    await page.evaluate(() => {
+      const target = document.querySelector(".ProseMirror");
+      if (!target) return;
+      const dt = new DataTransfer();
+      dt.setData(
+        "text/html",
+        '<div style="font-family: Consolas, monospace; color: #d4d4d4;"><div><span>## Pasted Section</span></div><br><div><span>- **Bold** item and `inline`</span></div><div><span>- Second item</span></div></div>',
+      );
+      dt.setData("text/plain", "## Pasted Section\n\n- **Bold** item and `inline`\n- Second item");
+      target.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }),
+      );
+    });
+    await expect(editor.locator("h2", { hasText: "Pasted Section" })).toBeVisible();
+    await expect(editor.locator("ul li strong", { hasText: "Bold" })).toBeVisible();
+    await expect(editor.locator("ul li code", { hasText: "inline" })).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
 });
