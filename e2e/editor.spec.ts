@@ -64,24 +64,25 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(editor).toBeVisible();
     await expect(editor).toContainText(/Taut/);
 
-    const focusBtn = page.getByRole("button", { name: /Focus Mode|专注模式/i });
-    const typewriterBtn = page.getByRole("button", { name: /Typewriter Mode|打字机模式/i });
-    const sourceBtn = page.getByRole("button", { name: /Source Mode|源代码模式/i });
-    const sidebarBtn = page.getByRole("button", { name: /Sidebar|侧边栏/i });
-
-    await expect(focusBtn).toHaveAttribute("aria-pressed", "false");
-    await focusBtn.click();
-    await expect(focusBtn).toHaveAttribute("aria-pressed", "true");
-    await focusBtn.click();
-    await expect(focusBtn).toHaveAttribute("aria-pressed", "false");
-
-    await expect(typewriterBtn).toHaveAttribute("aria-pressed", "false");
-    await typewriterBtn.click();
-    await expect(typewriterBtn).toHaveAttribute("aria-pressed", "true");
-    await typewriterBtn.click();
+    const sourceBtn = page.getByTestId("status-source-toggle");
+    const sidebarBtn = page.getByTestId("status-sidebar-toggle");
 
     await expect(sourceBtn).toHaveAttribute("aria-pressed", "false");
     await expect(sidebarBtn).toHaveAttribute("aria-pressed", /true|false/);
+
+    // Focus Mode and Typewriter Mode remain cleanly accessible via the View menu
+    const viewMenuBtn = page.getByRole("menuitem", { name: /^View$|^视图$/i });
+    await viewMenuBtn.click();
+    await page.getByRole("menuitem", { name: /Focus Mode|专注模式/i }).click();
+    await expect(page.locator(".taut-editor")).toHaveClass(/taut-focus-mode/);
+    await viewMenuBtn.click();
+    await page.getByRole("menuitem", { name: /Exit Focus Mode|退出专注模式/i }).click();
+    await expect(page.locator(".taut-editor")).not.toHaveClass(/taut-focus-mode/);
+
+    await viewMenuBtn.click();
+    await page.getByRole("menuitem", { name: /Typewriter Mode|打字机模式/i }).click();
+    await viewMenuBtn.click();
+    await page.getByRole("menuitem", { name: /Exit Typewriter Mode|退出打字机模式/i }).click();
 
     await page.keyboard.press("Control+,");
     const settingsDialog = page.getByRole("dialog", { name: /Preferences|偏好设置/i });
@@ -1542,6 +1543,135 @@ test.describe("Taut core editor E2E regressions", () => {
     );
     await expect(aside.getByText("Static Blog Post")).toBeVisible();
 
+    expect(errors).toEqual([]);
+  });
+
+  test("25. Recent submenu renders unclipped via portal, bottom-left corner controls & tooltip work, and Mermaid preview is frameless", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    // 1. Open File menu -> hover/click Open Recent -> submenu renders unclipped via portal
+    const fileMenuBtn = page.getByRole("menuitem", { name: /^File$|^文件$/i });
+    await fileMenuBtn.click();
+    const recentTrigger = page.getByTestId("recent-submenu-trigger");
+    await expect(recentTrigger).toBeVisible();
+    await recentTrigger.hover();
+    const recentPanel = page.getByTestId("recent-submenu-panel");
+    await expect(recentPanel).toBeVisible();
+    const triggerBox = await recentTrigger.boundingBox();
+    const panelBox = await recentPanel.boundingBox();
+    expect(triggerBox).not.toBeNull();
+    expect(panelBox).not.toBeNull();
+    expect(panelBox!.width).toBeGreaterThan(150);
+    expect(panelBox!.height).toBeGreaterThan(24);
+    expect(panelBox!.x).toBeGreaterThanOrEqual(triggerBox!.x + triggerBox!.width - 10);
+    await page.keyboard.press("Escape");
+    await expect(recentPanel).toBeHidden();
+
+    // 2. Bottom-left sidebar toggle shows custom Tooltip and toggles sidebar
+    const sidebarToggle = page.getByTestId("status-sidebar-toggle");
+    await expect(sidebarToggle).toBeVisible();
+    await sidebarToggle.hover();
+    const tooltip = page.getByTestId("taut-tooltip");
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText(/Sidebar|侧边栏/i);
+    await sidebarToggle.click();
+    await expect(page.locator('aside[data-sidebar-open="true"]')).toBeVisible();
+
+    // 3. Bottom-left source toggle switches between WYSIWYG and Source Mode
+    const sourceToggle = page.getByTestId("status-source-toggle");
+    await sourceToggle.click();
+    await expect(page.locator(".cm-content")).toBeVisible();
+    await sourceToggle.click();
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    // 4. Mermaid preview block has frameless attribute and transparent border at rest
+    await loadMarkdownViaSourceMode(
+      page,
+      ["# Frameless Diagram", "", "```mermaid", "graph LR", "  A[Input] --> B[Paper]", "```"].join(
+        "\n",
+      ),
+    );
+    const mermaidBlock = page.locator('.taut-code-block[data-mermaid-preview="true"]').first();
+    await expect(mermaidBlock).toBeVisible();
+    await expect(mermaidBlock.locator("svg")).toBeVisible();
+    const borderColor = await mermaidBlock.evaluate(
+      (el) => window.getComputedStyle(el).borderTopColor,
+    );
+    expect(borderColor).toBe("rgba(0, 0, 0, 0)");
+
+    // 5. Multi-tab mode keeps TabBar functional and hides duplicate center doc title
+    await expect(page.getByTestId("titlebar-doc-title")).toBeVisible();
+    await page.keyboard.press("Control+n");
+    await expect(page.getByRole("tablist")).toBeVisible();
+    await expect(page.getByTestId("titlebar-doc-title")).toBeHidden();
+
+    expect(errors).toEqual([]);
+  });
+
+  test("26. Multi-page PDF export paginates entire long document without clipping to page 1", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    const sections: string[] = [];
+    for (let s = 1; s <= 4; s += 1) {
+      sections.push(`# Chapter ${s}`);
+      sections.push("");
+      for (let p = 1; p <= 16; p += 1) {
+        sections.push(
+          `Chapter ${s} Paragraph ${p}: Multi-page PDF pagination regression check ensuring no outer shell container clips overflow content beyond the first viewport page.`,
+        );
+        sections.push("");
+      }
+    }
+    await loadMarkdownViaSourceMode(page, sections.join("\n"));
+
+    // Simulate desktop PDF export state + print media and confirm every ancestor is unclipped block flow
+    await page.evaluate(() => document.documentElement.classList.add("taut-exporting-pdf"));
+    await page.emulateMedia({ media: "print" });
+
+    const ancestorChecks = await page.evaluate(() => {
+      const results: Array<{ tag: string; overflowY: string; display: string; height: number }> =
+        [];
+      let cur: HTMLElement | null = document.querySelector(".taut-editor");
+      while (cur) {
+        const cs = window.getComputedStyle(cur);
+        results.push({
+          tag: cur.tagName,
+          overflowY: cs.overflowY,
+          display: cs.display,
+          height: cur.getBoundingClientRect().height,
+        });
+        cur = cur.parentElement;
+      }
+      return results;
+    });
+
+    for (const node of ancestorChecks) {
+      expect(node.overflowY).toBe("visible");
+      expect(node.display).toBe("block");
+      expect(node.height).toBeGreaterThan(2200);
+    }
+
+    // Generate an actual Blink multi-page PDF binary and verify it spans >= 3 pages (not clipped to 1)
+    const pdfBuffer = await page.pdf({
+      format: "A4",
+      printBackground: true,
+      margin: { top: "18mm", right: "16mm", bottom: "18mm", left: "16mm" },
+    });
+    const pdfLatin1 = new TextDecoder("latin1").decode(pdfBuffer);
+    expect(pdfLatin1.startsWith("%PDF-")).toBe(true);
+    const pageMatches = pdfLatin1.match(/\/Type\s*\/Page\b(?!s)/g) ?? [];
+    expect(pageMatches.length).toBeGreaterThanOrEqual(3);
+
+    await page.emulateMedia({ media: "screen" });
+    await page.evaluate(() => document.documentElement.classList.remove("taut-exporting-pdf"));
     expect(errors).toEqual([]);
   });
 });

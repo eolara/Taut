@@ -22,9 +22,22 @@ html[data-pdf-light-paper="true"] {
  */
 html.taut-exporting-pdf,
 html.taut-exporting-pdf body,
-html.taut-exporting-pdf #root {
+html.taut-exporting-pdf #root,
+html.taut-exporting-pdf .taut-print-shell,
+html.taut-exporting-pdf .taut-print-container,
+html.taut-exporting-pdf main {
+  display: block !important;
   height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  width: auto !important;
   overflow: visible !important;
+  position: static !important;
+}
+
+html.taut-exporting-pdf,
+html.taut-exporting-pdf body,
+html.taut-exporting-pdf #root {
   background: var(--taut-bg, #ffffff) !important;
   color: var(--taut-text, #111827) !important;
 }
@@ -55,8 +68,6 @@ html.taut-exporting-pdf
 
 html.taut-exporting-pdf main,
 html.taut-exporting-pdf .taut-print-container {
-  height: auto !important;
-  overflow: visible !important;
   background: var(--taut-bg, #ffffff) !important;
 }
 
@@ -77,6 +88,7 @@ html.taut-exporting-pdf .taut-editor .ProseMirror > * {
 
 html.taut-exporting-pdf .taut-editor .ProseMirror pre,
 html.taut-exporting-pdf .taut-editor .ProseMirror .taut-code-block,
+html.taut-exporting-pdf .taut-editor .ProseMirror .taut-code-block-editor,
 html.taut-exporting-pdf .taut-editor .ProseMirror .taut-mermaid-preview,
 html.taut-exporting-pdf .taut-editor .ProseMirror .taut-math-block {
   content-visibility: visible !important;
@@ -115,9 +127,22 @@ html.taut-exporting-pdf .taut-search-block-match-active {
 
   html,
   body,
-  #root {
+  #root,
+  .taut-print-shell,
+  .taut-print-container,
+  main {
+    display: block !important;
     height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    width: auto !important;
     overflow: visible !important;
+    position: static !important;
+  }
+
+  html,
+  body,
+  #root {
     background: var(--taut-bg, #ffffff) !important;
     color: var(--taut-text, #111827) !important;
   }
@@ -146,8 +171,6 @@ html.taut-exporting-pdf .taut-search-block-match-active {
 
   main,
   .taut-print-container {
-    height: auto !important;
-    overflow: visible !important;
     background: var(--taut-bg, #ffffff) !important;
   }
 
@@ -177,16 +200,25 @@ html.taut-exporting-pdf .taut-search-block-match-active {
 
   .taut-editor .ProseMirror pre,
   .taut-editor .ProseMirror .taut-code-block,
+  .taut-editor .ProseMirror .taut-code-block-editor,
+  .taut-editor .ProseMirror .taut-mermaid-preview,
+  .taut-editor .ProseMirror .taut-math-block {
+    content-visibility: visible !important;
+  }
+
   .taut-editor .ProseMirror .taut-mermaid-preview,
   .taut-editor .ProseMirror .taut-math-block,
-  .taut-editor .ProseMirror table,
   .taut-editor .ProseMirror blockquote,
   .taut-editor .ProseMirror nav.taut-toc,
   .taut-editor .ProseMirror dl[data-type="footnote_definition"],
-  .taut-editor .ProseMirror img {
+  .taut-editor .ProseMirror img,
+  .taut-editor .ProseMirror tr {
     break-inside: avoid;
     page-break-inside: avoid;
-    content-visibility: visible !important;
+  }
+
+  .taut-editor .ProseMirror thead {
+    display: table-header-group;
   }
 
   .taut-editor .ProseMirror .cm-scroller,

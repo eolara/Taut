@@ -1,17 +1,17 @@
 [data-theme="github"] {
   --taut-bg: #ffffff;
-  --taut-bg-subtle: #f6f8fa;
-  --taut-bg-hover: rgba(208, 215, 222, 0.32);
-  --taut-border: #d0d7de;
-  --taut-text: #1f2328;
-  --taut-text-muted: #656d76;
-  --taut-heading: #1f2328;
+  --taut-bg-subtle: #f8f8f9;
+  --taut-bg-hover: rgba(15, 23, 42, 0.055);
+  --taut-border: #dfe3e8;
+  --taut-text: #2c3136;
+  --taut-text-muted: #6e7681;
+  --taut-heading: #24292e;
   --taut-accent: #0969da;
-  --taut-code-bg: #f6f8fa;
+  --taut-code-bg: #f7f8f9;
   --taut-highlight-bg: #fff8c5;
-  --taut-frontmatter-bg: #f6f8fa;
-  --taut-frontmatter-border: #d0d7de;
-  --taut-blockquote-border: #d0d7de;
+  --taut-frontmatter-bg: #f7f8f9;
+  --taut-frontmatter-border: #dfe3e8;
+  --taut-blockquote-border: #d8dee4;
   --taut-syn-keyword: #cf222e;
   --taut-syn-prop: #116329;
   --taut-syn-fn: #8250df;
@@ -20,34 +20,37 @@
   --taut-syn-string: #0a3069;
   --taut-syn-comment: #6e7781;
   --taut-search-match-bg: rgba(255, 212, 59, 0.45);
-  --taut-search-match-active-bg: #1f2328;
+  --taut-search-match-active-bg: #24292e;
   --taut-search-match-active-fg: #ffffff;
   --taut-search-match-active-ring: rgba(9, 105, 218, 0.85);
   color-scheme: light;
 }
 
 [data-theme="github"] .taut-editor .ProseMirror {
-  line-height: var(--taut-editor-line-height, 1.68);
+  line-height: var(--taut-editor-line-height, 1.72);
 }
 
 [data-theme="github"] .taut-editor .ProseMirror h1,
 [data-theme="github"] .taut-editor .ProseMirror h2 {
   padding-bottom: 0.3em;
-  border-bottom: 1px solid #d8dee4;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.075);
 }
 
 [data-theme="github"] .taut-editor .ProseMirror code {
-  background-color: rgba(175, 184, 193, 0.22);
-  border-radius: 6px;
+  background-color: rgba(140, 150, 160, 0.14);
+  border-radius: 4px;
 }
 
-[data-theme="github"] .taut-editor .ProseMirror .taut-code-block {
-  border-color: #e5e9ef;
+[data-theme="github"]
+  .taut-editor
+  .ProseMirror
+  .taut-code-block:not([data-mermaid-preview="true"]) {
+  border-color: rgba(31, 35, 40, 0.08);
   border-radius: 6px;
 }
 
 [data-theme="github"] .taut-editor .ProseMirror table tbody tr:nth-child(2n) {
-  background-color: #f6f8fa;
+  background-color: #f9fafb;
 }
 
 [data-theme="github"] .taut-editor .ProseMirror th {
@@ -57,5 +60,5 @@
 
 [data-theme="github"] .taut-editor .ProseMirror blockquote:not([data-callout]) {
   border-left-width: 0.25em;
-  color: #59636e;
+  color: #5f6872;
 }

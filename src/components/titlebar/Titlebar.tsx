@@ -1,14 +1,14 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ChevronRight, FilePlus2, Menu, PanelLeft } from "lucide-react";
+import { ChevronRight, Menu } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { EditorCommandId } from "@/components/editor/editor-commands";
-import { formatShortcut } from "@/constants/shortcuts";
 import { useI18n } from "@/i18n/useI18n";
 import { isTauriRuntime, openNewWindow } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useExportHistoryStore } from "@/stores/exportHistoryStore";
 import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { buildMenuGroups, type MenuGroupKey } from "./menu-config";
 import { RecentSubmenu } from "./RecentSubmenu";
 import { WindowControls } from "./WindowControls";
@@ -28,6 +28,7 @@ export function Titlebar({
 }: TitlebarProps) {
   const platform = useEditorStore((s) => s.platform);
   const activeTabId = useEditorStore((s) => s.activeTabId);
+  const tabsCount = useEditorStore((s) => s.tabs.length);
   const filePath = useEditorStore((s) => s.filePath);
   const title = useEditorStore((s) => s.title);
   const isDirty = useEditorStore((s) => s.isDirty);
@@ -38,6 +39,7 @@ export function Titlebar({
   const toggleFocusMode = useEditorStore((s) => s.toggleFocusMode);
   const toggleTypewriterMode = useEditorStore((s) => s.toggleTypewriterMode);
   const showNotice = useEditorStore((s) => s.showNotice);
+  const workspaceName = useWorkspaceStore((s) => s.tree?.name ?? null);
 
   const sidebarOpen = useSettingsStore((s) => s.sidebarOpen);
   const toggleSidebarOpen = useSettingsStore((s) => s.toggleSidebarOpen);
@@ -112,7 +114,12 @@ export function Titlebar({
   useEffect(() => {
     if (!anyMenuOpen) return;
     const handleOutsideClick = (event: MouseEvent) => {
-      if (menubarRef.current && !menubarRef.current.contains(event.target as Node)) {
+      const target = event.target as HTMLElement | null;
+      const insideMenubar = Boolean(
+        menubarRef.current && target && menubarRef.current.contains(target),
+      );
+      const insideRecentPortal = Boolean(target?.closest?.('[data-recent-submenu-panel="true"]'));
+      if (!insideMenubar && !insideRecentPortal) {
         setOpenMenu(null);
         setCompactMenuOpen(false);
       }
@@ -258,11 +265,6 @@ export function Titlebar({
     onToggleTypewriterMode: toggleTypewriterMode,
   });
 
-  const sidebarShortcut =
-    formatShortcut("showSidebar", isMac, shortcutOverrides) || t("shortcuts.unset");
-  const newWindowShortcut =
-    formatShortcut("newWindow", isMac, shortcutOverrides) || t("shortcuts.unset");
-
   const activeCompactMenuGroup =
     menuGroups.find((g) => g.key === activeCompactGroup) ?? menuGroups[0];
 
@@ -314,19 +316,19 @@ export function Titlebar({
       ),
     );
 
+  const showCenterDocTitle = tabsCount <= 1;
+
   return (
     <header
       data-compact-titlebar={useCompactMenu ? "true" : "false"}
       className="taut-no-print relative flex h-9 shrink-0 select-none items-center justify-between border-b text-xs transition-colors"
       style={{
-        backgroundColor: useCompactMenu ? "var(--taut-bg)" : "var(--taut-bg-subtle)",
-        borderColor: useCompactMenu
-          ? "color-mix(in srgb, var(--taut-border) 42%, transparent)"
-          : "color-mix(in srgb, var(--taut-border) 72%, transparent)",
+        backgroundColor: "var(--taut-bg)",
+        borderColor: "color-mix(in srgb, var(--taut-border) 38%, transparent)",
         color: "var(--taut-text-muted)",
       }}
     >
-      {/* Left: Desktop Menu Bar (Win/Linux classic or compact) + Sidebar & New Window */}
+      {/* Left: Clean Desktop Menu Bar (Win/Linux classic or compact) */}
       <div className={`flex items-center gap-0.5 ${isMac ? "pl-20" : "pl-1.5"}`}>
         {!isMac && useCompactMenu && (
           <div ref={menubarRef} className="relative">
@@ -446,68 +448,50 @@ export function Titlebar({
             })}
           </div>
         )}
-
-        <div
-          className={`${isMac ? "" : "ml-1 border-l pl-1"} flex items-center gap-0.5`}
-          style={{ borderColor: "var(--taut-border)" }}
-        >
-          <button
-            type="button"
-            title={t("titlebar.toggleSidebar", { shortcut: sidebarShortcut })}
-            aria-label={t("titlebar.toggleSidebar", { shortcut: sidebarShortcut })}
-            aria-pressed={sidebarOpen}
-            onClick={() => void toggleSidebarOpen()}
-            style={{
-              backgroundColor: sidebarOpen ? "var(--taut-bg-hover)" : "transparent",
-              color: sidebarOpen ? "var(--taut-text)" : "var(--taut-text-muted)",
-            }}
-            className="flex h-7 w-7 items-center justify-center rounded transition-colors"
-          >
-            <PanelLeft className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            title={t("titlebar.newWindow", { shortcut: newWindowShortcut })}
-            aria-label={t("titlebar.newWindow", { shortcut: newWindowShortcut })}
-            onClick={handleNewWindow}
-            className="flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover"
-          >
-            <FilePlus2 className="h-3.5 w-3.5" />
-          </button>
-        </div>
       </div>
 
-      {/* Draggable center document title */}
+      {/* Draggable center document title (hidden when multi-tab bar already displays open docs) */}
       <div
         data-tauri-drag-region
         onDoubleClick={() => {
           if (inTauri) void getCurrentWindow().toggleMaximize();
         }}
-        className="flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 px-3 font-medium"
-        style={{ color: "var(--taut-text)" }}
+        className="flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 px-3"
+        style={{ color: showCenterDocTitle ? "var(--taut-text)" : "var(--taut-text-muted)" }}
       >
-        <span data-tauri-drag-region className="truncate">
-          {displayTitle}
-        </span>
-        {isDirty && (
-          <span
-            title={t("titlebar.unsavedChanges")}
-            className="h-1.5 w-1.5 shrink-0 rounded-full"
-            style={{ backgroundColor: "var(--taut-accent)" }}
-          />
+        {showCenterDocTitle ? (
+          <>
+            <span
+              data-tauri-drag-region
+              data-testid="titlebar-doc-title"
+              className="truncate text-[12px] font-medium opacity-85"
+            >
+              {displayTitle}
+            </span>
+            {isDirty && (
+              <span
+                title={t("titlebar.unsavedChanges")}
+                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: "var(--taut-accent)" }}
+              />
+            )}
+          </>
+        ) : (
+          workspaceName && (
+            <span
+              data-tauri-drag-region
+              data-testid="titlebar-workspace-name"
+              className="truncate text-[11.5px] font-normal opacity-50"
+            >
+              {workspaceName}
+            </span>
+          )
         )}
       </div>
 
       <WindowControls
         isMac={isMac}
         isMaximized={isMaximized}
-        focusMode={focusMode}
-        typewriterMode={typewriterMode}
-        mode={mode}
-        onToggleFocusMode={toggleFocusMode}
-        onToggleTypewriterMode={toggleTypewriterMode}
-        onToggleMode={toggleMode}
         onMinimize={() => {
           if (inTauri) void getCurrentWindow().minimize();
         }}

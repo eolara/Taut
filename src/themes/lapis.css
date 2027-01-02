@@ -68,8 +68,8 @@
   border-radius: 4px;
 }
 
-[data-theme="lapis"] .taut-editor .ProseMirror .taut-code-block {
-  border-color: #dfe7f2;
+[data-theme="lapis"] .taut-editor .ProseMirror .taut-code-block:not([data-mermaid-preview="true"]) {
+  border-color: color-mix(in srgb, #dfe7f2 75%, transparent);
   border-radius: 8px;
 }
 

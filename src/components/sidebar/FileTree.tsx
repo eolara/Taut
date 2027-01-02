@@ -718,21 +718,17 @@ export function FileTree() {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {/* Subtle top search/filter bar shared by Articles List and File Tree */}
+      {/* Quiet recessed top filter slot shared by Articles List and File Tree */}
       {!showEmptyWorkspaceLanding && (
-        <div
-          className="flex shrink-0 items-center border-b px-2 py-1.5"
-          style={{ borderColor: "color-mix(in srgb, var(--taut-border) 65%, transparent)" }}
-        >
+        <div className="flex shrink-0 items-center px-2 pt-2 pb-1">
           <div
-            className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2"
+            className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-transparent px-2 transition-colors focus-within:border-[var(--taut-border)] focus-within:bg-[var(--taut-bg)]"
             style={{
-              backgroundColor: "var(--taut-bg)",
-              borderColor: "var(--taut-border)",
+              backgroundColor: "color-mix(in srgb, var(--taut-text) 4.5%, transparent)",
             }}
           >
             <Search
-              className="h-3 w-3 shrink-0 opacity-55"
+              className="h-3 w-3 shrink-0 opacity-45"
               style={{ color: "var(--taut-text-muted)" }}
             />
             <input
@@ -752,7 +748,7 @@ export function FileTree() {
               placeholder={t("tree.filterPlaceholder")}
               aria-label={t("tree.filterPlaceholder")}
               style={{ color: "var(--taut-text)" }}
-              className="min-w-0 flex-1 bg-transparent text-[11.5px] outline-none placeholder:opacity-55"
+              className="min-w-0 flex-1 bg-transparent text-[11.5px] outline-none placeholder:opacity-50"
             />
             {isFiltering && (
               <button
@@ -760,7 +756,7 @@ export function FileTree() {
                 aria-label={t("outline.clearSearch")}
                 onClick={() => setFilterQuery("")}
                 style={{ color: "var(--taut-text-muted)" }}
-                className="flex h-4 w-4 shrink-0 items-center justify-center rounded taut-hover"
+                className="taut-hover flex h-4 w-4 shrink-0 items-center justify-center rounded"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -1136,23 +1132,25 @@ export function FileTree() {
                       height: ROW_HEIGHT,
                       paddingLeft: 8 + row.depth * 14,
                       paddingRight: 8,
-                      color: isSelected ? "var(--taut-accent)" : "var(--taut-text)",
+                      color: "var(--taut-text)",
                       backgroundColor: isSelected
-                        ? "color-mix(in srgb, var(--taut-accent) 12%, transparent)"
+                        ? "color-mix(in srgb, var(--taut-text) 7.5%, transparent)"
                         : isDropHighlight
-                          ? "color-mix(in srgb, var(--taut-accent) 16%, transparent)"
+                          ? "color-mix(in srgb, var(--taut-accent) 14%, transparent)"
                           : isFocused
-                            ? "color-mix(in srgb, var(--taut-accent) 7%, transparent)"
+                            ? "color-mix(in srgb, var(--taut-text) 5%, transparent)"
                             : undefined,
                       outline: isDropHighlight
                         ? "1px solid var(--taut-accent)"
                         : isFocused
-                          ? "1.5px solid color-mix(in srgb, var(--taut-accent) 60%, transparent)"
+                          ? "1px solid color-mix(in srgb, var(--taut-border) 85%, transparent)"
                           : undefined,
-                      outlineOffset: isDropHighlight ? "-1px" : isFocused ? "-1.5px" : undefined,
+                      outlineOffset: isDropHighlight ? "-1px" : isFocused ? "-1px" : undefined,
                     }}
                     className={`flex cursor-pointer select-none items-center gap-1.5 text-xs transition-colors ${
-                      isSelected ? "font-medium" : "taut-hover"
+                      isSelected
+                        ? "font-medium opacity-100"
+                        : "opacity-80 taut-hover hover:opacity-100"
                     }`}
                   >
                     {row.node.isDir ? (
@@ -1181,11 +1179,11 @@ export function FileTree() {
         </div>
       )}
 
-      {/* Typora-style compact bottom footer bar: workspace switcher + view/sort/file controls */}
+      {/* Compact bottom footer bar: workspace switcher + view/sort/file controls */}
       <div
-        className="relative flex h-9 shrink-0 items-center justify-between border-t px-2"
+        className="relative flex h-8 shrink-0 items-center justify-between border-t px-2"
         style={{
-          borderColor: "color-mix(in srgb, var(--taut-border) 68%, transparent)",
+          borderColor: "color-mix(in srgb, var(--taut-border) 38%, transparent)",
           backgroundColor: "var(--taut-bg-subtle)",
         }}
       >

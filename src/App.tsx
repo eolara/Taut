@@ -136,7 +136,7 @@ export function App() {
   useAutoSaveAndCloseGuard(translateRef);
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden">
+    <div className="taut-print-shell flex h-screen w-screen flex-col overflow-hidden">
       <Titlebar
         onOpenFind={() => editorRef.current?.openFind()}
         onOpenReplace={() => editorRef.current?.openReplace()}
@@ -144,7 +144,7 @@ export function App() {
         onExecuteCommand={(cmd) => void editorRef.current?.executeCommand(cmd)}
       />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="taut-print-shell flex min-h-0 flex-1 overflow-hidden">
         <Sidebar
           open={sidebarOpen}
           onSelectHeading={(heading) => editorRef.current?.scrollToHeading(heading)}
@@ -153,12 +153,14 @@ export function App() {
           }
           onSelectSearchMatch={(matchPath, line) => void handleSelectSearchMatch(matchPath, line)}
         />
-        <EditorErrorBoundary>
-          <EditorContainer ref={editorRef} />
-        </EditorErrorBoundary>
+        <div className="taut-print-shell flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <EditorErrorBoundary>
+            <EditorContainer ref={editorRef} />
+          </EditorErrorBoundary>
+          <Statusbar />
+        </div>
       </div>
 
-      <Statusbar />
       <Suspense fallback={null}>
         {settingsOpen && <LazySettingsModal />}
         {aboutOpen && <LazyAboutModal />}

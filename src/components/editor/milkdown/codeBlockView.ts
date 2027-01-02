@@ -236,6 +236,7 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     const syncModeUi = () => {
       const isMermaid = currentLang === "mermaid";
       wrapper.dataset.language = currentLang;
+      wrapper.dataset.mermaidPreview = isMermaid && !mermaidEditing ? "true" : "false";
       toggleMermaidBtn.style.display = isMermaid ? "inline-flex" : "none";
       mermaidPreview.style.display = isMermaid ? "flex" : "none";
       editorHost.style.display = !isMermaid || mermaidEditing ? "block" : "none";

@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Tooltip } from "@/components/common/Tooltip";
 import { useI18n } from "@/i18n/useI18n";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { OutlineHeading } from "@/utils/outline";
@@ -218,20 +219,16 @@ export function Outline({ onSelectHeading, onReorderSection }: OutlineProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Typora-inspired outline search + expand/collapse all bar */}
-      <div
-        className="flex shrink-0 items-center gap-1 border-b px-2 py-1.5"
-        style={{ borderColor: "color-mix(in srgb, var(--taut-border) 65%, transparent)" }}
-      >
+      {/* Quiet recessed outline search + collapse-all bar */}
+      <div className="flex shrink-0 items-center gap-1 px-2 pt-2 pb-1">
         <div
-          className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 transition-colors"
+          className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-transparent px-2 transition-colors focus-within:border-[var(--taut-border)] focus-within:bg-[var(--taut-bg)]"
           style={{
-            backgroundColor: "var(--taut-bg)",
-            borderColor: "var(--taut-border)",
+            backgroundColor: "color-mix(in srgb, var(--taut-text) 4.5%, transparent)",
           }}
         >
           <Search
-            className="h-3 w-3 shrink-0 opacity-55"
+            className="h-3 w-3 shrink-0 opacity-45"
             style={{ color: "var(--taut-text-muted)" }}
           />
           <input
@@ -244,7 +241,7 @@ export function Outline({ onSelectHeading, onReorderSection }: OutlineProps) {
             placeholder={t("outline.searchPlaceholder")}
             aria-label={t("outline.searchPlaceholder")}
             style={{ color: "var(--taut-text)" }}
-            className="min-w-0 flex-1 bg-transparent text-[11.5px] outline-none placeholder:opacity-55"
+            className="min-w-0 flex-1 bg-transparent text-[11.5px] outline-none placeholder:opacity-50"
           />
           {isFiltering && (
             <>
@@ -265,7 +262,7 @@ export function Outline({ onSelectHeading, onReorderSection }: OutlineProps) {
                   searchInputRef.current?.focus();
                 }}
                 style={{ color: "var(--taut-text-muted)" }}
-                className="flex h-4 w-4 shrink-0 items-center justify-center rounded taut-hover"
+                className="taut-hover flex h-4 w-4 shrink-0 items-center justify-center rounded"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -274,21 +271,25 @@ export function Outline({ onSelectHeading, onReorderSection }: OutlineProps) {
         </div>
 
         {collapsibleIndices.length > 0 && !isFiltering && (
-          <button
-            type="button"
-            data-testid="outline-collapse-all"
-            title={allCollapsed ? t("outline.expandAll") : t("outline.collapseAll")}
-            aria-label={allCollapsed ? t("outline.expandAll") : t("outline.collapseAll")}
-            onClick={toggleCollapseAll}
-            style={{ color: "var(--taut-text-muted)" }}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md taut-hover"
+          <Tooltip
+            label={allCollapsed ? t("outline.expandAll") : t("outline.collapseAll")}
+            placement="bottom"
           >
-            {allCollapsed ? (
-              <ChevronsUpDown className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronsDownUp className="h-3.5 w-3.5" />
-            )}
-          </button>
+            <button
+              type="button"
+              data-testid="outline-collapse-all"
+              aria-label={allCollapsed ? t("outline.expandAll") : t("outline.collapseAll")}
+              onClick={toggleCollapseAll}
+              style={{ color: "var(--taut-text-muted)" }}
+              className="taut-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-md opacity-65 hover:opacity-100"
+            >
+              {allCollapsed ? (
+                <ChevronsUpDown className="h-3.5 w-3.5" strokeWidth={1.6} />
+              ) : (
+                <ChevronsDownUp className="h-3.5 w-3.5" strokeWidth={1.6} />
+              )}
+            </button>
+          </Tooltip>
         )}
       </div>
 
@@ -366,21 +367,21 @@ export function Outline({ onSelectHeading, onReorderSection }: OutlineProps) {
                     height: ROW_HEIGHT,
                     paddingLeft: indentPx,
                     paddingRight: 6,
-                    color: isActive || isKeyboardFocus ? "var(--taut-accent)" : "var(--taut-text)",
+                    color: "var(--taut-text)",
                     backgroundColor: isKeyboardFocus
-                      ? "color-mix(in srgb, var(--taut-accent) 16%, transparent)"
+                      ? "color-mix(in srgb, var(--taut-text) 11%, transparent)"
                       : isActive
-                        ? "color-mix(in srgb, var(--taut-accent) 11%, transparent)"
+                        ? "color-mix(in srgb, var(--taut-text) 7%, transparent)"
                         : undefined,
                     borderTop: showTopLine ? "2px solid var(--taut-accent)" : undefined,
                     borderBottom: showBottomLine ? "2px solid var(--taut-accent)" : undefined,
                   }}
                   className={`flex items-center gap-0.5 rounded text-xs transition-colors ${
                     isActive || isKeyboardFocus
-                      ? "font-medium"
+                      ? "font-medium opacity-100"
                       : item.isAncestorContext
-                        ? "opacity-50 taut-hover hover:opacity-85"
-                        : "opacity-85 taut-hover hover:opacity-100"
+                        ? "opacity-45 taut-hover hover:opacity-85"
+                        : "opacity-75 taut-hover hover:opacity-100"
                   } ${isDragging ? "opacity-40" : ""}`}
                 >
                   {item.hasChildren && !isFiltering ? (

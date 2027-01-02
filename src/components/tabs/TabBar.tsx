@@ -165,8 +165,8 @@ export function TabBar() {
         }
       }}
       style={{
-        backgroundColor: "var(--taut-bg-subtle)",
-        borderColor: "var(--taut-border)",
+        backgroundColor: "color-mix(in srgb, var(--taut-bg-subtle) 65%, var(--taut-bg))",
+        borderColor: "color-mix(in srgb, var(--taut-border) 42%, transparent)",
       }}
       className="taut-no-print flex h-8 shrink-0 select-none items-end gap-0.5 overflow-x-auto border-b px-1.5"
     >
@@ -238,9 +238,9 @@ export function TabBar() {
                   : "transparent",
               borderColor:
                 isDropTarget || isContextTarget
-                  ? "var(--taut-accent)"
+                  ? "color-mix(in srgb, var(--taut-accent) 70%, transparent)"
                   : isActive
-                    ? "var(--taut-border)"
+                    ? "color-mix(in srgb, var(--taut-border) 55%, transparent)"
                     : "transparent",
               color: isActive ? "var(--taut-text)" : "var(--taut-text-muted)",
             }}
@@ -250,8 +250,10 @@ export function TabBar() {
           >
             {isActive && (
               <span
-                className="pointer-events-none absolute inset-x-0 top-0 h-[2px] rounded-t-md"
-                style={{ backgroundColor: "var(--taut-accent)" }}
+                className="pointer-events-none absolute inset-x-3 top-0 h-[1.5px] rounded-full"
+                style={{
+                  backgroundColor: "color-mix(in srgb, var(--taut-text) 52%, transparent)",
+                }}
               />
             )}
 

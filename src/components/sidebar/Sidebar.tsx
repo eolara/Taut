@@ -1,5 +1,6 @@
 import { Search } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
+import { Tooltip } from "@/components/common/Tooltip";
 import { useI18n } from "@/i18n/useI18n";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -79,7 +80,7 @@ export function Sidebar({
         width: open ? sidebarWidth : 0,
         opacity: open ? 1 : 0,
         backgroundColor: "var(--taut-bg-subtle)",
-        borderColor: "color-mix(in srgb, var(--taut-border) 68%, transparent)",
+        borderColor: "color-mix(in srgb, var(--taut-border) 42%, transparent)",
         color: "var(--taut-text-muted)",
       }}
       className={`taut-no-print relative flex shrink-0 flex-col overflow-hidden text-xs ${
@@ -88,10 +89,10 @@ export function Sidebar({
     >
       {open && (
         <>
-          {/* Typora-inspired minimalist underline header: Files | Outline + subtle Workspace Search icon */}
+          {/* Minimalist underline header: Files | Outline + subtle Workspace Search icon */}
           <div
             className="flex h-10 shrink-0 items-stretch border-b px-2"
-            style={{ borderColor: "color-mix(in srgb, var(--taut-border) 68%, transparent)" }}
+            style={{ borderColor: "color-mix(in srgb, var(--taut-border) 38%, transparent)" }}
           >
             <div className="flex min-w-0 flex-1 items-stretch">
               {(
@@ -112,15 +113,17 @@ export function Sidebar({
                       color: isActive ? "var(--taut-text)" : "var(--taut-text-muted)",
                     }}
                     className={`relative flex flex-1 items-center justify-center text-[12.5px] transition-colors ${
-                      isActive ? "font-semibold" : "font-normal opacity-80 hover:opacity-100"
+                      isActive ? "font-semibold" : "font-normal opacity-75 hover:opacity-100"
                     }`}
                   >
                     <span className="truncate">{tab.label}</span>
                     {isActive && (
                       <span
                         aria-hidden="true"
-                        className="absolute right-4 bottom-0 left-4 h-[2px] rounded-full"
-                        style={{ backgroundColor: "var(--taut-text)" }}
+                        className="absolute right-5 bottom-0 left-5 h-[1.5px] rounded-full"
+                        style={{
+                          backgroundColor: "color-mix(in srgb, var(--taut-text) 78%, transparent)",
+                        }}
                       />
                     )}
                   </button>
@@ -129,23 +132,24 @@ export function Sidebar({
             </div>
 
             <div className="flex shrink-0 items-center pl-1">
-              <button
-                type="button"
-                data-testid="sidebar-search-btn"
-                title={t("sidebar.searchWorkspaceBtn")}
-                aria-label={t("sidebar.searchWorkspaceBtn")}
-                aria-pressed={isSearchActive}
-                onClick={() => setActiveTab(isSearchActive ? "files" : "search")}
-                style={{
-                  color: isSearchActive ? "var(--taut-accent)" : "var(--taut-text-muted)",
-                  backgroundColor: isSearchActive
-                    ? "color-mix(in srgb, var(--taut-accent) 12%, transparent)"
-                    : undefined,
-                }}
-                className="flex h-7 w-7 items-center justify-center rounded-md transition-colors taut-hover"
-              >
-                <Search className="h-3.5 w-3.5" />
-              </button>
+              <Tooltip label={t("sidebar.searchWorkspaceBtn")} placement="bottom">
+                <button
+                  type="button"
+                  data-testid="sidebar-search-btn"
+                  aria-label={t("sidebar.searchWorkspaceBtn")}
+                  aria-pressed={isSearchActive}
+                  onClick={() => setActiveTab(isSearchActive ? "files" : "search")}
+                  style={{
+                    color: isSearchActive ? "var(--taut-text)" : "var(--taut-text-muted)",
+                    backgroundColor: isSearchActive
+                      ? "color-mix(in srgb, var(--taut-text) 8%, transparent)"
+                      : undefined,
+                  }}
+                  className="taut-hover flex h-7 w-7 items-center justify-center rounded-md opacity-75 transition-colors hover:opacity-100"
+                >
+                  <Search className="h-3.5 w-3.5" strokeWidth={1.6} />
+                </button>
+              </Tooltip>
             </div>
           </div>
 
