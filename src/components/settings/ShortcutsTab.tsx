@@ -256,10 +256,11 @@ export function ShortcutsTab() {
                     <div
                       role="alert"
                       data-testid="shortcut-conflict-banner"
-                      className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300"
+                      style={{ color: "var(--taut-text)" }}
+                      className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px]"
                     >
                       <span className="flex items-center gap-1.5">
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
                         <span>
                           {isShortcutCustomizable(rowConflict.conflictId)
                             ? t("shortcuts.conflictPrompt", {
@@ -279,7 +280,7 @@ export function ShortcutsTab() {
                             type="button"
                             data-testid="shortcut-conflict-replace"
                             onClick={handleConfirmReplace}
-                            className="rounded bg-amber-600 px-2 py-0.5 font-medium text-white transition-colors hover:bg-amber-700"
+                            className="taut-btn-warn rounded border px-2 py-0.5 font-medium transition-colors"
                           >
                             {t("shortcuts.replace")}
                           </button>
@@ -288,7 +289,8 @@ export function ShortcutsTab() {
                           type="button"
                           data-testid="shortcut-conflict-cancel"
                           onClick={() => setConflict(null)}
-                          className="rounded border border-amber-500/40 px-2 py-0.5 font-medium transition-colors hover:bg-amber-500/15"
+                          style={{ borderColor: "var(--taut-border)" }}
+                          className="taut-hover rounded border px-2 py-0.5 font-medium transition-colors"
                         >
                           {t("shortcuts.cancel")}
                         </button>

@@ -86,11 +86,15 @@ export function EditorBanners({
 
       {showAutoSourceBanner && (
         <div
-          style={{ color: "var(--taut-text)" }}
-          className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-blue-500/35 bg-blue-500/10 px-4 py-2 text-xs"
+          style={{
+            color: "var(--taut-text)",
+            backgroundColor: "color-mix(in srgb, var(--taut-accent) 10%, transparent)",
+            borderColor: "color-mix(in srgb, var(--taut-accent) 30%, transparent)",
+          }}
+          className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2 text-xs"
         >
           <div className="flex items-center gap-2">
-            <Code2 className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+            <Code2 className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--taut-accent)" }} />
             <span>{t("editor.largeFileAutoSource", { lines: lineCount })}</span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -116,11 +120,15 @@ export function EditorBanners({
 
       {showLargeDocPrompt && (
         <div
-          style={{ color: "var(--taut-text)" }}
-          className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-blue-500/35 bg-blue-500/10 px-4 py-2 text-xs"
+          style={{
+            color: "var(--taut-text)",
+            backgroundColor: "color-mix(in srgb, var(--taut-accent) 10%, transparent)",
+            borderColor: "color-mix(in srgb, var(--taut-accent) 30%, transparent)",
+          }}
+          className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2 text-xs"
         >
           <div className="flex items-center gap-2">
-            <Code2 className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+            <Code2 className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--taut-accent)" }} />
             <span>{t("editor.largeFileHint", { lines: lineCount })}</span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
