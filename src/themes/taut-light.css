@@ -1082,6 +1082,8 @@
 }
 
 .taut-editor .ProseMirror .taut-image-frame[data-placeholder="true"] {
+  display: inline-flex;
+  max-width: 100%;
   line-height: normal;
   margin: 0 2px;
 }
@@ -1097,8 +1099,10 @@
   align-items: center;
   gap: 3px;
   max-width: 100%;
+  min-width: 0;
   height: 30px;
   padding: 0 6px 0 8px;
+  overflow: hidden;
   border-radius: 7px;
   border: 1px solid var(--taut-border);
   background-color: var(--taut-bg-subtle);
@@ -1142,7 +1146,8 @@
 }
 
 .taut-editor .ProseMirror .taut-image-placeholder-alt {
-  min-width: 24px;
+  flex: 0 1 auto;
+  min-width: 20px;
   max-width: 140px;
   height: 22px;
   padding: 0 3px;
@@ -1154,6 +1159,8 @@
   font-size: 12px;
   outline: none;
   box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .taut-editor .ProseMirror .taut-image-placeholder-alt::placeholder {
@@ -1166,8 +1173,9 @@
 }
 
 .taut-editor .ProseMirror .taut-image-placeholder-src {
-  min-width: 168px;
-  width: clamp(168px, 28vw, 280px);
+  flex: 1 1 168px;
+  min-width: 48px;
+  width: clamp(80px, 28vw, 280px);
   max-width: 100%;
   height: 22px;
   padding: 0 7px;
@@ -1179,6 +1187,42 @@
   font-size: 12px;
   outline: none;
   box-sizing: border-box;
+}
+
+/* Keep inline image placeholder tightly bounded inside narrow table cells */
+.taut-editor .ProseMirror td .taut-image-frame[data-placeholder="true"],
+.taut-editor .ProseMirror th .taut-image-frame[data-placeholder="true"] {
+  display: flex;
+  width: 100%;
+  margin: 0;
+}
+
+.taut-editor .ProseMirror td .taut-image-placeholder,
+.taut-editor .ProseMirror th .taut-image-placeholder {
+  width: 100%;
+  padding: 0 4px;
+  gap: 2px;
+}
+
+.taut-editor .ProseMirror td .taut-image-placeholder-icon,
+.taut-editor .ProseMirror th .taut-image-placeholder-icon {
+  display: none;
+}
+
+.taut-editor .ProseMirror td .taut-image-placeholder-alt,
+.taut-editor .ProseMirror th .taut-image-placeholder-alt {
+  width: 28px;
+  min-width: 16px;
+  max-width: 48px;
+  padding: 0 2px;
+}
+
+.taut-editor .ProseMirror td .taut-image-placeholder-src,
+.taut-editor .ProseMirror th .taut-image-placeholder-src {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 36px;
+  padding: 0 5px;
 }
 
 .taut-editor .ProseMirror .taut-image-placeholder-src::placeholder {

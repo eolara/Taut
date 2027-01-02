@@ -99,6 +99,19 @@ export function QuickOpenModal() {
     inputRef.current?.focus();
   }, [quickOpenOpen]);
 
+  useEffect(() => {
+    if (!quickOpenOpen) return;
+    const onWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeQuickOpen();
+      }
+    };
+    window.addEventListener("keydown", onWindowKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", onWindowKeyDown, { capture: true });
+  }, [closeQuickOpen, quickOpenOpen]);
+
   const candidates = useMemo<QuickOpenCandidate[]>(() => {
     const items: QuickOpenCandidate[] = [];
     const seenFiles = new Set<string>();

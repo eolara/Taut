@@ -1904,7 +1904,8 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(placeholder).toBeVisible();
     await expect(srcInput).toBeFocused();
 
-    // Enter a valid inline SVG data URI and press Enter -> turns immediately into rendered image
+    // Wait >500ms (real human typing cadence), enter SVG data URI + Enter -> single Ctrl+Z undoes completely
+    await page.waitForTimeout(650);
     const sampleSvgDataUri =
       "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32'%3E%3Crect width='64' height='32' fill='%232563eb'/%3E%3C/svg%3E";
     await srcInput.fill(sampleSvgDataUri);
@@ -1912,15 +1913,42 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(placeholder).toHaveCount(0);
     await expect(editor.locator("img.taut-image").first()).toBeVisible();
 
-    // 2. Ctrl+Shift+I opens inline placeholder, and Escape removes it cleanly without orphan `![]()`
+    await page.keyboard.press("Control+z");
+    await expect(editor.locator("img.taut-image")).toHaveCount(0);
+    await expect(placeholder).toHaveCount(0);
+
+    // 2. Typing `![]()` directly in WYSIWYG triggers inline image placeholder and auto-focuses src input
+    await page.keyboard.type("![]()");
+    await expect(placeholder).toBeVisible();
+    await expect(srcInput).toBeFocused();
+    await srcInput.fill(sampleSvgDataUri);
+    await srcInput.press("Enter");
+    await expect(placeholder).toHaveCount(0);
+    await expect(editor.locator("img.taut-image")).toHaveCount(1);
+
+    // 3. Ctrl+Shift+I -> Ctrl+F (Find bar) and Ctrl+E (QuickOpen) keep focus inside their own inputs & single Escape closes
     await page.keyboard.press("Enter");
     await page.keyboard.press("Control+Shift+I");
     await expect(placeholder).toBeVisible();
-    await expect(srcInput).toBeFocused();
-    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+f");
     await expect(placeholder).toHaveCount(0);
+    const findInput = page.locator('input[type="text"]').first();
+    await expect(findInput).toBeFocused();
+    await page.keyboard.press("Escape");
 
-    // 3. Clicking the browse button accepts a local image file and renders it inline
+    await editor.click();
+    await page.keyboard.press("Control+Shift+I");
+    await expect(placeholder).toBeVisible();
+    await page.keyboard.press("Control+e");
+    await expect(placeholder).toHaveCount(0);
+    const quickOpenDialog = page.getByRole("dialog");
+    await expect(quickOpenDialog).toBeVisible();
+    await expect(quickOpenDialog.locator("input").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(quickOpenDialog).toHaveCount(0);
+
+    // 4. Clicking the browse button accepts a local image file and renders it inline
+    await editor.click();
     await page.keyboard.press("Control+Shift+I");
     await expect(placeholder).toBeVisible();
     const [fileChooser] = await Promise.all([
@@ -1931,7 +1959,29 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(placeholder).toHaveCount(0);
     await expect(editor.locator("img.taut-image")).toHaveCount(2);
 
-    // 4. Switch to Source Mode: verify no orphan `![]()` and Ctrl+Shift+I puts caret inside `()`
+    // 5. Narrow 760x640 3-column table cell: inline image placeholder stays strictly within its cell bounds
+    await page.setViewportSize({ width: 760, height: 640 });
+    await loadMarkdownViaSourceMode(
+      page,
+      ["| Col A | Col B | Col C |", "| --- | --- | --- |", "|  | B1 | C1 |"].join("\n"),
+    );
+    const firstDataCell = editor.locator("tbody td").first();
+    await firstDataCell.click();
+    await page.keyboard.press("Control+Shift+I");
+    await expect(placeholder).toBeVisible();
+
+    const cellBox = await firstDataCell.boundingBox();
+    const pillBox = await placeholder.boundingBox();
+    const browseBox = await page.getByTestId("inline-image-browse-btn").boundingBox();
+    expect(cellBox).not.toBeNull();
+    expect(pillBox).not.toBeNull();
+    expect(browseBox).not.toBeNull();
+    expect(pillBox!.x + pillBox!.width).toBeLessThanOrEqual(cellBox!.x + cellBox!.width + 1);
+    expect(browseBox!.x + browseBox!.width).toBeLessThanOrEqual(pillBox!.x + pillBox!.width + 1);
+    await page.keyboard.press("Escape");
+    await expect(placeholder).toHaveCount(0);
+
+    // 6. Switch to Source Mode: verify no orphan `![]()` and Ctrl+Shift+I puts caret inside `()`
     await page.keyboard.press("Control+/");
     const cmContent = page.locator(".cm-content");
     await expect(cmContent).toBeVisible();

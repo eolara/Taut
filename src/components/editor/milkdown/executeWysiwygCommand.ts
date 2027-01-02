@@ -384,7 +384,7 @@ export async function executeWysiwygCommand(
         const alt = (payload?.alt ?? "").trim() || selectedText;
         const imageType = imageSchema.type(ctx);
         const node = imageType.create({ src: "", alt, title: "" });
-        const tr = view.state.tr.replaceSelectionWith(node, false);
+        const tr = view.state.tr.replaceSelectionWith(node, false).setMeta("addToHistory", false);
         const insertedPos = Math.max(0, tr.selection.from - node.nodeSize);
         view.dispatch(tr.scrollIntoView());
 

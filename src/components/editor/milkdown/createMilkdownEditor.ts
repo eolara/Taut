@@ -18,7 +18,7 @@ import { editorErgonomicsPlugin } from "./ergonomicsPlugin";
 import { focusBlockPlugin } from "./focusBlockPlugin";
 import { frontmatterPlugins } from "./frontmatter";
 import { highlightPlugins } from "./highlightPlugin";
-import { createImageProxyPlugin } from "./imageNodeView";
+import { createImageProxyPlugin, emptyImageInputPlugin } from "./imageNodeView";
 import { createImagePastePlugin } from "./imagePastePlugin";
 import { imeSafePlugin } from "./imeSafeRules";
 import { inlineRevealPlugin } from "./inlineRevealPlugin";
@@ -172,6 +172,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     .use(searchHighlightPlugin)
     .use(editorErgonomicsPlugin)
     .use(smartPastePlugin)
+    .use(emptyImageInputPlugin)
     .use(autoPairPlugin)
     .use(imeSafePlugin)
     .use(inlineRevealPlugin)

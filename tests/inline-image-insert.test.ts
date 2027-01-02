@@ -79,6 +79,9 @@ describe("Inline image placeholder & local file picker", () => {
       expect(browseBtn).toBeTruthy();
       expect(document.activeElement).toBe(srcInput);
 
+      // Wait past ProseMirror history's default 500ms newGroupDelay to verify true single-step undo
+      await new Promise((resolve) => setTimeout(resolve, 600));
+
       altInput!.value = "Demo Logo";
       srcInput!.value = "https://example.com/logo.png";
       srcInput!.dispatchEvent(
@@ -92,9 +95,69 @@ describe("Inline image placeholder & local file picker", () => {
       expect(img?.alt).toBe("Demo Logo");
       expect(editor.action(getMarkdown())).toContain("![Demo Logo](https://example.com/logo.png)");
 
-      // Undo reverts back cleanly
+      // Single-step undo reverts directly back to pre-placeholder text (NOT an empty placeholder)
       expect(undo(view.state, view.dispatch)).toBe(true);
+      expect(root.querySelector('[data-testid="inline-image-placeholder"]')).toBeNull();
       expect(editor.action(getMarkdown())).not.toContain("https://example.com/logo.png");
+      expect(editor.action(getMarkdown())).not.toContain("![]()");
+    } finally {
+      await dispose();
+    }
+  });
+
+  it("never steals focus from an external input (Find bar / QuickOpen) when focus leaves the inline placeholder", async () => {
+    const { root, editor, view, dispose } = await mountEditor("Intro ");
+    const externalInput = document.createElement("input");
+    document.body.appendChild(externalInput);
+    try {
+      const endPos = view.state.doc.content.size - 1;
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, endPos)));
+      await executeWysiwygCommand(editor, "format.image");
+
+      const placeholder = root.querySelector<HTMLElement>(
+        '[data-testid="inline-image-placeholder"]',
+      );
+      const srcInput = root.querySelector<HTMLInputElement>(
+        '[data-testid="inline-image-src-input"]',
+      );
+      expect(placeholder).toBeTruthy();
+      expect(document.activeElement).toBe(srcInput);
+
+      // Focus moves intentionally to an external input (e.g. Find bar or QuickOpenModal)
+      externalInput.focus();
+      placeholder!.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+
+      await vi.waitFor(() => {
+        expect(root.querySelector('[data-testid="inline-image-placeholder"]')).toBeNull();
+      });
+      expect(document.activeElement).toBe(externalInput);
+    } finally {
+      externalInput.remove();
+      await dispose();
+    }
+  });
+
+  it("triggers inline image placeholder when typing ![]() or ![alt]() directly in WYSIWYG (with or without auto-paired ')')", async () => {
+    const { root, view, dispose } = await mountEditor("");
+    try {
+      // Insert raw plain text simulating auto-paired `![Diagram]()` with caret before closing `)`
+      view.dispatch(view.state.tr.insertText("![Diagram]()", 1));
+      const beforeClosePos = 1 + "![Diagram](".length;
+      view.dispatch(
+        view.state.tr.setSelection(TextSelection.create(view.state.doc, beforeClosePos)),
+      );
+      const handled = view.someProp("handleTextInput", (f) =>
+        f(view, beforeClosePos, beforeClosePos, ")", () => view.state.tr),
+      );
+      expect(handled).toBe(true);
+      const placeholder = root.querySelector<HTMLElement>(
+        '[data-testid="inline-image-placeholder"]',
+      );
+      const altInput = root.querySelector<HTMLInputElement>(
+        '[data-testid="inline-image-alt-input"]',
+      );
+      expect(placeholder).toBeTruthy();
+      expect(altInput?.value).toBe("Diagram");
     } finally {
       await dispose();
     }

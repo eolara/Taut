@@ -1,7 +1,8 @@
-import { nodeViewCtx, SchemaReady } from "@milkdown/kit/core";
+import { nodeViewCtx, prosePluginsCtx, SchemaReady } from "@milkdown/kit/core";
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
+import { closeHistory } from "@milkdown/kit/prose/history";
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
-import { TextSelection } from "@milkdown/kit/prose/state";
+import { Plugin, PluginKey, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView, NodeView, NodeViewConstructor } from "@milkdown/kit/prose/view";
 import { translate } from "@/i18n";
 import {
@@ -14,9 +15,12 @@ import {
 import { isTauriRuntime, pickLocalImageFile } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { isImeComposing } from "./imeSafeRules";
 import { inferImageExtension } from "./imagePastePlugin";
 
 export const FOCUS_INLINE_IMAGE_EVENT = "taut:focus-inline-image";
+const emptyImageInputKey = new PluginKey("taut-empty-image-input");
+const EMPTY_IMAGE_BEFORE_RE = /!\[([^\]]*)\]\($/;
 const MAX_WEB_PREVIEW_DATA_URL_BYTES = 2 * 1024 * 1024;
 
 const IMAGE_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>`;
@@ -159,7 +163,7 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
         srcInput.setSelectionRange(len, len);
       };
 
-      const commitImage = (rawSrc: string, rawAlt: string) => {
+      const commitImage = (rawSrc: string, rawAlt: string, restoreFocus = true) => {
         if (destroyed || view.isDestroyed) return;
         const trimmedSrc = rawSrc.trim();
         if (!trimmedSrc) return;
@@ -169,18 +173,63 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
         if (!nodeAtPos || nodeAtPos.type.name !== "image") return;
 
         clearTransientTimers();
-        const tr = view.state.tr.setNodeMarkup(pos, undefined, {
+        const nextAlt = rawAlt.trim();
+        const wasInteractive = createdInteractively;
+        const savedRestoreText = restoreTextOnCancel;
+        const imageType = view.state.schema.nodes.image;
+
+        if (wasInteractive && imageType) {
+          // Restore pre-placeholder document silently (`addToHistory: false`) and then insert the
+          // finalized image in a single closed history step so one Ctrl+Z cleanly undoes it even
+          // after > 500ms spent typing a URL or choosing a local file.
+          const restoreTr = savedRestoreText
+            ? view.state.tr
+                .replaceWith(
+                  pos,
+                  pos + nodeAtPos.nodeSize,
+                  view.state.schema.text(savedRestoreText),
+                )
+                .setMeta("addToHistory", false)
+            : view.state.tr.delete(pos, pos + nodeAtPos.nodeSize).setMeta("addToHistory", false);
+          view.dispatch(restoreTr);
+
+          if (view.isDestroyed) return;
+          const replaceTo = Math.min(pos + savedRestoreText.length, view.state.doc.content.size);
+          const finalNode = imageType.create({
+            ...nodeAtPos.attrs,
+            src: trimmedSrc,
+            alt: nextAlt,
+          });
+          let commitTr = closeHistory(view.state.tr).replaceWith(pos, replaceTo, finalNode);
+          if (restoreFocus) {
+            const afterPos = Math.min(pos + finalNode.nodeSize, commitTr.doc.content.size);
+            commitTr = commitTr
+              .setSelection(TextSelection.near(commitTr.doc.resolve(afterPos)))
+              .scrollIntoView();
+          }
+          view.dispatch(commitTr);
+          if (restoreFocus) {
+            view.focus();
+          }
+          return;
+        }
+
+        let tr = view.state.tr.setNodeMarkup(pos, undefined, {
           ...nodeAtPos.attrs,
           src: trimmedSrc,
-          alt: rawAlt.trim(),
+          alt: nextAlt,
         });
-        const afterPos = Math.min(pos + nodeAtPos.nodeSize, tr.doc.content.size);
-        tr.setSelection(TextSelection.near(tr.doc.resolve(afterPos)));
-        view.dispatch(tr.scrollIntoView());
-        view.focus();
+        if (restoreFocus) {
+          const afterPos = Math.min(pos + nodeAtPos.nodeSize, tr.doc.content.size);
+          tr = tr.setSelection(TextSelection.near(tr.doc.resolve(afterPos))).scrollIntoView();
+        }
+        view.dispatch(tr);
+        if (restoreFocus) {
+          view.focus();
+        }
       };
 
-      const cancelPlaceholder = () => {
+      const cancelPlaceholder = (restoreFocus = true) => {
         if (destroyed || view.isDestroyed) return;
         const pos = getPos();
         if (typeof pos !== "number") return;
@@ -193,15 +242,24 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
         if (restoreTextOnCancel) {
           const textNode = view.state.schema.text(restoreTextOnCancel);
           tr = tr.replaceWith(pos, pos + nodeAtPos.nodeSize, textNode);
-          const endPos = Math.min(pos + restoreTextOnCancel.length, tr.doc.content.size);
-          tr = tr.setSelection(TextSelection.create(tr.doc, endPos));
+          if (restoreFocus) {
+            const endPos = Math.min(pos + restoreTextOnCancel.length, tr.doc.content.size);
+            tr = tr.setSelection(TextSelection.create(tr.doc, endPos)).scrollIntoView();
+          }
         } else {
           tr = tr.delete(pos, pos + nodeAtPos.nodeSize);
-          const safePos = Math.max(0, Math.min(pos, tr.doc.content.size));
-          tr = tr.setSelection(TextSelection.near(tr.doc.resolve(safePos)));
+          if (restoreFocus) {
+            const safePos = Math.max(0, Math.min(pos, tr.doc.content.size));
+            tr = tr.setSelection(TextSelection.near(tr.doc.resolve(safePos))).scrollIntoView();
+          }
         }
-        view.dispatch(tr.scrollIntoView());
-        view.focus();
+        if (createdInteractively) {
+          tr.setMeta("addToHistory", false);
+        }
+        view.dispatch(tr);
+        if (restoreFocus) {
+          view.focus();
+        }
       };
 
       const importPickedBytes = async (
@@ -487,10 +545,12 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
             const active = document.activeElement;
             if (active && placeholderEl.contains(active)) return;
             const draftSrc = srcInput?.value.trim() ?? "";
+            // Never call view.focus() from focusout — focus may have intentionally moved to
+            // Find & Replace, QuickOpenModal, SettingsModal, or another input control.
             if (draftSrc) {
-              commitImage(draftSrc, altInput?.value ?? "");
+              commitImage(draftSrc, altInput?.value ?? "", false);
             } else if (createdInteractively) {
-              cancelPlaceholder();
+              cancelPlaceholder(false);
             }
           }, 0);
         });
@@ -724,3 +784,66 @@ export function createImageProxyPlugin(options: ImageProxyOptions): MilkdownPlug
     ctx.update(nodeViewCtx, (prev) => [...prev.filter(([id]) => id !== "image"), entry]);
   };
 }
+
+/**
+ * Converts typing `![]()` or `![alt]()` directly in WYSIWYG into an inline empty-src
+ * image placeholder (works seamlessly whether `autoPairSymbols` is enabled or disabled).
+ * Must be registered before `autoPairPlugin` so closing `)` is intercepted before auto-skip.
+ */
+export const emptyImageInputPlugin: MilkdownPlugin = (ctx) => async () => {
+  await ctx.wait(SchemaReady);
+  const plugin = new Plugin({
+    key: emptyImageInputKey,
+    props: {
+      handleTextInput(view, from, to, text) {
+        if (text !== ")" || from !== to || isImeComposing(view)) {
+          return false;
+        }
+        const { state } = view;
+        const { $from } = state.selection;
+        if ($from.parent.type.spec.code) {
+          return false;
+        }
+        const inlineCodeMark = state.schema.marks.inlineCode;
+        if (inlineCodeMark && inlineCodeMark.isInSet($from.marks())) {
+          return false;
+        }
+        const imageType = state.schema.nodes.image;
+        if (!imageType) {
+          return false;
+        }
+
+        const textBefore = $from.parent.textBetween(0, $from.parentOffset, "\n", "\uFFFC");
+        const match = EMPTY_IMAGE_BEFORE_RE.exec(textBefore);
+        if (!match) {
+          return false;
+        }
+
+        const alt = match[1] ?? "";
+        const replaceFrom = from - match[0].length;
+        // Consume an auto-paired trailing `)` right after the caret if present.
+        const charAfter =
+          to < state.doc.content.size
+            ? state.doc.textBetween(to, Math.min(to + 1, state.doc.content.size))
+            : "";
+        const replaceTo = charAfter === ")" ? to + 1 : to;
+
+        const node = imageType.create({ src: "", alt, title: "" });
+        const tr = state.tr
+          .replaceWith(replaceFrom, replaceTo, node)
+          .setMeta("addToHistory", false)
+          .scrollIntoView();
+        view.dispatch(tr);
+
+        const dom = view.nodeDOM(replaceFrom);
+        if (dom instanceof HTMLElement) {
+          dom.dispatchEvent(
+            new CustomEvent(FOCUS_INLINE_IMAGE_EVENT, { detail: { restoreTextOnCancel: "" } }),
+          );
+        }
+        return true;
+      },
+    },
+  });
+  ctx.update(prosePluginsCtx, (prev) => [...prev, plugin]);
+};

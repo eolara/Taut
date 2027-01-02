@@ -688,7 +688,10 @@ pub async fn scan_unused_images(
     .map_err(|e| format!("Image scan task failed: {e}"))?
 }
 
-fn read_picked_image_file_inner(path: &Path) -> Result<PickedImageFile, String> {
+fn read_picked_image_file_with_limit(
+    path: &Path,
+    max_bytes: usize,
+) -> Result<PickedImageFile, String> {
     let raw_ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -702,7 +705,7 @@ fn read_picked_image_file_inner(path: &Path) -> Result<PickedImageFile, String> 
     if meta.len() == 0 {
         return Err("Selected image file is empty".to_string());
     }
-    if meta.len() > MAX_IMAGE_BYTES as u64 {
+    if meta.len() > max_bytes as u64 {
         return Err(format!(
             "Image is too large ({:.1} MB). Maximum supported image size is {} MB.",
             meta.len() as f64 / (1024.0 * 1024.0),
@@ -714,7 +717,7 @@ fn read_picked_image_file_inner(path: &Path) -> Result<PickedImageFile, String> 
     if bytes.is_empty() {
         return Err("Selected image file is empty".to_string());
     }
-    if bytes.len() > MAX_IMAGE_BYTES {
+    if bytes.len() > max_bytes {
         return Err(format!(
             "Image is too large ({:.1} MB). Maximum supported image size is {} MB.",
             bytes.len() as f64 / (1024.0 * 1024.0),
@@ -734,6 +737,10 @@ fn read_picked_image_file_inner(path: &Path) -> Result<PickedImageFile, String> 
         ext: safe_ext.to_string(),
         suggested_alt,
     })
+}
+
+fn read_picked_image_file_inner(path: &Path) -> Result<PickedImageFile, String> {
+    read_picked_image_file_with_limit(path, MAX_IMAGE_BYTES)
 }
 
 #[tauri::command]
@@ -1378,5 +1385,11 @@ mod tests {
         let no_ext = dir.path().join("README");
         fs::write(&no_ext, b"hello").expect("write no ext");
         assert!(read_picked_image_file_inner(&no_ext).is_err());
+
+        // Enforce max_bytes cap cleanly without needing a 20 MB fixture on disk
+        let oversized = dir.path().join("large.png");
+        fs::write(&oversized, vec![0x89u8; 256]).expect("write oversized png");
+        let err = read_picked_image_file_with_limit(&oversized, 128).unwrap_err();
+        assert!(err.contains("too large"));
     }
 }
