@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatShortcut, type ShortcutId } from "@/constants/shortcuts";
+import { useAnyModalOpen } from "@/hooks/useAnyModalOpen";
 import { useI18n } from "@/i18n/useI18n";
 import {
   closeTabsByScopeWithGuard,
@@ -44,6 +45,7 @@ export function TabBar() {
   const reorderTabs = useEditorStore((s) => s.reorderTabs);
   const showNotice = useEditorStore((s) => s.showNotice);
   const shortcutOverrides = useSettingsStore((s) => s.shortcutOverrides);
+  const anyModalOpen = useAnyModalOpen();
   const { t } = useI18n();
 
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -117,6 +119,21 @@ export function TabBar() {
     };
   }, [closeMenu, contextMenu]);
 
+  useEffect(() => {
+    if (anyModalOpen) {
+      closeMenu();
+    }
+  }, [anyModalOpen, closeMenu]);
+
+  useEffect(() => {
+    const container = tablistRef.current;
+    if (!container || !activeTabId) return;
+    const activeEl = Array.from(container.querySelectorAll<HTMLElement>("[data-tab-id]")).find(
+      (el) => el.dataset.tabId === activeTabId,
+    );
+    activeEl?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeTabId, tabs.length]);
+
   // Stay completely hidden when only a single document is open to preserve minimalist chrome.
   if (tabs.length <= 1) {
     return null;
@@ -149,157 +166,169 @@ export function TabBar() {
 
   return (
     <div
-      ref={tablistRef}
-      role="tablist"
-      aria-label={t("tabs.ariaLabel")}
-      onContextMenu={(e) => {
-        if (e.target === e.currentTarget) {
-          e.preventDefault();
-        }
-      }}
-      onWheel={(e) => {
-        const container = tablistRef.current;
-        if (!container || container.scrollWidth <= container.clientWidth) return;
-        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-          container.scrollLeft += e.deltaY;
-        }
-      }}
       style={{
         backgroundColor: "color-mix(in srgb, var(--taut-bg-subtle) 65%, var(--taut-bg))",
         borderColor: "color-mix(in srgb, var(--taut-border) 42%, transparent)",
       }}
-      className="taut-no-print flex h-8 shrink-0 select-none items-end gap-0.5 overflow-x-auto border-b px-1.5"
+      className="taut-no-print flex h-8 shrink-0 select-none items-end border-b"
     >
-      {tabs.map((tab) => {
-        const isActive = tab.id === activeTabId;
-        const isDropTarget = dropTargetId === tab.id && draggingId !== tab.id;
-        const isContextTarget = contextTab?.id === tab.id;
-        const label = tab.title ?? t("app.untitled");
+      <div
+        ref={tablistRef}
+        role="tablist"
+        aria-label={t("tabs.ariaLabel")}
+        onContextMenu={(e) => {
+          if (e.target === e.currentTarget) {
+            e.preventDefault();
+          }
+        }}
+        onWheel={(e) => {
+          const container = tablistRef.current;
+          if (!container || container.scrollWidth <= container.clientWidth) return;
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            container.scrollLeft += e.deltaY;
+          }
+        }}
+        className="taut-tab-scroll flex h-full min-w-0 flex-1 items-end gap-0.5 overflow-x-auto px-1.5"
+      >
+        {tabs.map((tab) => {
+          const isActive = tab.id === activeTabId;
+          const isDropTarget = dropTargetId === tab.id && draggingId !== tab.id;
+          const isContextTarget = contextTab?.id === tab.id;
+          const label = tab.title ?? t("app.untitled");
 
-        return (
-          <div
-            key={tab.id}
-            role="tab"
-            aria-selected={isActive}
-            data-tab-id={tab.id}
-            draggable
-            title={tab.filePath ?? label}
-            onDragStart={(e) => {
-              closeMenu();
-              setDraggingId(tab.id);
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData("text/plain", tab.id);
-            }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              if (draggingId && draggingId !== tab.id) {
-                setDropTargetId(tab.id);
-              }
-            }}
-            onDragLeave={() => {
-              if (dropTargetId === tab.id) setDropTargetId(null);
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              const fromId = draggingId ?? e.dataTransfer.getData("text/plain");
-              if (fromId && fromId !== tab.id) {
-                reorderTabs(fromId, tab.id);
-              }
-              setDraggingId(null);
-              setDropTargetId(null);
-            }}
-            onDragEnd={() => {
-              setDraggingId(null);
-              setDropTargetId(null);
-            }}
-            onClick={() => switchTab(tab.id)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              const rect = e.currentTarget.getBoundingClientRect();
-              setContextMenu({
-                tabId: tab.id,
-                x: e.clientX,
-                y: Math.max(e.clientY, rect.bottom + 3),
-              });
-            }}
-            onAuxClick={(e) => {
-              if (e.button === 1) {
-                e.preventDefault();
+          return (
+            <div
+              key={tab.id}
+              role="tab"
+              aria-selected={isActive}
+              data-tab-id={tab.id}
+              draggable
+              title={tab.filePath ?? label}
+              onDragStart={(e) => {
                 closeMenu();
-                void closeTabWithGuard(tab.id, t);
-              }
-            }}
-            style={{
-              backgroundColor: isActive
-                ? "var(--taut-bg)"
-                : isContextTarget
-                  ? "var(--taut-bg-hover)"
-                  : "transparent",
-              borderColor:
-                isDropTarget || isContextTarget
-                  ? "color-mix(in srgb, var(--taut-accent) 70%, transparent)"
-                  : isActive
-                    ? "color-mix(in srgb, var(--taut-border) 55%, transparent)"
-                    : "transparent",
-              color: isActive ? "var(--taut-text)" : "var(--taut-text-muted)",
-            }}
-            className={`group relative flex h-7 max-w-48 min-w-24 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-xs transition-colors ${
-              isActive ? "font-medium" : "taut-hover"
-            }`}
-          >
-            {isActive && (
-              <span
-                className="pointer-events-none absolute inset-x-3 top-0 h-[1.5px] rounded-full"
-                style={{
-                  backgroundColor: "color-mix(in srgb, var(--taut-text) 52%, transparent)",
-                }}
-              />
-            )}
-
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-
-            {tab.isDirty && (
-              <span
-                title={t("titlebar.unsavedChanges")}
-                className="h-1.5 w-1.5 shrink-0 rounded-full group-hover:hidden"
-                style={{ backgroundColor: "var(--taut-accent)" }}
-              />
-            )}
-
-            <button
-              type="button"
-              title={t("tabs.closeTab")}
-              aria-label={t("tabs.closeTab")}
-              onClick={(e) => {
-                e.stopPropagation();
-                closeMenu();
-                void closeTabWithGuard(tab.id, t);
+                setDraggingId(tab.id);
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", tab.id);
               }}
-              className={`taut-hover flex h-4 w-4 shrink-0 items-center justify-center rounded transition-opacity ${
-                tab.isDirty
-                  ? "hidden group-hover:flex"
-                  : isActive
-                    ? "opacity-60 hover:opacity-100"
-                    : "opacity-0 group-hover:opacity-70 hover:!opacity-100"
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (draggingId && draggingId !== tab.id) {
+                  setDropTargetId(tab.id);
+                }
+              }}
+              onDragLeave={() => {
+                if (dropTargetId === tab.id) setDropTargetId(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const fromId = draggingId ?? e.dataTransfer.getData("text/plain");
+                if (fromId && fromId !== tab.id) {
+                  reorderTabs(fromId, tab.id);
+                }
+                setDraggingId(null);
+                setDropTargetId(null);
+              }}
+              onDragEnd={() => {
+                setDraggingId(null);
+                setDropTargetId(null);
+              }}
+              onClick={() => switchTab(tab.id)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const rect = e.currentTarget.getBoundingClientRect();
+                setContextMenu({
+                  tabId: tab.id,
+                  x: e.clientX,
+                  y: Math.max(e.clientY, rect.bottom + 3),
+                });
+              }}
+              onAuxClick={(e) => {
+                if (e.button === 1) {
+                  e.preventDefault();
+                  closeMenu();
+                  void closeTabWithGuard(tab.id, t);
+                }
+              }}
+              style={{
+                backgroundColor: isActive
+                  ? "var(--taut-bg)"
+                  : isContextTarget
+                    ? "var(--taut-bg-hover)"
+                    : "transparent",
+                borderColor:
+                  isDropTarget || isContextTarget
+                    ? "color-mix(in srgb, var(--taut-accent) 70%, transparent)"
+                    : isActive
+                      ? "color-mix(in srgb, var(--taut-border) 55%, transparent)"
+                      : "transparent",
+                color: isActive ? "var(--taut-text)" : "var(--taut-text-muted)",
+              }}
+              className={`group relative flex h-7 max-w-48 min-w-24 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-xs transition-colors ${
+                isActive ? "font-medium" : "taut-hover"
               }`}
             >
-              <X className="h-3 w-3" />
-            </button>
-          </div>
-        );
-      })}
+              {isActive && (
+                <span
+                  className="pointer-events-none absolute inset-x-3 top-0 h-[1.5px] rounded-full"
+                  style={{
+                    backgroundColor: "color-mix(in srgb, var(--taut-text) 52%, transparent)",
+                  }}
+                />
+              )}
 
-      <button
-        type="button"
-        title={t("tabs.newTab")}
-        aria-label={t("tabs.newTab")}
-        onClick={openNewTab}
-        style={{ color: "var(--taut-text-muted)" }}
-        className="taut-hover mb-0.5 ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded transition-colors"
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+
+              {tab.isDirty && (
+                <span
+                  title={t("titlebar.unsavedChanges")}
+                  className="h-1.5 w-1.5 shrink-0 rounded-full group-hover:hidden"
+                  style={{ backgroundColor: "var(--taut-accent)" }}
+                />
+              )}
+
+              <button
+                type="button"
+                title={t("tabs.closeTab")}
+                aria-label={t("tabs.closeTab")}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeMenu();
+                  void closeTabWithGuard(tab.id, t);
+                }}
+                className={`taut-hover flex h-4 w-4 shrink-0 items-center justify-center rounded transition-opacity ${
+                  tab.isDirty
+                    ? "hidden group-hover:flex"
+                    : isActive
+                      ? "opacity-60 hover:opacity-100"
+                      : "opacity-0 group-hover:opacity-70 hover:!opacity-100"
+                }`}
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      <div
+        style={{
+          borderColor: "color-mix(in srgb, var(--taut-border) 35%, transparent)",
+        }}
+        className="flex h-full shrink-0 items-center border-l px-1"
       >
-        <Plus className="h-3.5 w-3.5" />
-      </button>
+        <button
+          type="button"
+          title={t("tabs.newTab")}
+          aria-label={t("tabs.newTab")}
+          data-testid="tab-new-button"
+          onClick={openNewTab}
+          style={{ color: "var(--taut-text-muted)" }}
+          className="taut-hover flex h-6 w-6 items-center justify-center rounded transition-colors"
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </button>
+      </div>
 
       {contextTab && (
         <div

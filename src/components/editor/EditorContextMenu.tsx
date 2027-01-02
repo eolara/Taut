@@ -125,15 +125,22 @@ export function EditorContextMenu({
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
         onClose();
       }
     };
+    const handleDismiss = () => onClose();
 
     window.addEventListener("mousedown", handleMouseDown);
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
+    window.addEventListener("resize", handleDismiss);
+    window.addEventListener("blur", handleDismiss);
     return () => {
       window.removeEventListener("mousedown", handleMouseDown);
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleKeyDown, { capture: true });
+      window.removeEventListener("resize", handleDismiss);
+      window.removeEventListener("blur", handleDismiss);
     };
   }, [onClose, position]);
 

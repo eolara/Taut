@@ -256,4 +256,34 @@ describe("Core interactive UI components", () => {
     expect(useSettingsStore.getState().shortcutOverrides).toEqual({});
     expect(h4Btn.textContent).toBe("Ctrl+4");
   });
+
+  it("EditorContextMenu dismisses on blur, resize, and capture-phase Escape without leaking to bubble listeners", () => {
+    const onClose = vi.fn();
+    const onExecute = vi.fn();
+    const bubbleSpy = vi.fn();
+    window.addEventListener("keydown", bubbleSpy);
+
+    try {
+      render(
+        <EditorContextMenu
+          position={{ x: 100, y: 100 }}
+          modKey="Ctrl"
+          onClose={onClose}
+          onExecute={onExecute}
+        />,
+      );
+
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(bubbleSpy).not.toHaveBeenCalled();
+
+      fireEvent(window, new Event("blur"));
+      expect(onClose).toHaveBeenCalledTimes(2);
+
+      fireEvent(window, new Event("resize"));
+      expect(onClose).toHaveBeenCalledTimes(3);
+    } finally {
+      window.removeEventListener("keydown", bubbleSpy);
+    }
+  });
 });

@@ -191,4 +191,46 @@ describe("TabBar VS Code-style context menu & guarded batch closing", () => {
     expect(useEditorStore.getState().tabs.map((t) => t.title)).toEqual(["keep.md"]);
     expect(useEditorStore.getState().activeTabId).toBe(keepTab.id);
   });
+
+  it("pins the new-tab button outside the scrollable tablist, scrolls active tab into view, and dismisses menu when a modal opens", async () => {
+    const scrollIntoViewMock = vi.fn();
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollIntoViewMock;
+
+    try {
+      openSampleTabs(["one.md", "two.md", "three.md"]);
+      render(<TabBar />);
+
+      const tablist = screen.getByRole("tablist");
+      const newTabBtn = screen.getByTestId("tab-new-button");
+      expect(tablist.contains(newTabBtn)).toBe(false);
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+
+      // Switching tabs scrolls the newly active tab into view
+      scrollIntoViewMock.mockClear();
+      act(() => {
+        useEditorStore.getState().switchTab(useEditorStore.getState().tabs[0].id);
+      });
+      await waitFor(() => {
+        expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+      });
+
+      // Opening a global modal dismisses any open tab context menu
+      const tabs = screen.getAllByRole("tab");
+      fireEvent.contextMenu(tabs[0], { clientX: 60, clientY: 20 });
+      expect(screen.getByTestId("tab-context-menu")).toBeTruthy();
+
+      act(() => {
+        useSettingsStore.getState().openSettings();
+      });
+      await waitFor(() => {
+        expect(screen.queryByTestId("tab-context-menu")).toBeNull();
+      });
+      act(() => {
+        useSettingsStore.getState().closeSettings();
+      });
+    } finally {
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
 });

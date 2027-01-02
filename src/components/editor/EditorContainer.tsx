@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { TabBar } from "@/components/tabs/TabBar";
+import { useAnyModalOpen } from "@/hooks/useAnyModalOpen";
 import { useI18n } from "@/i18n/useI18n";
 import {
   handlePastedImagePersistence,
@@ -82,6 +83,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const setActiveHeadingIndex = useWorkspaceStore((s) => s.setActiveHeadingIndex);
 
     const { t } = useI18n();
+    const anyModalOpen = useAnyModalOpen();
 
     const wysiwygScrollRef = useRef<HTMLDivElement | null>(null);
     const wysiwygRef = useRef<WysiwygEditorHandle | null>(null);
@@ -109,6 +111,16 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const [rootAssetToken, setRootAssetToken] = useState<string | null>(null);
 
     const typoraRootUrl = useMemo(() => extractTyporaRootUrl(content), [content]);
+
+    useEffect(() => {
+      if (anyModalOpen || insertDialog !== null || findOpen) {
+        setContextMenu(null);
+      }
+    }, [anyModalOpen, findOpen, insertDialog]);
+
+    useEffect(() => {
+      setContextMenu(null);
+    }, [activeTabId, documentVersion, mode]);
 
     useEffect(() => {
       if (!filePath || !typoraRootUrl) {

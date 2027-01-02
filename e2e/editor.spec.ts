@@ -1786,4 +1786,67 @@ test.describe("Taut core editor E2E regressions", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("28. Floating menus dismiss when modals open, and 10-tab narrow viewport keeps active tab scrolled in view with pinned + button", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.setViewportSize({ width: 760, height: 640 });
+    await page.goto("/");
+    const editor = page.locator(".ProseMirror");
+    await expect(editor).toBeVisible();
+
+    // 1. Editor context menu dismisses immediately when Ctrl+, opens Settings modal
+    await editor.click({ button: "right", position: { x: 180, y: 120 } });
+    await expect(page.locator('[role="menu"]').first()).toBeVisible();
+    await page.keyboard.press("Control+,");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.locator('[role="menu"]')).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // 2. Titlebar dropdown menu also dismisses cleanly when Ctrl+, opens Settings modal
+    const fileMenuBtn = page.locator("header button", { hasText: /^(文件|File)$/ }).first();
+    await fileMenuBtn.click();
+    await expect(
+      page.locator("header [role='menu'], [data-recent-submenu-panel]").first(),
+    ).toBeVisible();
+    await page.keyboard.press("Control+,");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.locator("header [role='menu']")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // 3. Create 10 tabs in narrow 760x640 viewport: active tab stays fully visible & + button stays pinned inside viewport
+    await page.keyboard.press("Control+n");
+    const tablist = page.getByRole("tablist");
+    await expect(tablist).toBeVisible();
+    const newTabBtn = page.getByTestId("tab-new-button");
+    await expect(newTabBtn).toBeVisible();
+
+    for (let i = 2; i < 10; i++) {
+      await newTabBtn.click();
+    }
+    const allTabs = page.getByRole("tab");
+    await expect(allTabs).toHaveCount(10);
+
+    const activeTab = page.locator('[role="tab"][aria-selected="true"]');
+    await expect(activeTab).toBeVisible();
+
+    await expect
+      .poll(async () => {
+        const listBox = await tablist.boundingBox();
+        const activeBox = await activeTab.boundingBox();
+        const plusBox = await newTabBtn.boundingBox();
+        if (!listBox || !activeBox || !plusBox) return false;
+        const activeFullyInsideList =
+          activeBox.x >= listBox.x - 1 &&
+          activeBox.x + activeBox.width <= listBox.x + listBox.width + 1;
+        const plusPinnedInsideViewport = plusBox.x >= 0 && plusBox.x + plusBox.width <= 760;
+        return activeFullyInsideList && plusPinnedInsideViewport;
+      })
+      .toBe(true);
+
+    expect(errors).toEqual([]);
+  });
 });

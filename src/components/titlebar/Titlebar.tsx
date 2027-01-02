@@ -1,7 +1,8 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ChevronRight, Menu } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { EditorCommandId } from "@/components/editor/editor-commands";
+import { useAnyModalOpen } from "@/hooks/useAnyModalOpen";
 import { useI18n } from "@/i18n/useI18n";
 import { isTauriRuntime, openNewWindow } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
@@ -110,6 +111,19 @@ export function Titlebar({
   }, [inTauri, isMac]);
 
   const anyMenuOpen = Boolean(openMenu) || compactMenuOpen;
+  const anyModalOpen = useAnyModalOpen();
+
+  const closeAllMenus = useCallback(() => {
+    setRecentSubmenuOpen(false);
+    setOpenMenu(null);
+    setCompactMenuOpen(false);
+  }, []);
+
+  useEffect(() => {
+    if (anyModalOpen) {
+      closeAllMenus();
+    }
+  }, [anyModalOpen, closeAllMenus]);
 
   useEffect(() => {
     if (!anyMenuOpen) return;
@@ -120,23 +134,27 @@ export function Titlebar({
       );
       const insideRecentPortal = Boolean(target?.closest?.('[data-recent-submenu-panel="true"]'));
       if (!insideMenubar && !insideRecentPortal) {
-        setOpenMenu(null);
-        setCompactMenuOpen(false);
+        closeAllMenus();
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setOpenMenu(null);
-        setCompactMenuOpen(false);
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeAllMenus();
       }
     };
     window.addEventListener("mousedown", handleOutsideClick);
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
+    window.addEventListener("resize", closeAllMenus);
+    window.addEventListener("blur", closeAllMenus);
     return () => {
       window.removeEventListener("mousedown", handleOutsideClick);
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleKeyDown, { capture: true });
+      window.removeEventListener("resize", closeAllMenus);
+      window.removeEventListener("blur", closeAllMenus);
     };
-  }, [anyMenuOpen]);
+  }, [anyMenuOpen, closeAllMenus]);
 
   useEffect(() => {
     if (openMenu === "file" || (compactMenuOpen && activeCompactGroup === "file")) {
@@ -145,12 +163,6 @@ export function Titlebar({
       setRecentSubmenuOpen(false);
     }
   }, [activeCompactGroup, compactMenuOpen, openMenu, refreshRecent]);
-
-  const closeAllMenus = () => {
-    setRecentSubmenuOpen(false);
-    setOpenMenu(null);
-    setCompactMenuOpen(false);
-  };
 
   const handleNewWindow = () => {
     closeAllMenus();
