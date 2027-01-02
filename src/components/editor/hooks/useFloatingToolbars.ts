@@ -879,6 +879,7 @@ export function useFloatingToolbars({
       if (!editor) return;
 
       let liveRange = range;
+      let liveQuery: string | null = null;
       try {
         const view = editor.ctx.get(editorViewCtx);
         const { selection } = view.state;
@@ -897,12 +898,16 @@ export function useFloatingToolbars({
               from: selection.from - liveMatch.triggerLength,
               to: selection.from,
             };
+            liveQuery = liveMatch.query;
           }
         }
 
         // For modal-backed insertions (/table, /link, /image), defer deleting `/query` until
         // the user confirms the dialog so pressing Esc leaves the original text intact.
         if (onExecuteCommandRef.current && MODAL_SLASH_COMMANDS.has(commandId)) {
+          if (liveQuery !== null) {
+            dismissedSlashKeyRef.current = `${liveRange.from}:${liveQuery}`;
+          }
           onExecuteCommandRef.current(commandId, { pendingDeleteRange: liveRange });
           return;
         }

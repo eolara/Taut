@@ -760,7 +760,13 @@ pub fn extract_article_title_and_excerpt(head_text: &str, file_name: &str) -> (S
             continue;
         }
 
-        let without_prefix = trimmed.trim_start_matches(['>', '-', '+', '*', ' ']).trim();
+        let without_list_marker = trimmed.trim_start_matches(['>', '-', '+', '*', ' ']).trim();
+        let without_prefix = without_list_marker
+            .strip_prefix("[ ]")
+            .or_else(|| without_list_marker.strip_prefix("[x]"))
+            .or_else(|| without_list_marker.strip_prefix("[X]"))
+            .map(str::trim_start)
+            .unwrap_or(without_list_marker);
         let plain = strip_inline_markdown_for_excerpt(without_prefix);
         if !plain.is_empty() {
             excerpt_len += plain.chars().count() + 1;
@@ -1108,7 +1114,7 @@ mod tests {
         .expect("write fm doc");
         fs::write(
             dir.path().join("guide.md"),
-            "# Quick Start\n\n[TOC]\n\n## 1. Overview\n\nFirst paragraph explaining Taut.\n",
+            "# Quick Start\n\n[TOC]\n\n## 1. Overview\n\n- [ ] Pending task\n- [x] Done task\n\nFirst paragraph explaining Taut.\n",
         )
         .expect("write guide");
 
@@ -1132,7 +1138,11 @@ mod tests {
             .expect("guide article");
         assert_eq!(guide.title, "Quick Start");
         assert!(guide.excerpt.contains("1. Overview"));
+        assert!(guide.excerpt.contains("Pending task"));
+        assert!(guide.excerpt.contains("Done task"));
         assert!(guide.excerpt.contains("First paragraph"));
+        assert!(!guide.excerpt.contains("[ ]"));
+        assert!(!guide.excerpt.contains("[x]"));
         assert!(!guide.excerpt.contains("[TOC]"));
         assert!(!guide.excerpt.contains("##"));
 

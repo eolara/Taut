@@ -7,7 +7,12 @@ import {
 } from "@milkdown/kit/core";
 import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
-import { codeBlockSchema, commonmark, inlineCodeAttr } from "@milkdown/kit/preset/commonmark";
+import {
+  codeBlockSchema,
+  commonmark,
+  inlineCodeAttr,
+  listItemSchema,
+} from "@milkdown/kit/preset/commonmark";
 import { gfm, taskCheckboxPlugin } from "@milkdown/kit/preset/gfm";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type { Platform } from "@/services/asset-url";
@@ -86,6 +91,35 @@ const codeBlockMetaPlugin = codeBlockSchema.extendSchema((prev) => (ctx) => {
   };
 });
 
+/**
+ * Keeps newly typed and indented list items tight (`spread: false`) by default
+ * so nesting `- item` -> `Tab` -> `sub-item` does not serialize spurious blank lines,
+ * while preserving `spread: true` on existing loose lists parsed from disk.
+ */
+const tightListItemPlugin = listItemSchema.extendSchema((prev) => (ctx) => {
+  const base = prev(ctx);
+  return {
+    ...base,
+    attrs: {
+      ...base.attrs,
+      spread: {
+        default: false,
+        validate: "boolean",
+      },
+    },
+    parseMarkdown: {
+      ...base.parseMarkdown,
+      runner: (state, node, type) => {
+        const normalizedNode = {
+          ...node,
+          spread: Boolean((node as { spread?: boolean }).spread),
+        };
+        base.parseMarkdown.runner(state, normalizedNode, type);
+      },
+    },
+  };
+});
+
 export interface CreateMilkdownEditorOptions {
   root: HTMLElement;
   defaultValue: string;
@@ -123,6 +157,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     })
     .use(commonmark)
     .use(codeBlockMetaPlugin)
+    .use(tightListItemPlugin)
     .use(gfm)
     .use(taskCheckboxPlugin)
     .use(history)

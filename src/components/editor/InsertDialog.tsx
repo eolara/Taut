@@ -44,7 +44,7 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
     firstInputRef.current?.select();
   }, [kind]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!kind) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {

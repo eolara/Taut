@@ -7,8 +7,10 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import {
   BLOCK_COPY_EVENT,
   BLOCK_DELETE_EVENT,
+  CODE_BLOCK_FOCUS_EVENT,
   createBlockCopyButton,
   deleteBlockNode,
+  exitBlockNode,
   setCopyButtonState,
 } from "./blockNodeUtils";
 import {
@@ -51,6 +53,10 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
 
     let cmHandle: Awaited<ReturnType<typeof createEmbeddedCodeMirror>> | null = null;
     let cmMounting = false;
+    let fallbackTextarea: HTMLTextAreaElement | null = null;
+    let pendingFocusEdge: "start" | "end" | null = null;
+    let userLeftFallback = false;
+    let focusRafId: number | null = null;
 
     const tr = (key: Parameters<typeof translate>[1]) =>
       translate(useSettingsStore.getState().locale, key);
@@ -81,6 +87,13 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       if (typeof pos === "number") {
         deleteBlockNode(view, pos, currentNode.nodeSize);
       }
+    };
+
+    const exitSelf = (direction: "before" | "after"): boolean => {
+      if (destroyed) return false;
+      const pos = getPos();
+      if (typeof pos !== "number") return false;
+      return exitBlockNode(view, pos, currentNode.nodeSize, direction);
     };
 
     const copySelf = () => {
@@ -179,13 +192,142 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       cmHandle.setSearchHighlights(ranges);
     };
 
+    const clearPendingFocusRaf = () => {
+      if (focusRafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(focusRafId);
+        focusRafId = null;
+      }
+    };
+
+    const focusBlockAt = (edge: "start" | "end") => {
+      if (destroyed) return;
+      if (currentLang === "mermaid" && !mermaidEditing) {
+        mermaidEditing = true;
+        syncModeUi();
+      }
+      if (cmHandle) {
+        cmHandle.focusAt(edge);
+        return;
+      }
+
+      // While CodeMirror 6 mounts asynchronously (~10-80ms on cold load), immediately focus
+      // a styled temporary textarea so fast typing (e.g. ```ts + Enter + code) never drops a key.
+      pendingFocusEdge = edge;
+      userLeftFallback = false;
+      if (!fallbackTextarea) {
+        const ta = document.createElement("textarea");
+        ta.className = "taut-code-block-fallback taut-code-block-fallback-input";
+        ta.setAttribute("spellcheck", "false");
+        ta.value = currentNode.textContent;
+        ta.rows = Math.max(1, ta.value.split("\n").length);
+
+        ta.addEventListener("input", () => {
+          const val = ta.value;
+          ta.rows = Math.max(1, val.split("\n").length);
+          commitCodeToDoc(val);
+          if (currentLang === "mermaid") {
+            renderMermaid(val);
+          }
+        });
+
+        ta.addEventListener("blur", () => {
+          userLeftFallback = true;
+          pendingFocusEdge = null;
+          clearPendingFocusRaf();
+        });
+
+        ta.addEventListener("keydown", (e) => {
+          if (e.isComposing) return;
+          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+            e.preventDefault();
+            e.stopPropagation();
+            exitSelf("after");
+            return;
+          }
+          if (
+            e.key === "Backspace" &&
+            !e.ctrlKey &&
+            !e.metaKey &&
+            !e.altKey &&
+            !e.shiftKey &&
+            ta.value.length === 0
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+            deleteSelf();
+            return;
+          }
+          if (
+            e.key === "ArrowUp" &&
+            !e.ctrlKey &&
+            !e.metaKey &&
+            !e.altKey &&
+            !e.shiftKey &&
+            ta.selectionStart === ta.selectionEnd &&
+            !ta.value.slice(0, ta.selectionStart).includes("\n")
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+            exitSelf("before");
+            return;
+          }
+          if (
+            e.key === "ArrowDown" &&
+            !e.ctrlKey &&
+            !e.metaKey &&
+            !e.altKey &&
+            !e.shiftKey &&
+            ta.selectionStart === ta.selectionEnd &&
+            !ta.value.slice(ta.selectionEnd).includes("\n")
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+            exitSelf("after");
+          }
+        });
+
+        fallbackPre.replaceWith(ta);
+        fallbackTextarea = ta;
+      }
+
+      const focusNow = () => {
+        if (destroyed || !fallbackTextarea || userLeftFallback) return;
+        if (!document.contains(fallbackTextarea)) return;
+        fallbackTextarea.focus();
+        const caretPos = edge === "end" ? fallbackTextarea.value.length : 0;
+        fallbackTextarea.setSelectionRange(caretPos, caretPos);
+      };
+
+      focusNow();
+      queueMicrotask(focusNow);
+      clearPendingFocusRaf();
+      if (typeof requestAnimationFrame === "function") {
+        focusRafId = requestAnimationFrame(() => {
+          focusRafId = null;
+          if (
+            !userLeftFallback &&
+            fallbackTextarea &&
+            document.activeElement !== fallbackTextarea
+          ) {
+            focusNow();
+          }
+        });
+      }
+      ensureCodeMirrorMounted();
+    };
+
+    fallbackPre.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      focusBlockAt("end");
+    });
+
     const ensureCodeMirrorMounted = () => {
       if (cmHandle || cmMounting || destroyed) return;
       cmMounting = true;
 
       void createEmbeddedCodeMirror({
         parent: editorHost,
-        initialCode: currentNode.textContent,
+        initialCode: fallbackTextarea ? fallbackTextarea.value : currentNode.textContent,
         language: currentLang,
         onChange: (nextCode) => {
           commitCodeToDoc(nextCode);
@@ -193,6 +335,8 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
             renderMermaid(nextCode);
           }
         },
+        onExitBefore: () => exitSelf("before"),
+        onExitAfter: () => exitSelf("after"),
       })
         .then((handle) => {
           cmMounting = false;
@@ -200,9 +344,33 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
             handle.destroy();
             return;
           }
-          fallbackPre.remove();
+          clearPendingFocusRaf();
+          let handoffTarget: "start" | "end" | number | null =
+            !userLeftFallback && pendingFocusEdge ? pendingFocusEdge : null;
+
+          if (fallbackTextarea) {
+            const buffered = fallbackTextarea.value;
+            const caret = fallbackTextarea.selectionStart ?? buffered.length;
+            const wasFocused = document.activeElement === fallbackTextarea;
+            fallbackTextarea.remove();
+            fallbackTextarea = null;
+            if (buffered !== handle.view.state.doc.toString()) {
+              handle.setCode(buffered);
+              commitCodeToDoc(buffered);
+            }
+            if (wasFocused) {
+              handoffTarget = caret;
+            }
+          } else {
+            fallbackPre.remove();
+          }
+
           cmHandle = handle;
+          pendingFocusEdge = null;
           syncSearchHighlights();
+          if (handoffTarget !== null) {
+            handle.focusAt(handoffTarget);
+          }
         })
         .catch(() => {
           cmMounting = false;
@@ -436,6 +604,7 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       if (!mermaidEditing) {
         mermaidEditing = true;
         syncModeUi();
+        focusBlockAt("end");
       }
     });
 
@@ -462,6 +631,10 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
 
     wrapper.addEventListener(BLOCK_DELETE_EVENT, deleteSelf);
     wrapper.addEventListener(BLOCK_COPY_EVENT, copySelf);
+    wrapper.addEventListener(CODE_BLOCK_FOCUS_EVENT, (event) => {
+      const custom = event as CustomEvent<{ edge?: "start" | "end" }>;
+      focusBlockAt(custom.detail?.edge === "end" ? "end" : "start");
+    });
     view.dom.addEventListener(SEARCH_HIGHLIGHT_CHANGED_EVENT, syncSearchHighlights);
 
     const handleThemeChange = () => {
@@ -477,6 +650,20 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     });
 
     syncModeUi();
+
+    // Auto-focus newly created empty code blocks (e.g. ```ts + Enter, /code, Ctrl+Shift+K)
+    // only when the editor selection actually resides in this block, never on passive doc load.
+    const startedEmpty = initialNode.textContent.length === 0;
+    if (startedEmpty) {
+      const pos = getPos();
+      const selectionInsideSelf =
+        typeof pos === "number" &&
+        view.state.selection.from >= pos &&
+        view.state.selection.to <= pos + initialNode.nodeSize;
+      if (selectionInsideSelf && (view.hasFocus() || document.activeElement === view.dom)) {
+        focusBlockAt("start");
+      }
+    }
 
     return {
       dom: wrapper,
@@ -499,6 +686,11 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
         if (cmHandle) {
           cmHandle.setCode(updatedNode.textContent);
           syncSearchHighlights();
+        } else if (fallbackTextarea) {
+          if (document.activeElement !== fallbackTextarea) {
+            fallbackTextarea.value = updatedNode.textContent;
+            fallbackTextarea.rows = Math.max(1, fallbackTextarea.value.split("\n").length);
+          }
         } else {
           fallbackPre.textContent = updatedNode.textContent;
         }
@@ -509,10 +701,12 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       },
       destroy() {
         destroyed = true;
+        clearPendingFocusRaf();
         if (copyResetTimer !== null) {
           window.clearTimeout(copyResetTimer);
           copyResetTimer = null;
         }
+        fallbackTextarea = null;
         view.dom.removeEventListener(SEARCH_HIGHLIGHT_CHANGED_EVENT, syncSearchHighlights);
         window.removeEventListener("taut:theme-changed", handleThemeChange);
         unsubLocale();

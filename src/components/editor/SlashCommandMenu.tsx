@@ -140,6 +140,7 @@ export function SlashCommandMenu({ state, onSelect, onClose }: SlashCommandMenuP
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
 
       if (event.key === "Escape") {
         event.preventDefault();

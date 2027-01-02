@@ -1674,4 +1674,95 @@ test.describe("Taut core editor E2E regressions", () => {
     await page.evaluate(() => document.documentElement.classList.remove("taut-exporting-pdf"));
     expect(errors).toEqual([]);
   });
+
+  test("27. Keyboard writing flow: code block auto-focus & buffering, code/table/math boundary exits, heading Backspace, and tight nested lists", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    // Start from a completely clean empty document
+    await loadMarkdownViaSourceMode(page, "");
+    const editor = page.locator(".ProseMirror");
+    await editor.click();
+
+    // 1. Heading start-of-line Backspace converts heading back to normal paragraph
+    await page.keyboard.type("# Heading Check");
+    await expect(editor.locator("h1")).toHaveCount(1);
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Backspace");
+    await expect(editor.locator("h1")).toHaveCount(0);
+    await expect(editor).toContainText("Heading Check");
+
+    // 2. Typing ```ts + Enter auto-focuses the code block immediately without swallowing keys
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("```ts");
+    await page.keyboard.press("Enter");
+    // Type immediately right after Enter with zero manual click or wait
+    await page.keyboard.type("const score = 100;");
+    await expect(editor.locator(".taut-code-block").first()).toContainText("const score = 100;");
+
+    // 3. Pressing ArrowDown at the end of a document-tail code block escapes into a new paragraph below
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.type("AfterCodeBlock");
+    await expect(editor.locator("p").filter({ hasText: "AfterCodeBlock" })).toBeVisible();
+
+    // 4. Pressing Ctrl+Enter inside a math block commits preview and escapes into a paragraph below
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("$$ ");
+    await page.keyboard.type("a^2 + b^2 = c^2");
+    await page.keyboard.press("Control+Enter");
+    await page.keyboard.type("AfterMathBlock");
+    await expect(editor.locator(".taut-math-block .katex").first()).toBeVisible();
+    await expect(editor.locator("p").filter({ hasText: "AfterMathBlock" })).toBeVisible();
+
+    // 5. ArrowDown at the final row of a document-tail table escapes into a fresh paragraph below
+    await page.keyboard.press("Enter");
+    await loadMarkdownViaSourceMode(
+      page,
+      [
+        "# Flow Verified",
+        "",
+        "- Level 1",
+        "  - Level 2",
+        "- Back to 1",
+        "",
+        "```ts",
+        "const score = 100;",
+        "```",
+        "",
+        "| Col A | Col B |",
+        "| --- | --- |",
+        "| 1 | 2 |",
+      ].join("\n"),
+    );
+
+    // Verify nested list visual bullet hierarchy (ul ul -> circle)
+    const nestedBulletType = await editor
+      .locator("ul ul")
+      .first()
+      .evaluate((el) => window.getComputedStyle(el).listStyleType);
+    expect(nestedBulletType).toBe("circle");
+
+    // Click last table cell ("2") and press ArrowDown to escape below the table
+    const lastCell = editor.locator("td").last();
+    await lastCell.click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.type("AfterTableParagraph");
+    await expect(editor.locator("p").filter({ hasText: "AfterTableParagraph" })).toBeVisible();
+
+    // Switch to Source Mode and verify tight nested list + preserved code + escaped paragraph
+    await page.keyboard.press("Control+/");
+    const cmContent = page.locator(".cm-content");
+    await expect(cmContent).toContainText("const score = 100;");
+    await expect(cmContent).toContainText("AfterTableParagraph");
+    const rawSource = await cmContent.innerText();
+    expect(rawSource).not.toContain("- Level 1\n\n");
+    await page.keyboard.press("Control+/");
+
+    expect(errors).toEqual([]);
+  });
 });

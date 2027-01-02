@@ -16,8 +16,11 @@ import {
   TableMap,
 } from "@milkdown/kit/prose/tables";
 import type { EditorView } from "@milkdown/kit/prose/view";
+import { focusCodeBlockAtPos } from "./blockNodeUtils";
 import {
   deleteTableRowSafely,
+  handleTableArrowDown,
+  handleTableArrowUp,
   insertTableRowBelowAndFocus,
   moveTableColumn,
   moveTableRow,
@@ -159,12 +162,86 @@ export const handleTableTabPrev: Command = (state, dispatch) => {
   return goToNextCell(-1)(state, dispatch);
 };
 
+/**
+ * Synchronously updates ProseMirror selection to offset 0 when pressing `Home` on the first visual
+ * line of a textblock so debounced plugins (like Milkdown's heading-id sync) can never snap the
+ * caret back to the end of the line before a subsequent `Backspace`.
+ */
+export const handleHomeOnFirstVisualLine: Command = (state, dispatch, view) => {
+  if (!view || !state.selection.empty) return false;
+  const { $from } = state.selection;
+  if (!$from.parent.isTextblock || $from.parentOffset === 0) return false;
+  if (!view.endOfTextblock("up")) return false;
+  const startPos = $from.start();
+  dispatch?.(state.tr.setSelection(TextSelection.create(state.doc, startPos)).scrollIntoView());
+  return true;
+};
+
+/**
+ * Converts a heading smoothly back to a normal paragraph when pressing `Backspace`
+ * with a collapsed caret at offset 0 of the heading.
+ */
+export const handleHeadingStartBackspace: Command = (state, dispatch) => {
+  const { selection } = state;
+  if (!selection.empty) return false;
+  const { $from } = selection;
+  if ($from.parent.type.name !== "heading" || $from.parentOffset !== 0) {
+    return false;
+  }
+  const paragraphType = state.schema.nodes.paragraph;
+  if (!paragraphType) return false;
+  const headingPos = $from.before($from.depth);
+  const tr = state.tr.setNodeMarkup(headingPos, paragraphType, null);
+  dispatch?.(tr.scrollIntoView());
+  return true;
+};
+
+function handleArrowIntoAdjacentCodeBlock(direction: "down" | "up"): Command {
+  return (state, _dispatch, view) => {
+    if (!view || !state.selection.empty || isInTable(state)) return false;
+    const { $from } = state.selection;
+    if (!$from.parent.isTextblock || $from.depth < 1) return false;
+
+    const atEdge = direction === "down" ? view.endOfTextblock("down") : view.endOfTextblock("up");
+    if (!atEdge) return false;
+
+    const parentDepth = $from.depth - 1;
+    const parentNode = $from.node(parentDepth);
+    const currentIndex = $from.index(parentDepth);
+    const targetIndex = direction === "down" ? currentIndex + 1 : currentIndex - 1;
+    if (targetIndex < 0 || targetIndex >= parentNode.childCount) return false;
+
+    const targetNode = parentNode.child(targetIndex);
+    if (targetNode.type.name !== "code_block") return false;
+
+    const targetPos =
+      direction === "down"
+        ? $from.after($from.depth)
+        : $from.before($from.depth) - targetNode.nodeSize;
+    return focusCodeBlockAtPos(view, targetPos, direction === "down" ? "start" : "end");
+  };
+}
+
+const handleArrowDownErgonomics: Command = (state, dispatch, view) => {
+  if (handleTableArrowDown(state, dispatch, view)) return true;
+  return handleArrowIntoAdjacentCodeBlock("down")(state, dispatch, view);
+};
+
+const handleArrowUpErgonomics: Command = (state, dispatch, view) => {
+  if (handleTableArrowUp(state, dispatch, view)) return true;
+  return handleArrowIntoAdjacentCodeBlock("up")(state, dispatch, view);
+};
+
 export const editorErgonomicsPlugin: MilkdownPlugin = (ctx) => async () => {
   await ctx.wait(SchemaReady);
-  // Allow preset keymaps to register, then prepend high-priority table Tab & Alt+Arrow handlers.
+  // Allow preset keymaps to register, then prepend high-priority ergonomics handlers.
   await Promise.resolve();
 
   const ergKeymap = keymap({
+    Home: handleHomeOnFirstVisualLine,
+    Backspace: handleHeadingStartBackspace,
+    ArrowDown: handleArrowDownErgonomics,
+    ArrowUp: handleArrowUpErgonomics,
     Tab: handleTableTabNext,
     "Shift-Tab": handleTableTabPrev,
     "Mod-Enter": insertTableRowBelowAndFocus,

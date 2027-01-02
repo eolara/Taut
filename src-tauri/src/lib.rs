@@ -95,6 +95,78 @@ fn enqueue_and_emit_files(app: &tauri::AppHandle, paths: Vec<String>) {
     }
 }
 
+#[cfg(any(target_os = "windows", test))]
+fn is_nsis_install_dir(dir: &Path) -> bool {
+    dir.join("uninstall.exe").is_file()
+}
+
+/// Formats an NSIS `/D=<dir>` command-line argument for in-app updates.
+///
+/// NSIS requires `/D=` to be the very last argument, unquoted even when the path
+/// contains spaces, and pointing to an absolute local directory.
+#[cfg(any(target_os = "windows", test))]
+fn format_windows_nsis_install_dir_arg(dir: &str) -> Option<String> {
+    if dir.is_empty() || dir != dir.trim() {
+        return None;
+    }
+
+    let without_verbatim = dir.strip_prefix(r"\\?\").unwrap_or(dir);
+    if without_verbatim.is_empty() || without_verbatim != without_verbatim.trim() {
+        return None;
+    }
+
+    // Reject quotes, forward slashes, and control characters that could break NSIS `/D=` parsing.
+    if without_verbatim
+        .chars()
+        .any(|ch| ch == '"' || ch == '/' || ch.is_control())
+    {
+        return None;
+    }
+
+    // Require a local Windows drive path (e.g. `D:\Apps\Taut`), excluding UNC paths and bare drive roots (`D:\`).
+    let bytes = without_verbatim.as_bytes();
+    if bytes.len() < 4 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' || bytes[2] != b'\\' {
+        return None;
+    }
+
+    let normalized = without_verbatim.trim_end_matches('\\');
+    if normalized.len() < 4 {
+        return None;
+    }
+
+    Some(format!("/D={normalized}"))
+}
+
+#[cfg(target_os = "windows")]
+fn resolve_windows_nsis_install_dir_arg_from_exe(exe_path: &Path) -> Option<String> {
+    let install_dir = exe_path.parent()?;
+    if !is_nsis_install_dir(install_dir) {
+        return None;
+    }
+    let dir_str = install_dir.to_str()?;
+    format_windows_nsis_install_dir_arg(dir_str)
+}
+
+#[cfg(desktop)]
+fn build_updater_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry, tauri_plugin_updater::Config> {
+    #[cfg(target_os = "windows")]
+    {
+        let mut builder = tauri_plugin_updater::Builder::new();
+        if let Ok(exe_path) = std::env::current_exe() {
+            if let Some(install_dir_arg) = resolve_windows_nsis_install_dir_arg_from_exe(&exe_path)
+            {
+                builder = builder.installer_arg(install_dir_arg);
+            }
+        }
+        builder.build()
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        tauri_plugin_updater::Builder::new().build()
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app_state = AppState::new();
@@ -132,7 +204,7 @@ pub fn run() {
                 let _ = win.set_focus();
             }
         }))
-        .plugin(tauri_plugin_updater::Builder::new().build());
+        .plugin(build_updater_plugin());
 
     let app = builder
         .plugin(migration::init())
@@ -234,4 +306,84 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn make_temp_test_dir(prefix: &str) -> std::path::PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("taut_{prefix}_{}_{}", std::process::id(), nanos));
+        fs::create_dir_all(&dir).expect("create temp test dir");
+        dir
+    }
+
+    #[test]
+    fn formats_windows_nsis_install_dir_arg_safely() {
+        assert_eq!(
+            format_windows_nsis_install_dir_arg(r"D:\Apps\Taut"),
+            Some(r"/D=D:\Apps\Taut".to_string())
+        );
+        assert_eq!(
+            format_windows_nsis_install_dir_arg(r"E:\My Apps\Taut\"),
+            Some(r"/D=E:\My Apps\Taut".to_string())
+        );
+        assert_eq!(
+            format_windows_nsis_install_dir_arg(r"\\?\D:\Apps\Taut"),
+            Some(r"/D=D:\Apps\Taut".to_string())
+        );
+
+        // Reject bare drive root, UNC paths, quotes, forward slashes, or blank/padded paths.
+        assert_eq!(format_windows_nsis_install_dir_arg(r"D:\"), None);
+        assert_eq!(
+            format_windows_nsis_install_dir_arg(r"\\?\UNC\server\share\Taut"),
+            None
+        );
+        assert_eq!(
+            format_windows_nsis_install_dir_arg(r"\\server\share\Taut"),
+            None
+        );
+        assert_eq!(
+            format_windows_nsis_install_dir_arg(r#"D:\Apps\"Taut""#),
+            None
+        );
+        assert_eq!(format_windows_nsis_install_dir_arg("D:/Apps/Taut"), None);
+        assert_eq!(
+            format_windows_nsis_install_dir_arg("  D:\\Apps\\Taut"),
+            None
+        );
+        assert_eq!(format_windows_nsis_install_dir_arg(""), None);
+    }
+
+    #[test]
+    fn detects_nsis_install_dir_only_when_uninstaller_exists() {
+        let dir = make_temp_test_dir("nsis_detect");
+        assert!(!is_nsis_install_dir(&dir));
+
+        let uninstaller = dir.join("uninstall.exe");
+        fs::write(&uninstaller, b"stub").expect("write stub uninstaller");
+        assert!(is_nsis_install_dir(&dir));
+
+        #[cfg(target_os = "windows")]
+        {
+            let exe = dir.join("taut.exe");
+            let arg = resolve_windows_nsis_install_dir_arg_from_exe(&exe);
+            assert_eq!(
+                arg,
+                Some(format!(
+                    "/D={}",
+                    dir.to_string_lossy().trim_end_matches('\\')
+                ))
+            );
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

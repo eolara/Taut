@@ -430,9 +430,22 @@
   padding-left: 1.5rem;
 }
 
+.taut-editor .ProseMirror ul ul {
+  list-style-type: circle;
+}
+
+.taut-editor .ProseMirror ul ul ul {
+  list-style-type: square;
+}
+
 .taut-editor .ProseMirror ol {
   list-style-type: decimal;
   padding-left: 1.5rem;
+}
+
+.taut-editor .ProseMirror li > ul,
+.taut-editor .ProseMirror li > ol {
+  margin-top: 0.25em;
 }
 
 .taut-editor .ProseMirror li[data-item-type="task"] {
@@ -727,10 +740,21 @@
   border-radius: 0;
   background: transparent;
   padding: 10px 14px;
-  font-family: var(--taut-font-mono);
+  font-family: var(--taut-user-font-mono, var(--taut-font-mono));
   font-size: 0.88rem;
   line-height: 1.6;
   white-space: pre;
+}
+
+.taut-editor .ProseMirror .taut-code-block-fallback-input {
+  display: block;
+  width: 100%;
+  resize: none;
+  outline: none;
+  color: var(--taut-text);
+  caret-color: var(--taut-accent);
+  overflow-x: auto;
+  box-sizing: border-box;
 }
 
 .taut-editor .ProseMirror .taut-mermaid-preview {

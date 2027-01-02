@@ -13,6 +13,7 @@ import {
   selectionCell,
   TableMap,
 } from "@milkdown/kit/prose/tables";
+import { exitBlockNode } from "./blockNodeUtils";
 
 interface ActiveTableCellContext {
   tableNode: ProseMirrorNode;
@@ -166,6 +167,96 @@ export function moveTableColumn(direction: -1 | 1): Command {
     return true;
   };
 }
+
+/**
+ * Escapes cleanly out of a table when pressing `ArrowDown` on the final visual line
+ * of a cell in the last row, inserting a fresh paragraph below if the table is at document end.
+ */
+export const handleTableArrowDown: Command = (state, dispatch, view) => {
+  if (!state.selection.empty) return false;
+  const ctx = resolveActiveTableCell(state);
+  if (!ctx || ctx.row !== ctx.rowCount - 1) return false;
+
+  const { $from } = state.selection;
+  // Let multi-line cells navigate down through inner lines first.
+  const atVisualBottom = view
+    ? view.endOfTextblock("down")
+    : $from.parentOffset === $from.parent.content.size;
+  if (!atVisualBottom) return false;
+
+  // Ensure caret is in the last child block of the cell.
+  let cellDepth = -1;
+  for (let d = $from.depth; d >= 1; d -= 1) {
+    const name = $from.node(d).type.name;
+    if (name === "table_cell" || name === "table_header") {
+      cellDepth = d;
+      break;
+    }
+  }
+  if (cellDepth > 0 && $from.index(cellDepth) < $from.node(cellDepth).childCount - 1) {
+    return false;
+  }
+
+  if (view) {
+    return exitBlockNode(view, ctx.tablePos, ctx.tableNode.nodeSize, "after");
+  }
+
+  const afterPos = ctx.tablePos + ctx.tableNode.nodeSize;
+  const $after = state.doc.resolve(afterPos);
+  if ($after.nodeAfter) {
+    const tr = state.tr.setSelection(TextSelection.near($after, 1));
+    dispatch?.(tr.scrollIntoView());
+    return true;
+  }
+  const paragraphType = state.schema.nodes.paragraph;
+  if (!paragraphType) return false;
+  const tr = state.tr.insert(afterPos, paragraphType.create());
+  tr.setSelection(TextSelection.create(tr.doc, Math.min(afterPos + 1, tr.doc.content.size)));
+  dispatch?.(tr.scrollIntoView());
+  return true;
+};
+
+/**
+ * Escapes cleanly out of a table when pressing `ArrowUp` on the first visual line
+ * of a header cell, inserting a fresh paragraph above if the table starts at document pos 0.
+ */
+export const handleTableArrowUp: Command = (state, dispatch, view) => {
+  if (!state.selection.empty) return false;
+  const ctx = resolveActiveTableCell(state);
+  if (!ctx || ctx.row !== 0) return false;
+
+  const { $from } = state.selection;
+  const atVisualTop = view ? view.endOfTextblock("up") : $from.parentOffset === 0;
+  if (!atVisualTop) return false;
+
+  let cellDepth = -1;
+  for (let d = $from.depth; d >= 1; d -= 1) {
+    const name = $from.node(d).type.name;
+    if (name === "table_cell" || name === "table_header") {
+      cellDepth = d;
+      break;
+    }
+  }
+  if (cellDepth > 0 && $from.index(cellDepth) > 0) {
+    return false;
+  }
+
+  if (view) {
+    return exitBlockNode(view, ctx.tablePos, ctx.tableNode.nodeSize, "before");
+  }
+
+  if (ctx.tablePos === 0) {
+    const paragraphType = state.schema.nodes.paragraph;
+    if (!paragraphType) return false;
+    const tr = state.tr.insert(0, paragraphType.create());
+    tr.setSelection(TextSelection.create(tr.doc, 1));
+    dispatch?.(tr.scrollIntoView());
+    return true;
+  }
+  const tr = state.tr.setSelection(TextSelection.near(state.doc.resolve(ctx.tablePos), -1));
+  dispatch?.(tr.scrollIntoView());
+  return true;
+};
 
 /**
  * Builds a schema-valid Milkdown GFM ProseMirror `table` node from a normalized

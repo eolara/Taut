@@ -66,6 +66,7 @@ export function EmojiPickerMenu({ state, onSelect, onClose }: EmojiPickerMenuPro
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
 
       if (event.key === "Escape") {
         event.preventDefault();

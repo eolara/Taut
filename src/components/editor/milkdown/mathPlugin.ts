@@ -12,6 +12,7 @@ import {
   BLOCK_DELETE_EVENT,
   createBlockCopyButton,
   deleteBlockNode,
+  exitBlockNode,
   setCopyButtonState,
 } from "./blockNodeUtils";
 import { ENTER_INLINE_MATH_EVENT } from "./inlineRevealPlugin";
@@ -485,6 +486,26 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
     });
 
     textarea.addEventListener("keydown", (e) => {
+      if (e.isComposing) return;
+
+      const exitMathBlock = (direction: "before" | "after") => {
+        userLeftTextarea = true;
+        if (focusRafId !== null && typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(focusRafId);
+          focusRafId = null;
+        }
+        if (textarea.value.trim().length > 0) {
+          editing = false;
+          syncVisibility();
+        }
+        const pos = getPos();
+        if (typeof pos === "number") {
+          exitBlockNode(view, pos, currentNode.nodeSize, direction);
+        } else {
+          view.focus();
+        }
+      };
+
       if (e.key === "Escape") {
         e.preventDefault();
         userLeftTextarea = true;
@@ -497,10 +518,47 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
         view.focus();
         return;
       }
+
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        exitMathBlock("after");
+        return;
+      }
+
+      if (
+        e.key === "ArrowDown" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        textarea.selectionStart === textarea.selectionEnd &&
+        !textarea.value.slice(textarea.selectionEnd).includes("\n")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        exitMathBlock("after");
+        return;
+      }
+
+      if (
+        e.key === "ArrowUp" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        textarea.selectionStart === textarea.selectionEnd &&
+        !textarea.value.slice(0, textarea.selectionStart).includes("\n")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        exitMathBlock("before");
+        return;
+      }
+
       // Empty-block Backspace escape so users can immediately remove an empty math block.
       if (
         e.key === "Backspace" &&
-        !e.isComposing &&
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&

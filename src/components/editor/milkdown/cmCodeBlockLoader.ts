@@ -376,9 +376,11 @@ export async function createEmbeddedCodeMirror(options: {
   initialCode: string;
   language: string;
   onChange: (nextCode: string) => void;
+  onExitBefore?: () => boolean;
+  onExitAfter?: () => boolean;
 }) {
   const [
-    { Compartment, EditorState, RangeSetBuilder, StateEffect, StateField },
+    { Compartment, EditorState, Prec, RangeSetBuilder, StateEffect, StateField },
     { Decoration, EditorView, drawSelection, keymap },
     { defaultKeymap, history, historyKeymap, indentWithTab },
     { HighlightStyle, syntaxHighlighting },
@@ -455,6 +457,49 @@ export async function createEmbeddedCodeMirror(options: {
     },
   });
 
+  const boundaryExitKeymap = Prec.high(
+    keymap.of([
+      {
+        key: "Mod-Enter",
+        run: () => options.onExitAfter?.() ?? false,
+      },
+      {
+        key: "ArrowUp",
+        run: (cmView) => {
+          const sel = cmView.state.selection.main;
+          if (!sel.empty) return false;
+          if (cmView.state.doc.lineAt(sel.head).number !== 1) return false;
+          return options.onExitBefore?.() ?? false;
+        },
+      },
+      {
+        key: "ArrowLeft",
+        run: (cmView) => {
+          const sel = cmView.state.selection.main;
+          if (!sel.empty || sel.head !== 0) return false;
+          return options.onExitBefore?.() ?? false;
+        },
+      },
+      {
+        key: "ArrowDown",
+        run: (cmView) => {
+          const sel = cmView.state.selection.main;
+          if (!sel.empty) return false;
+          if (cmView.state.doc.lineAt(sel.head).number !== cmView.state.doc.lines) return false;
+          return options.onExitAfter?.() ?? false;
+        },
+      },
+      {
+        key: "ArrowRight",
+        run: (cmView) => {
+          const sel = cmView.state.selection.main;
+          if (!sel.empty || sel.head !== cmView.state.doc.length) return false;
+          return options.onExitAfter?.() ?? false;
+        },
+      },
+    ]),
+  );
+
   const view = new EditorView({
     state: EditorState.create({
       doc: options.initialCode,
@@ -466,6 +511,7 @@ export async function createEmbeddedCodeMirror(options: {
         syntaxHighlighting(highlight),
         theme,
         languageCompartment.of(langExt),
+        boundaryExitKeymap,
         keymap.of([
           indentWithTab,
           ...defaultKeymap.filter(
@@ -486,6 +532,13 @@ export async function createEmbeddedCodeMirror(options: {
 
   return {
     view,
+    focusAt(target: "start" | "end" | number) {
+      const docLen = view.state.doc.length;
+      const anchor =
+        target === "start" ? 0 : target === "end" ? docLen : Math.max(0, Math.min(target, docLen));
+      view.dispatch({ selection: { anchor } });
+      view.focus();
+    },
     setCode(nextCode: string) {
       const current = view.state.doc.toString();
       if (nextCode !== current) {

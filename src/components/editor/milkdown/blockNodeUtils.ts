@@ -4,6 +4,96 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 
 export const BLOCK_DELETE_EVENT = "taut:delete-block";
 export const BLOCK_COPY_EVENT = "taut:copy-block";
+export const CODE_BLOCK_FOCUS_EVENT = "taut:focus-code-block";
+
+export function focusCodeBlockAtPos(
+  view: EditorView,
+  blockPos: number,
+  edge: "start" | "end",
+): boolean {
+  if (view.isDestroyed) return false;
+  const dom = view.nodeDOM(blockPos);
+  if (dom instanceof HTMLElement) {
+    dom.dispatchEvent(new CustomEvent(CODE_BLOCK_FOCUS_EVENT, { detail: { edge } }));
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Moves ProseMirror focus cleanly out of a standalone block node (`code_block`, `math_block`, etc.)
+ * toward `"before"` or `"after"`.
+ * - Exiting `"after"` at the very end of the parent/document inserts a fresh empty paragraph below.
+ * - Exiting `"before"` at document start (or immediately after YAML frontmatter) inserts a fresh
+ *   empty paragraph above so the user is never trapped inside a block node.
+ */
+export function exitBlockNode(
+  view: EditorView,
+  blockPos: number,
+  blockNodeSize: number,
+  direction: "before" | "after",
+): boolean {
+  if (view.isDestroyed) return false;
+  const { state } = view;
+  const docSize = state.doc.content.size;
+  if (blockPos < 0 || blockPos > docSize) return false;
+
+  const paragraphType = state.schema.nodes.paragraph;
+
+  if (direction === "after") {
+    const afterPos = Math.min(blockPos + blockNodeSize, docSize);
+    const $after = state.doc.resolve(afterPos);
+    const nextSibling = $after.nodeAfter;
+
+    if (nextSibling) {
+      if (nextSibling.type.name === "code_block" && focusCodeBlockAtPos(view, afterPos, "start")) {
+        return true;
+      }
+      const tr = state.tr.setSelection(TextSelection.near($after, 1));
+      view.dispatch(tr.scrollIntoView());
+      view.focus();
+      return true;
+    }
+
+    if (!paragraphType) return false;
+    const tr = state.tr.insert(afterPos, paragraphType.create());
+    const targetPos = Math.min(afterPos + 1, tr.doc.content.size);
+    tr.setSelection(TextSelection.create(tr.doc, targetPos));
+    view.dispatch(tr.scrollIntoView());
+    view.focus();
+    return true;
+  }
+
+  // direction === "before"
+  const $before = state.doc.resolve(blockPos);
+  const prevSibling = $before.nodeBefore;
+
+  if (prevSibling) {
+    if (prevSibling.type.name === "frontmatter") {
+      if (!paragraphType) return false;
+      const tr = state.tr.insert(blockPos, paragraphType.create());
+      tr.setSelection(TextSelection.create(tr.doc, Math.min(blockPos + 1, tr.doc.content.size)));
+      view.dispatch(tr.scrollIntoView());
+      view.focus();
+      return true;
+    }
+    const prevPos = blockPos - prevSibling.nodeSize;
+    if (prevSibling.type.name === "code_block" && focusCodeBlockAtPos(view, prevPos, "end")) {
+      return true;
+    }
+    const tr = state.tr.setSelection(TextSelection.near($before, -1));
+    view.dispatch(tr.scrollIntoView());
+    view.focus();
+    return true;
+  }
+
+  if (!paragraphType) return false;
+  const tr = state.tr.insert(blockPos, paragraphType.create());
+  tr.setSelection(TextSelection.create(tr.doc, Math.min(blockPos + 1, tr.doc.content.size)));
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+  return true;
+}
 
 /**
  * Deletes a standalone block node (such as `code_block` or `math_block`) inside a single
