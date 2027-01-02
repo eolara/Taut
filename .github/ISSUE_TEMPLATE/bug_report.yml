@@ -1,39 +1,48 @@
 name: Bug Report
-description: Report an unexpected issue or regression in Taut
+description: Report an unexpected issue or regression in Taut / 反馈异常或问题
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: textarea
     id: description
     attributes:
-      label: What happened?
-      description: A clear and concise description of the bug.
+      label: What happened? / 问题描述
+      description: A clear and concise description of the bug. / 请简洁说明遇到的问题以及预期行为。
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce
+      label: Steps to reproduce / 复现步骤
       placeholder: |
         1. Open Taut
         2. ...
     validations:
       required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Minimal Markdown sample or screenshot (optional) / 最小复现文档或截图（可选）
+      description: Paste a minimal Markdown snippet or drag screenshots/logs if relevant. / 如有特定语法或导出异常，可粘贴最小复现片段或拖入截图。
+    validations:
+      required: false
   - type: dropdown
     id: os
     attributes:
-      label: Operating System
+      label: Operating System / 操作系统
       options:
-        - Windows
+        - Windows 11
+        - Windows 10
         - macOS (Apple Silicon)
         - macOS (Intel)
-        - Linux
+        - Linux (Wayland)
+        - Linux (X11)
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Taut Version
-      placeholder: "0.1.0"
+      label: Taut Version / Taut 版本号
+      placeholder: "0.2.1"
     validations:
       required: true

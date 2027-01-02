@@ -91,10 +91,15 @@ jobs:
               "- **Windows**: `-setup.exe` (NSIS, recommended for auto-updates) or `.msi`",
               "- **macOS**: `.dmg` (Universal binary for Apple Silicon & Intel)",
               "- **Linux**: `.AppImage` (recommended for auto-updates) or `.deb`",
+              "- **Checksums**: `SHA256SUMS.txt` (verify installer integrity / 校验安装包完整性)",
+              "",
+              "### First-Launch Notes / 首次安装提示",
+              "- **Windows**: If SmartScreen prompts on an unsigned open-source build, click **More info → Run anyway** / 如遇 SmartScreen 拦截，点击「更多信息 → 仍要运行」。",
+              "- **macOS**: If Gatekeeper reports the app is damaged or from an unidentified developer, run `xattr -cr /Applications/Taut.app` / 如遇系统拦截提示，执行 `xattr -cr /Applications/Taut.app` 即可。",
               "",
               isPrerelease
                 ? "> Pre-release build generated automatically by GitHub Actions."
-                : "> Stable release build with signed auto-update manifest (`latest.json`).",
+                : "> Stable release build generated transparently by GitHub Actions with `SHA256SUMS.txt` and signed auto-update manifest (`latest.json`).",
             ].join("\n");
 
             const existing = await github.rest.repos.listReleases({
@@ -206,6 +211,7 @@ jobs:
           TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
         with:
           script: |
+            const crypto = require("node:crypto");
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const releaseId = Number(process.env.RELEASE_ID);
@@ -224,20 +230,65 @@ jobs:
               per_page: 100,
             });
 
-            const readAssetText = async (asset) => {
+            const readAssetBuffer = async (asset) => {
               const res = await github.rest.repos.getReleaseAsset({
                 owner,
                 repo,
                 asset_id: asset.id,
                 headers: { accept: "application/octet-stream" },
               });
-              if (typeof res.data === "string") return res.data.trim();
-              if (Buffer.isBuffer(res.data)) return res.data.toString("utf8").trim();
-              return Buffer.from(res.data).toString("utf8").trim();
+              if (Buffer.isBuffer(res.data)) return res.data;
+              if (typeof res.data === "string") return Buffer.from(res.data, "utf8");
+              return Buffer.from(res.data);
+            };
+
+            const readAssetText = async (asset) => {
+              const buf = await readAssetBuffer(asset);
+              return buf.toString("utf8").trim();
             };
 
             const buildDownloadUrl = (assetName) =>
               `https://github.com/${owner}/${repo}/releases/download/${encodeURIComponent(tagName)}/${encodeURIComponent(assetName)}`;
+
+            // Compute and upload SHA256SUMS.txt for all downloadable installer/package binaries
+            const checksumTargets = assets
+              .filter(
+                (a) =>
+                  a.name !== "SHA256SUMS.txt" &&
+                  a.name !== "latest.json" &&
+                  !/\.sig$/i.test(a.name),
+              )
+              .sort((a, b) => a.name.localeCompare(b.name));
+
+            if (checksumTargets.length > 0) {
+              const checksumLines = [];
+              for (const asset of checksumTargets) {
+                const buf = await readAssetBuffer(asset);
+                const digest = crypto.createHash("sha256").update(buf).digest("hex");
+                checksumLines.push(`${digest}  ${asset.name}`);
+              }
+
+              const existingSums = assets.find((a) => a.name === "SHA256SUMS.txt");
+              if (existingSums) {
+                await github.rest.repos.deleteReleaseAsset({
+                  owner,
+                  repo,
+                  asset_id: existingSums.id,
+                });
+              }
+
+              await github.rest.repos.uploadReleaseAsset({
+                owner,
+                repo,
+                release_id: releaseId,
+                name: "SHA256SUMS.txt",
+                data: `${checksumLines.join("\n")}\n`,
+                headers: {
+                  "content-type": "text/plain; charset=utf-8",
+                },
+              });
+              core.info(`Uploaded SHA256SUMS.txt covering ${checksumLines.length} release artifacts.`);
+            }
 
             const findSignedEntry = async (patterns) => {
               for (const pattern of patterns) {

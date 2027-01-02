@@ -1,19 +1,25 @@
 name: Feature Request
-description: Suggest an idea or improvement for Taut
+description: Suggest an idea or improvement for Taut / 提交功能建议或体验优化
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Project Scope / 项目定位说明**
+        > Taut focuses on being a fast, lightweight, local-first Markdown editor built on standard `.md` files and minimal system permissions. To keep Taut fast and maintainable, we intentionally avoid heavy plugin marketplaces, proprietary knowledge-graph databases, or bundled AI chat sidebars.
+        > Taut 坚持「极致轻量、本地标准 `.md` 文件、最小权限」的写作体验定位，不做重型插件市场、专有双链数据库或内置 AI 聊天侧边栏。
   - type: textarea
     id: problem
     attributes:
-      label: Problem or use case
-      description: What workflow or writing need does this address?
+      label: Problem or use case / 使用场景与痛点
+      description: What workflow or writing need does this address? / 这项改进解决什么日常写作或导出痛点？
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed solution
-      description: Describe the ideal lightweight writing behavior.
+      label: Proposed solution / 期望的轻量交互方案
+      description: Describe the ideal lightweight writing behavior. / 描述你期望的简洁交互方式。
     validations:
       required: true
