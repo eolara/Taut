@@ -207,6 +207,13 @@ describe("TabBar VS Code-style context menu & guarded batch closing", () => {
       expect(tablist.contains(newTabBtn)).toBe(false);
       expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
 
+      // Right-clicking blank outer tab bar area (to the right of +) suppresses native WebView menu
+      const outerBar = tablist.parentElement as HTMLElement;
+      const blankRightClick = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      outerBar.dispatchEvent(blankRightClick);
+      expect(blankRightClick.defaultPrevented).toBe(true);
+      expect(screen.queryByTestId("tab-context-menu")).toBeNull();
+
       // Switching tabs scrolls the newly active tab into view
       scrollIntoViewMock.mockClear();
       act(() => {

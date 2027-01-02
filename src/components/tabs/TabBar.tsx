@@ -166,6 +166,9 @@ export function TabBar() {
 
   return (
     <div
+      onContextMenu={(e) => {
+        e.preventDefault();
+      }}
       onWheel={(e) => {
         const container = tablistRef.current;
         if (!container || container.scrollWidth <= container.clientWidth) return;
@@ -183,11 +186,6 @@ export function TabBar() {
         ref={tablistRef}
         role="tablist"
         aria-label={t("tabs.ariaLabel")}
-        onContextMenu={(e) => {
-          if (e.target === e.currentTarget) {
-            e.preventDefault();
-          }
-        }}
         className="taut-tab-scroll flex h-full min-w-0 flex-initial items-end gap-0.5 overflow-x-auto pl-1.5 pr-0.5"
       >
         {tabs.map((tab) => {
