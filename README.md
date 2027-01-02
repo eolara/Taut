@@ -21,6 +21,7 @@
 </p>
 
 <p align="center">
+  <a href="#demo">Demo</a> ·
   <a href="#features">Features</a> ·
   <a href="#download">Download</a> ·
   <a href="#screenshots">Screenshots</a> ·
@@ -37,6 +38,12 @@
 </p>
 
 ---
+
+## Demo
+
+25-second live walkthrough — `/` slash commands, inline formatting & emoji picker, floating selection bar, AI-pasted LaTeX & `\ce{...}` chemistry, instant TypeScript code blocks, borderless Mermaid diagrams with PNG copy, Nord Dark theme adaptation, and lossless Source Mode (`Ctrl+/`):
+
+https://github.com/user-attachments/assets/2d1755e9-3a83-443e-883d-09c5d4dd9e26
 
 ## Features
 
