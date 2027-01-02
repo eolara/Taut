@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useAnyModalOpen } from "@/hooks/useAnyModalOpen";
 import { useI18n } from "@/i18n/useI18n";
 import {
   confirmDiscardIfDirty,
@@ -314,6 +315,15 @@ export function FileTree() {
     }
   }, [inlineAction]);
 
+  const anyModalOpen = useAnyModalOpen();
+
+  useEffect(() => {
+    if (anyModalOpen) {
+      setContextMenu(null);
+      setOpenPopover(null);
+    }
+  }, [anyModalOpen]);
+
   useEffect(() => {
     if (!contextMenu && !openPopover) return;
     const close = () => {
@@ -321,15 +331,21 @@ export function FileTree() {
       setOpenPopover(null);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        close();
+      }
     };
     window.addEventListener("mousedown", close);
     window.addEventListener("blur", close);
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", close);
+    window.addEventListener("keydown", onKeyDown, { capture: true });
     return () => {
       window.removeEventListener("mousedown", close);
       window.removeEventListener("blur", close);
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
     };
   }, [contextMenu, openPopover]);
 

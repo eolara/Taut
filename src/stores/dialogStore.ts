@@ -25,9 +25,11 @@ interface DialogStoreState {
   hostMounted: boolean;
   activeUnsaved: QueuedUnsavedDialog | null;
   queue: QueuedUnsavedDialog[];
+  localModalCount: number;
   setHostMounted: (mounted: boolean) => void;
   requestUnsavedConfirm: (options: UnsavedDialogRequest) => Promise<UnsavedChoice>;
   resolveActiveUnsavedConfirm: (choice: UnsavedChoice) => void;
+  registerLocalModal: () => () => void;
   reset: () => void;
 }
 
@@ -35,6 +37,7 @@ export const useDialogStore = create<DialogStoreState>((set, get) => ({
   hostMounted: false,
   activeUnsaved: null,
   queue: [],
+  localModalCount: 0,
 
   setHostMounted: (hostMounted) => set({ hostMounted }),
 
@@ -62,9 +65,19 @@ export const useDialogStore = create<DialogStoreState>((set, get) => ({
     current.resolve(choice);
   },
 
+  registerLocalModal: () => {
+    let released = false;
+    set((state) => ({ localModalCount: state.localModalCount + 1 }));
+    return () => {
+      if (released) return;
+      released = true;
+      set((state) => ({ localModalCount: Math.max(0, state.localModalCount - 1) }));
+    };
+  },
+
   reset: () => {
     const { activeUnsaved, queue } = get();
-    set({ activeUnsaved: null, queue: [] });
+    set({ activeUnsaved: null, queue: [], localModalCount: 0 });
     if (activeUnsaved) {
       activeUnsaved.resolve("cancel");
     }

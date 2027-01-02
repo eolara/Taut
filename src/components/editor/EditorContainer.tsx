@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { TabBar } from "@/components/tabs/TabBar";
-import { useAnyModalOpen } from "@/hooks/useAnyModalOpen";
+import { useAnyModalOpen, useRegisterLocalModal } from "@/hooks/useAnyModalOpen";
 import { useI18n } from "@/i18n/useI18n";
 import {
   handlePastedImagePersistence,
@@ -111,6 +111,12 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const [rootAssetToken, setRootAssetToken] = useState<string | null>(null);
 
     const typoraRootUrl = useMemo(() => extractTyporaRootUrl(content), [content]);
+
+    useRegisterLocalModal(insertDialog !== null);
+
+    const handleCloseContextMenu = useCallback(() => {
+      setContextMenu(null);
+    }, []);
 
     useEffect(() => {
       if (anyModalOpen || insertDialog !== null || findOpen) {
@@ -747,7 +753,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
             <LazyEditorContextMenu
               position={contextMenu}
               modKey={modKey}
-              onClose={() => setContextMenu(null)}
+              onClose={handleCloseContextMenu}
               onExecute={(cmd) => void dispatchEditorCommand(cmd)}
             />
           )}

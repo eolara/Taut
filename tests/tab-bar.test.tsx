@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TabBar } from "@/components/tabs/TabBar";
 import { closeTabsByScopeWithGuard } from "@/services/document-actions";
 import * as tauriApi from "@/services/tauri-api";
+import { useDialogStore } from "@/stores/dialogStore";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 
@@ -229,6 +230,24 @@ describe("TabBar VS Code-style context menu & guarded batch closing", () => {
       act(() => {
         useSettingsStore.getState().closeSettings();
       });
+
+      // Local modals registered via dialogStore.registerLocalModal() also auto-dismiss tab context menu
+      fireEvent.contextMenu(tabs[0], { clientX: 60, clientY: 20 });
+      expect(screen.getByTestId("tab-context-menu")).toBeTruthy();
+
+      let releaseLocalModal: (() => void) | null = null;
+      act(() => {
+        releaseLocalModal = useDialogStore.getState().registerLocalModal();
+      });
+      await waitFor(() => {
+        expect(screen.queryByTestId("tab-context-menu")).toBeNull();
+      });
+      // Releasing twice stays idempotent and never drives localModalCount negative
+      act(() => {
+        releaseLocalModal?.();
+        releaseLocalModal?.();
+      });
+      expect(useDialogStore.getState().localModalCount).toBe(0);
     } finally {
       HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
     }

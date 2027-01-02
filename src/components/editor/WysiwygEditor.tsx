@@ -2,6 +2,7 @@ import { editorViewCtx, serializerCtx, type Editor } from "@milkdown/kit/core";
 import { listenerCtx } from "@milkdown/kit/plugin/listener";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import { forwardRef, lazy, Suspense, useEffect, useImperativeHandle, useRef } from "react";
+import { useRegisterLocalModal } from "@/hooks/useAnyModalOpen";
 import {
   isRootRelativeAssetSrc,
   resolveAssetUrl,
@@ -147,6 +148,8 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       scrollContainerRef,
       onExecuteCommand,
     });
+
+    useRegisterLocalModal(floating.lightboxImage !== null);
 
     useTypewriterScroll(typewriterMode, containerRef, scrollContainerRef);
 

@@ -166,6 +166,13 @@ export function TabBar() {
 
   return (
     <div
+      onWheel={(e) => {
+        const container = tablistRef.current;
+        if (!container || container.scrollWidth <= container.clientWidth) return;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          container.scrollLeft += e.deltaY;
+        }
+      }}
       style={{
         backgroundColor: "color-mix(in srgb, var(--taut-bg-subtle) 65%, var(--taut-bg))",
         borderColor: "color-mix(in srgb, var(--taut-border) 42%, transparent)",
@@ -181,14 +188,7 @@ export function TabBar() {
             e.preventDefault();
           }
         }}
-        onWheel={(e) => {
-          const container = tablistRef.current;
-          if (!container || container.scrollWidth <= container.clientWidth) return;
-          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-            container.scrollLeft += e.deltaY;
-          }
-        }}
-        className="taut-tab-scroll flex h-full min-w-0 flex-1 items-end gap-0.5 overflow-x-auto px-1.5"
+        className="taut-tab-scroll flex h-full min-w-0 flex-initial items-end gap-0.5 overflow-x-auto pl-1.5 pr-0.5"
       >
         {tabs.map((tab) => {
           const isActive = tab.id === activeTabId;
@@ -311,12 +311,7 @@ export function TabBar() {
         })}
       </div>
 
-      <div
-        style={{
-          borderColor: "color-mix(in srgb, var(--taut-border) 35%, transparent)",
-        }}
-        className="flex h-full shrink-0 items-center border-l px-1"
-      >
+      <div className="flex h-full shrink-0 items-center pl-0.5 pr-1.5">
         <button
           type="button"
           title={t("tabs.newTab")}

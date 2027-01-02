@@ -1787,11 +1787,11 @@ test.describe("Taut core editor E2E regressions", () => {
     expect(errors).toEqual([]);
   });
 
-  test("28. Floating menus dismiss when modals open, and 10-tab narrow viewport keeps active tab scrolled in view with pinned + button", async ({
+  test("28. Floating menus dismiss when global/local modals open, and TabBar hugs last tab wide & pins + right when overflowing", async ({
     page,
   }) => {
     const errors = attachConsoleGuards(page);
-    await page.setViewportSize({ width: 760, height: 640 });
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto("/");
     const editor = page.locator(".ProseMirror");
     await expect(editor).toBeVisible();
@@ -1805,7 +1805,8 @@ test.describe("Taut core editor E2E regressions", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    // 2. Titlebar dropdown menu also dismisses cleanly when Ctrl+, opens Settings modal
+    // 2. Titlebar dropdown dismisses on Ctrl+, AND on local modal Ctrl+T (InsertDialog)
+    //    so a SINGLE Escape press immediately closes InsertDialog instead of being swallowed
     const fileMenuBtn = page.locator("header button", { hasText: /^(文件|File)$/ }).first();
     await fileMenuBtn.click();
     await expect(
@@ -1817,13 +1818,43 @@ test.describe("Taut core editor E2E regressions", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    // 3. Create 10 tabs in narrow 760x640 viewport: active tab stays fully visible & + button stays pinned inside viewport
+    await fileMenuBtn.click();
+    await expect(page.locator("header [role='menu']").first()).toBeVisible();
+    await page.keyboard.press("Control+t");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.locator('[role="menu"]')).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // 3. Sidebar FileTree workspace/recent popover dismisses when Ctrl+, opens Settings modal
+    await page.getByTestId("status-sidebar-toggle").click();
+    const workspaceMenuBtn = page.getByTestId("sidebar-workspace-menu");
+    await expect(workspaceMenuBtn).toBeVisible();
+    await workspaceMenuBtn.click();
+    await expect(page.getByTestId("workspace-switcher-popover")).toBeVisible();
+    await page.keyboard.press("Control+,");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByTestId("workspace-switcher-popover")).toHaveCount(0);
+    await expect(page.locator('[role="menu"]')).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByTestId("status-sidebar-toggle").click();
+
+    // 4. Wide viewport (1280px, 2 tabs): + button sits right next to the 2nd tab (no 1000px gap)
     await page.keyboard.press("Control+n");
     const tablist = page.getByRole("tablist");
     await expect(tablist).toBeVisible();
     const newTabBtn = page.getByTestId("tab-new-button");
     await expect(newTabBtn).toBeVisible();
 
+    const secondTabBox = await page.getByRole("tab").nth(1).boundingBox();
+    const widePlusBox = await newTabBtn.boundingBox();
+    expect(secondTabBox).not.toBeNull();
+    expect(widePlusBox).not.toBeNull();
+    expect(widePlusBox!.x - (secondTabBox!.x + secondTabBox!.width)).toBeLessThan(40);
+
+    // 5. Narrow viewport (760x640, 10 tabs): active tab stays scrolled in view & + button stays pinned at right edge
+    await page.setViewportSize({ width: 760, height: 640 });
     for (let i = 2; i < 10; i++) {
       await newTabBtn.click();
     }
